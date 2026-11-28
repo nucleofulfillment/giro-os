@@ -1752,10 +1752,15 @@ function entLinha(c,i){
   return '<div class="cm pedl" id="cm'+i+'" data-cod="'+esc(c.cod)+'" data-num="'+esc(p.num)+'" style="padding:0;overflow:hidden;border:2px solid '+s[2]+'">'
     +'<div onclick="pedAbre('+i+')" style="display:flex;align-items:center;padding:10px 12px 10px 0;min-height:56px;cursor:pointer">'+(pedPode(c)?'<div onclick="pedSel('+i+',event)" style="flex:none;width:52px;height:56px;margin:-10px 0;display:flex;align-items:center;justify-content:center"><span id="sl'+i+'" style="'+pedCaixa(!!LOTE.sel[k])+'">✓</span></div>':'<div style="flex:none;width:12px"></div>')+'<b style="font-size:22px;min-width:58px">'+esc(c.cod)+'</b>'
     +'<div style="flex:1;min-width:0;margin:0 8px;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(c.misto?(c.parte==='B'?'🍺 Bar · ':'🍽️ Cozinha · '):'')+onde+'</div>'
+    +(pedTemLoc(c)?'<span onclick="pedLoc('+i+',event)" title="Localização" style="flex:none;width:40px;height:40px;margin:-4px 4px -4px 0;border-radius:10px;background:#F0FDF4;border:1px solid #BBF7D0;display:flex;align-items:center;justify-content:center;font-size:19px">📍</span>':'')
     +'<span style="flex:none;font-size:12.5px;font-weight:800;color:'+s[1]+'">'+esc(s[0])+'</span></div>'
     +'<div class="pedb" style="'+(ab?'':'display:none;')+'padding:0 12px 12px;border-top:1px solid var(--b2)"><div class="pd">'+String(p.itens||'').split('; ').map(function(x){ return '<div class="pi">'+esc(x)+'</div>'; }).join('')+(p.obs?'<div class="pi" style="color:var(--mu2)">Obs.: '+esc(p.obs)+'</div>':'')+'</div>'
+    +(PRAIA&&!c.ap?locHtml(c,i)+'<div class="ac">'+(pedTemLoc(c)?'<button class="bt s" onclick="pedLoc('+i+')">📍 Ir até o cliente</button>':'')+'<button class="bt s" onclick="ENT.lista=COMS;entAqui('+i+')">Estou aqui</button></div>':'')
     +'<div style="font-size:12.5px;color:var(--mu2);margin:6px 0 10px">'+hrBR(p.criado)+(p.atend?' · '+esc(p.atend):'')+(c.ap&&c.nome?' · '+esc(c.nome):'')+' · '+(c.jaPago?'PAGO':'A RECEBER')+'</div>'+pedBotao(c,i)+'</div></div>';
 }
+/* localização do cliente (praia/piscina): o alfinete abre o mapa e a foto do local */
+function pedTemLoc(c){ return PRAIA&&!c.ap&&!!(c.geo||(c.foto&&c.foto.k)); }
+function pedLoc(i,ev){ if(ev){ if(ev.stopPropagation) ev.stopPropagation(); ev.cancelBubble=true; } ENT.lista=COMS; entAbre(i); }
 /* seletor: o garçom marca os pedidos que vai levar juntos; o botão flutuante "Fechar pedidos" monta o lote */
 function pedPode(c){ return c.estado==='pronto'&&(!c.lote||!!c.lote.meu); }   /* livre (para levar) ou comigo (para dar baixa) */
 function pedCaixa(on){ return 'display:block;width:30px;height:30px;line-height:26px;text-align:center;font-size:20px;font-weight:900;border-radius:8px;border:2px solid '+(on?'#16A34A;background:#16A34A;color:#fff':'#A1A1AA;background:#fff;color:#fff'); }
