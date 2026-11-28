@@ -1724,7 +1724,25 @@ function loteAplica(l){ l.forEach(function(c){ var k=loteChave(c); if(k in LOTE.
 /* ══ COMANDAS (tela nova): uma lista só, um pedido por linha, na ordem do número. Tocar abre o pedido; Levar e depois Entregue.
    Feita para aparelho lento: abrir, Levar e Entregue mexem só na linha tocada e não esperam o servidor. ══ */
 var COMV='ped';
-function comVer(v){ COMV=v; loteRepinta(); }
+var ENTG={l:null,t:0};
+function comVer(v){ COMV=v; if(v==='ent') entgBusca(); loteRepinta(); }
+/* pedidos já entregues (últimas 12 horas): só para conferir */
+function entgBusca(){ api('/painel/atend-entregues').then(function(r){ if(r&&r.ok){ ENTG.l=r.entregues||[]; ENTG.t=Date.now(); } else { ENTG.l=ENTG.l||[]; toast((r&&r.mensagem)||'Não consegui carregar os entregues.'); } if(COMV==='ent') loteRepinta(); }); }
+function entgHtml(){
+  if(!ENTG.l) return '<p style="color:var(--mu2)">Carregando…</p>';
+  if(!ENTG.l.length) return '<p style="color:var(--mu2)">Nenhum pedido entregue ainda.</p>';
+  return ENTG.l.map(function(c){
+    var onde=c.ap?'AP '+esc(c.ap)+(c.torre?' · Torre '+esc(c.torre):''):(c.mesa?'Mesa '+esc(c.mesa):esc(c.nome||''));
+    return '<div class="cm pedl" data-cod="'+esc(c.cod)+'" data-num="'+esc(c.num)+'" style="padding:0;overflow:hidden">'
+      +'<div onclick="entgAbre(this)" style="display:flex;align-items:center;padding:10px 12px;min-height:56px;cursor:pointer"><b style="font-size:22px;min-width:58px">'+esc(c.cod)+'</b>'
+      +'<div style="flex:1;min-width:0;margin:0 8px;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(c.misto?(c.parte==='B'?'🍺 Bar · ':'🍽️ Cozinha · '):'')+onde+'</div>'
+      +'<span style="flex:none;font-size:12.5px;font-weight:800;color:#16A34A">✓ '+(c.t?hrBR(c.t):'Entregue')+'</span></div>'
+      +'<div class="pedb" style="display:none;padding:0 12px 12px;border-top:1px solid var(--b2)"><div class="pd">'+String(c.itens||'').split('; ').map(function(x){ return '<div class="pi">'+esc(x)+'</div>'; }).join('')+(c.obs?'<div class="pi" style="color:var(--mu2)">Obs.: '+esc(c.obs)+'</div>':'')+'</div>'
+      +'<div style="font-size:12.5px;color:var(--mu2);margin-top:6px">Pedido das '+hrBR(c.criado)+(c.atend?' · '+esc(c.atend):'')+(c.ap&&c.nome?' · '+esc(c.nome):'')+'</div>'
+      +'<div style="font-size:13px;font-weight:800;color:#16A34A;margin-top:4px">Entregue'+(c.t?' às '+hrBR(c.t):'')+(c.por?' por '+esc(c.por):'')+'</div></div></div>';
+  }).join('');
+}
+function entgAbre(el){ var b=el.parentNode.querySelector('.pedb'); if(b) b.style.display=b.style.display==='none'?'':'none'; }
 function loteTopo(pagos){
   return '<input class="inp" id="loteNum" type="tel" autocomplete="off" placeholder="Nº do pedido" style="width:100%;font-size:20px;font-weight:800;margin:0 0 10px;padding:10px 12px" oninput="pedFiltra()" onkeydown="if(event.keyCode===13){ event.preventDefault(); loteDigitou(); }">';
 }
@@ -1735,7 +1753,7 @@ function pedFiltra(){
 }
 function pedSit(c){
   if(c.lote&&!c.lote.meu) return ['Com '+(c.lote.nome||'outro'),'#71717A','#E4E4E7'];
-  if(c.lote) return ['Levando','#EA580C','#EA580C'];
+  if(c.lote) return ['Levando','#fff','#EA580C',1];   /* o 4º item pinta a faixa de laranja */
   if(c.estado==='pronto') return ['Pronto','#16A34A','#16A34A'];
   return c.estado==='preparo'?['Em preparo','#D97706','#E4E4E7']:['Na fila','#64748B','#E4E4E7'];
 }
@@ -1750,7 +1768,7 @@ function entLinha(c,i){
   var p=c.pedidos[0], k=loteChave(c), ab=!!LOTE.ab[k], s=pedSit(c);
   var onde=c.ap?esc(loteLocal(c)):(comTit(c)||esc(c.nome||''));
   return '<div class="cm pedl" id="cm'+i+'" data-cod="'+esc(c.cod)+'" data-num="'+esc(p.num)+'" style="padding:0;overflow:hidden;border:2px solid '+s[2]+'">'
-    +'<div onclick="pedAbre('+i+')" style="display:flex;align-items:center;padding:10px 12px 10px 0;min-height:56px;cursor:pointer">'+(pedPode(c)?'<div onclick="pedSel('+i+',event)" style="flex:none;width:52px;height:56px;margin:-10px 0;display:flex;align-items:center;justify-content:center"><span id="sl'+i+'" style="'+pedCaixa(!!LOTE.sel[k])+'">✓</span></div>':'<div style="flex:none;width:12px"></div>')+'<b style="font-size:22px;min-width:58px">'+esc(c.cod)+'</b>'
+    +'<div onclick="pedAbre('+i+')" style="display:flex;align-items:center;padding:10px 12px 10px 0;min-height:56px;cursor:pointer'+(s[3]?';background:#EA580C;color:#fff':'')+'">'+(pedPode(c)?'<div onclick="pedSel('+i+',event)" style="flex:none;width:52px;height:56px;margin:-10px 0;display:flex;align-items:center;justify-content:center"><span id="sl'+i+'" style="'+pedCaixa(!!LOTE.sel[k])+'">✓</span></div>':'<div style="flex:none;width:12px"></div>')+'<b style="font-size:22px;min-width:58px">'+esc(c.cod)+'</b>'
     +'<div style="flex:1;min-width:0;margin:0 8px;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(c.misto?(c.parte==='B'?'🍺 Bar · ':'🍽️ Cozinha · '):'')+onde+'</div>'
     +(pedTemLoc(c)?'<span onclick="pedLoc('+i+',event)" title="Localização" style="flex:none;width:40px;height:40px;margin:-4px 4px -4px 0;border-radius:10px;background:#F0FDF4;border:1px solid #BBF7D0;display:flex;align-items:center;justify-content:center;font-size:19px">📍</span>':'')
     +'<span style="flex:none;font-size:12.5px;font-weight:800;color:'+s[1]+'">'+esc(s[0])+'</span></div>'
@@ -1932,8 +1950,10 @@ function comPinta(d){
     COMS=pagos.concat(d.comandas||[]); ENT.lista=COMS; OPENL=COMS.filter(function(c){ return !c.pago&&c.mesa&&c.joia; }); OPENH=d.hoje||OPENH; var h='';
     if(novoV){
       var nCt=(d.comandas||[]).length;
-      h+='<div style="display:flex;margin:0 0 10px"><button class="bt'+(COMV==='ped'?'':' s')+'" style="flex:1;width:auto;margin:0 6px 0 0;padding:11px 4px" onclick="comVer(\'ped\')">Pedidos · '+pagos.length+'</button><button class="bt'+(COMV==='contas'?'':' s')+'" style="flex:1;width:auto;margin:0;padding:11px 4px" onclick="comVer(\'contas\')">Contas · '+nCt+'</button></div>';
+      h+='<div style="display:flex;margin:0 0 10px"><button class="bt'+(COMV==='ped'?'':' s')+'" style="flex:1;width:auto;margin:0 6px 0 0;padding:11px 4px" onclick="comVer(\'ped\')">Pedidos · '+pagos.length+'</button><button class="bt'+(COMV==='contas'?'':' s')+'" style="flex:1;width:auto;margin:0;padding:11px 4px" onclick="comVer(\'contas\')">Contas · '+nCt+'</button></div>'
+        +'<button class="bt'+(COMV==='ent'?'':' s')+'" style="width:100%;margin:0 0 10px;padding:10px 4px" onclick="comVer(\'ent\')">✓ Entregues</button>';
       if(COMV==='ped') h+=loteTopo(pagos)+(pagos.length?'':'<p style="color:var(--mu2)">Nenhum pedido agora.</p>');
+      else if(COMV==='ent') h+=loteTopo(pagos)+entgHtml();
       else if(!nCt) h+='<p style="color:var(--mu2)">Nenhuma conta aberta agora.</p>';
     } else {
       if(pagos.length) h+='<div class="sec" style="margin:0 0 8px">Para entregar · '+pagos.length+'</div>';
@@ -1941,7 +1961,7 @@ function comPinta(d){
     }
     COMS.forEach(function(c,i){
       if(c.pago){ if(!novoV||COMV==='ped') h+=entregaCard(c,i); return; }
-      if(novoV&&COMV==='ped') return;
+      if(novoV&&COMV!=='contas') return;
       if(!novoV&&pagos.length&&i===pagos.length) h+='<div class="sec" style="margin:18px 0 8px">Comandas abertas</div>';
       var t=comTit(c)+(c.joia?(c.mesa?' · ':'')+pill(c.joia):'');
       var lin=loteOn()||novoV, kc='c'+(c.chave||i), abC=!lin||!!LOTE.ab[kc];
@@ -1951,7 +1971,7 @@ function comPinta(d){
         +(PRAIA?'<button class="bt s" onclick="mudaLugar('+i+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>Mudar lugar</button>'+((c.geo||(c.foto&&c.foto.k))?'<button class="bt s" onclick="entAbreC(COMS['+i+'])"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Localizar</button>':''):'<button class="bt s" onclick="trocaForm('+i+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>Trocar mesa</button>')
         +'</div><div class="ac1"><button class="bt g" onclick="fechaForm('+i+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h3"/></svg>Fechar conta</button></div></div>';
     });
-    var bpd=$('bPed'); if(bpd) bpd.style.display=(novoV&&COMV==='ped')?'none':'';
+    var bpd=$('bPed'); if(bpd) bpd.style.display=(novoV&&COMV!=='contas')?'none':'';
     $('lCom').innerHTML=novoV?h:(cobraHora()&&!PRAIA&&!pagos.length)?(h?'<div class="sec" style="margin-top:22px">Comandas ainda abertas</div>'+h:''):(h||'<p style="color:var(--mu2)">Nenhuma comanda aberta agora.</p>'); achaPed(); loteBarra(pagos);
     var ln2=$('loteNum'); if(ln2){ ln2.value=lnV; if(lnF) ln2.focus(); if(novoV) pedFiltra(); }   /* (239) cobrar na hora: só mostra se ainda houver alguma aberta */
   }
