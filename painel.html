@@ -5495,7 +5495,7 @@ function pdRecebHtml(p){
   return '<span class="badge b-wt">Cobrar: '+esc(nome)+'</span>';
 }
 /* cancelar pedido: sai da lista (só aparece no filtro "Cancelados") e some do Mapeamento */
-function pdAcaoHtml(p){
+function pdAcaoHtml0(p){
   if(p.tr!=='gir') return '';
   if(p.estorno) return '<span class="badge b-nu" title="'+esc('Estornado em '+new Date(p.estorno.t).toLocaleString('pt-BR')+(p.estorno.motivo?' · '+p.estorno.motivo:''))+'">Estornado</span>';
   if(p.st==='cancelado') return '<button class="pd-ic" title="Restaurar pedido (volta para a fila)" onclick="event.stopPropagation();pdRestaurar(\''+esc(p.cod)+'\')">↩</button>';
@@ -5503,6 +5503,64 @@ function pdAcaoHtml(p){
   if(pdPodeEstornar(p)) return '<button class="pd-ic" title="Estornar pedido (devolver o valor)" onclick="event.stopPropagation();pdEstornar(\''+esc(p.cod)+'\')">↺</button>'+(p.st==='entregue'||p.st==='devolvido'?'':'<button class="pd-ic" title="Cancelar pedido" onclick="event.stopPropagation();pdCancelar(\''+esc(p.cod)+'\')">🚫</button>');
   if(p.st==='entregue'||p.st==='devolvido') return '';
   return '<button class="pd-ic" title="Cancelar pedido" onclick="event.stopPropagation();pdCancelar(\''+esc(p.cod)+'\')">🚫</button>';
+}
+/* ── EXCLUIR DE VEZ (só o dono): vale para pedido já cancelado ou estornado. Sai do painel, do servidor e do Fluxo de Caixa. ── */
+function pdDono(){ return !!(DD_USER&&(DD_USER.perfil==='dono'||DD_USER.perfil==='master')); }
+function pdAcaoHtml(p){
+  var h=pdAcaoHtml0(p);
+  if(p.tr==='gir'&&(p.estorno||p.st==='cancelado')&&pdDono()) h+='<button class="pd-ic" title="Excluir de vez" onclick="event.stopPropagation();pdExcluir(\''+esc(p.cod)+'\')">🗑</button>';
+  return h;
+}
+function pdExcluirPede(titulo,resumo,fn){
+  pdConfirmar(titulo,resumo+'<br><span class="mp-aviso">Apaga de vez: some do painel, do Fluxo de Caixa e do servidor. Não dá para desfazer.</span><label style="display:block;font-size:12px;font-weight:700;color:var(--muted2);margin-top:12px">Digite EXCLUIR para confirmar</label><input class="inp" id="pd-exc-conf" maxlength="10" autocomplete="off" style="margin-top:6px">','Excluir de vez',function(){
+    if(((el('pd-exc-conf')||{}).value||'').trim().toUpperCase()!=='EXCLUIR'){ aviso('Digite EXCLUIR para confirmar.'); return; }
+    fn();
+  });
+}
+function pdExcluirApi(rota,corpo){ return fetch(DELTADIS_API+rota,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+DD_TOKEN},body:JSON.stringify(corpo)}).then(function(r){ return r.json().then(function(d){ d._h=r.status; return d; }); }); }
+function pdExcluir(cod){
+  var p=null,i; for(i=0;i<PEDIDOS.length;i++) if(PEDIDOS[i].cod===cod) p=PEDIDOS[i]; if(!p||!(p.estorno||p.st==='cancelado')) return;
+  pdExcluirPede('Excluir pedido #'+esc(pdNum(p))+'?','<b>'+esc(p.cliente||'')+'</b> · '+moeda(p.vl),function(){
+    var fid=String(p.cmid||'').indexOf('fd')===0?String(p.cmid).slice(2):'';
+    var tira=function(){
+      PEDIDOS=PEDIDOS.filter(function(q){ return q!==p; });
+      if(fid) EXTRATO=EXTRATO.filter(function(x){ return !(String(x.fdid||'')===fid||String(x.estdid||'')===fid); });
+      CANC.t=0; try{ recalcularReal(); }catch(e){} salvarLocal(); repintarTudo(); aviso('Pedido #'+esc(pdNum(p))+' excluído');
+    };
+    if(!fid){ tira(); return; }   /* pedido que só existe no painel */
+    /* no servidor só sai o que está cancelado: o que foi cancelado só no painel é estornado antes */
+    var antes=p.estorno?Promise.resolve({ok:true}):pdExcluirApi('/painel/food-estorno',{id:fid,motivo:'excluído pelo dono'});
+    antes.then(function(){ return pdExcluirApi('/painel/food-excluir',{id:fid,confirmar:'EXCLUIR'}); }).then(function(d){
+      if(d&&d.ok){ tira(); return; }
+      aviso(d&&d._h===404?'O servidor ainda não tem a exclusão. Publique o Worker 359.':((d&&d.mensagem)||'Não consegui excluir. Tente de novo.'));
+    }).catch(function(){ aviso('Sem conexão. Tente de novo.'); });
+  });
+}
+/* cancelados que só existem no servidor (pedido de mesa cancelado com a conta aberta): aparecem na aba Cancelados */
+var CANC={t:0,l:[],busy:0};
+function cancCarrega(){
+  if(CANC.busy||!REAL||!DD_TOKEN) return; CANC.busy=1;
+  fetch(DELTADIS_API+'/painel/food-cancelados',{headers:{'Authorization':'Bearer '+DD_TOKEN}}).then(function(r){ return r.json(); }).then(function(d){
+    CANC.busy=0; CANC.t=Date.now(); if(!d||!d.ok) return; var antes=JSON.stringify(CANC.l); CANC.l=d.pedidos||[];
+    if(antes!==JSON.stringify(CANC.l)&&typeof PAG!=='undefined'&&PAG==='pedidos'&&FILTRO_PD==='cancelado') pintarPedidos();
+  }).catch(function(){ CANC.busy=0; CANC.t=Date.now(); });
+}
+function cancHtml(busca){
+  if(Date.now()-CANC.t>15000) cancCarrega();
+  var tem={}; PEDIDOS.forEach(function(q){ if(q.cmid) tem[q.cmid]=1; });
+  return CANC.l.filter(function(x){ return !tem['fd'+x.id]&&(!busca||(x.num+' '+x.itens+' '+x.nome+' mesa '+x.mesa+' '+x.motivo).toLowerCase().indexOf(busca)>=0); }).map(function(x){
+    var onde=x.ap?'AP '+esc(x.ap):(x.modo==='mesa'?msLocal(x.mesa):esc(x.nome||'—'));
+    return '<tr><td><b>#'+esc(x.num)+'</b><span class="ms-cut ms-it" title="'+esc(x.itens)+'">'+esc(x.itens)+'</span>'+(x.motivo?'<span class="ms-cut ms-ob">Motivo: '+esc(x.motivo)+(x.por?' · '+esc(x.por):'')+'</span>':'')+'</td><td>'+onde+'</td><td>'+(x.modo==='mesa'?'LOCAL':'Cardápio')+'</td><td>'+msQuando(x.criado)+'</td><td>—</td><td><span class="badge b-nu">Cancelado</span></td><td>'+moeda(x.total)+'</td><td>—</td><td style="white-space:nowrap">'+(pdDono()?'<button class="pd-ic" title="Excluir de vez" onclick="msExcluir(\''+esc(x.id)+'\')">🗑</button>':'')+'</td></tr>';
+  }).join('');
+}
+function msExcluir(id){
+  var x=CANC.l.filter(function(o){ return o.id===id; })[0]; if(!x) return;
+  pdExcluirPede('Excluir pedido #'+esc(x.num)+'?','<b>'+(x.modo==='mesa'?msLocal(x.mesa):esc(x.nome||''))+'</b> · '+moeda(x.total)+'<br><span style="color:var(--muted)">'+esc(x.itens)+'</span>',function(){
+    pdExcluirApi('/painel/food-excluir',{id:id,confirmar:'EXCLUIR'}).then(function(d){
+      if(d&&d.ok){ CANC.l=CANC.l.filter(function(o){ return o.id!==id; }); aviso('Pedido #'+esc(x.num)+' excluído'); pintarPedidos(); return; }
+      aviso(d&&d._h===404?'O servidor ainda não tem a exclusão. Publique o Worker 359.':((d&&d.mensagem)||'Não consegui excluir. Tente de novo.'));
+    }).catch(function(){ aviso('Sem conexão. Tente de novo.'); });
+  });
 }
 function pdConfirmar(titulo,corpo,rotulo,fn){
   var d=el('pd-conf'); if(!d){ d=document.createElement('div'); d.id='pd-conf'; d.className='mp-conf'; document.body.appendChild(d); }
@@ -5640,6 +5698,7 @@ function pintarPedidos(){
   h=linhas.slice(0,LIM).map(function(l){ return l.h; }).join('');
   if(n>LIM) h+='<tr><td colspan="9"><div class="empty">Mostrando os primeiros '+LIM+' de '+n+' pedidos — use a busca ou os filtros para ver os outros</div></td></tr>';
   if(unir) h=msAvisoFechar()+h;   /* quem pediu a conta fica no topo */
+  if(FILTRO_PD==='cancelado') h+=cancHtml(busca);
   if(!h) h='<tr><td colspan="9"><div class="empty">Nenhum pedido encontrado'+(tf?' para esta transportadora':'')+'</div></td></tr>';
   if(FILTRO_PD==='mesas') h=msPedidosHtml(busca);
   try{ el('pd-corpo').parentNode.classList.toggle('tb-ms',FILTRO_PD==='mesas'); }catch(e){}
