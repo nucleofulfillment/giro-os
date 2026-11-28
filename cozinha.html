@@ -446,11 +446,20 @@ function bipeAviso(t,ok){
 function bipar(ev){
   if(ev.key!=='Enter'||!BIPE) return;
   var b=$('busca'), n=bipeNum(b.value); if(!n) return;
-  ev.preventDefault(); bipeMarca(n,bipeSetor(b.value));
+  var st=bipeSetor(b.value), dv=bipeDividido(b.value,n); if(dv){ n=dv.n; st=dv.setor; }
+  ev.preventDefault(); bipeMarca(n,st);
 }
 /* o código de barras da comanda traz o rótulo do pedido (128, ou 128-2 numa segunda etiqueta): vale o primeiro número */
 /* 53-B = só o bar; 53-C = só a cozinha (pedido dividido em duas entregas) */
 function bipeSetor(v){ var m=/-\s*([bc])\s*$/i.exec(String(v||'')); return m?(m[1].toLowerCase()==='b'?'bar':'cozinha'):'todos'; }
+/* a comanda agora mostra 531 (bar do 53) e 532 (cozinha do 53). Digitado assim, vale a parte do pedido 53,
+   desde que não exista na fila um pedido com esse número inteiro (aí vale o pedido). */
+function bipeDividido(v,n){
+  if(!/^\s*\d{2,}\s*$/.test(String(v||''))) return null; var u=n%10, pai=Math.floor(n/10), i, temN=false, temPai=false;
+  if(u!==1&&u!==2) return null;
+  for(i=0;i<PED.length;i++){ if(Number(PED[i].num)===n) temN=true; if(Number(PED[i].num)===pai) temPai=true; }
+  return (!temN&&temPai)?{n:pai,setor:u===1?'bar':'cozinha'}:null;
+}
 function bipeNum(v){ var m=/\d+/.exec(String(v||'')); return m?parseInt(m[0],10):0; }
 function bipeMarca(n,setor){
   setor=setor||'todos';
