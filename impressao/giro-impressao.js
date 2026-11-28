@@ -158,13 +158,15 @@ function etiqueta(p, cfg) {
     const pre = l.qty + 'x ', nm = quebra(String(l.nome).toUpperCase(), COLS - pre.length);
     b.bold(true).size(1, 2).ln(pre + nm[0]); nm.slice(1).forEach(x => b.ln(' '.repeat(pre.length) + x)); b.size(1, 1).bold(false);
     const sub = []; if (l.tam) sub.push(l.tam); const n = (l.sab || []).length; (l.sab || []).forEach(x => sub.push((n > 1 ? '1/' + n + ' ' : '') + x)); if (l.borda) sub.push('Borda: ' + l.borda); (l.adds || []).forEach(a => sub.push('+ ' + a));
-    sub.forEach(s => quebra(s, COLS - 4).forEach(x => b.ln('    ' + x)));
-    if (l.obs) quebra('! ' + l.obs, COLS - 4).forEach(x => b.bold(true).ln('    ' + x).bold(false));
+    b.bold(true).size(1, 2);
+    sub.forEach(s => quebra(s, COLS - 3).forEach(x => b.ln('   ' + x)));
+    if (l.obs) quebra('>> ' + String(l.obs).toUpperCase(), COLS - 3).forEach(x => b.ln('   ' + x));
+    b.size(1, 1).bold(false);
     b.raw(10);
   });
-  if (p.obs) { b.ln(tr).bold(true); quebra('OBS: ' + p.obs, COLS).forEach(x => b.ln(x)); b.bold(false); }
+  if (p.obs) { b.ln(tr).bold(true).size(1, 2); quebra('OBS: ' + p.obs, COLS).forEach(x => b.ln(x)); b.size(1, 1).bold(false); }
   /* total do pedido: referência para o garçom cobrar */
-  if (Number(p.total) > 0) { const te = 'TOTAL DO PEDIDO', td = 'R$ ' + Number(p.total).toFixed(2).replace('.', ','); b.ln(tr).bold(true).size(1, 2).ln(te + ' '.repeat(Math.max(1, COLS - te.length - td.length)) + td).size(1, 1).bold(false); }
+  if (Number(p.total) > 0) { const te = Number(p.totalPedido) > 0 ? 'TOTAL DESTA COMANDA' : 'TOTAL DO PEDIDO', td = 'R$ ' + Number(p.total).toFixed(2).replace('.', ','); b.ln(tr).bold(true).size(1, 2).ln(te + ' '.repeat(Math.max(1, COLS - te.length - td.length)) + td).size(1, 1).bold(false); if (Number(p.totalPedido) > 0) b.ln('Pedido completo: R$ ' + Number(p.totalPedido).toFixed(2).replace('.', ',')); }
   b.ln(tr).align(1);
   const cod = String(p.lab).replace(/[^0-9A-Za-z-]/g, '');
   /* QR com o mesmo número: a câmera da maquininha lê melhor que as barras. Vai como IMAGEM, porque muita impressora ignora o comando próprio de QR */
