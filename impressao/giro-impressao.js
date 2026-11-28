@@ -94,6 +94,55 @@ function qrMatriz(txt) {
   }
   return m;
 }
+/* ── QR maior (versões 1 a 5, correção L, até 106 caracteres): o link do WhatsApp do cliente ── */
+function qrMatrizL(txt) {
+  const d = Buffer.from(String(txt), 'latin1'), CAP = [0, 19, 34, 55, 80, 108], ECC = [0, 7, 10, 15, 20, 26];
+  let v = 0; for (let k = 1; k <= 5; k++) if (d.length + 2 <= CAP[k]) { v = k; break; }
+  if (!v || !d.length) return null;
+  const nd = CAP[v], ne = ECC[v], bits = [], poe = (x, n) => { for (let q = n - 1; q >= 0; q--) bits.push((x >> q) & 1); };
+  poe(4, 4); poe(d.length, 8); d.forEach(x => poe(x, 8)); poe(0, Math.min(4, nd * 8 - bits.length));
+  while (bits.length % 8) bits.push(0);
+  const dados = []; for (let q = 0; q < bits.length; q += 8) dados.push(parseInt(bits.slice(q, q + 8).join(''), 2));
+  for (let k = 0; dados.length < nd; k++) dados.push(k % 2 ? 17 : 236);
+  const exp = [], log = []; for (let q = 0, x = 1; q < 255; q++) { exp[q] = x; log[x] = q; x <<= 1; if (x & 256) x ^= 285; }
+  const mul = (a, c) => (a && c) ? exp[(log[a] + log[c]) % 255] : 0;
+  let ger = [1];
+  for (let q = 0; q < ne; q++) { const n = ger.concat(0); for (let r = 1; r < n.length; r++) n[r] ^= mul(ger[r - 1], exp[q]); ger = n; }
+  const resto = dados.concat(new Array(ne).fill(0));
+  for (let q = 0; q < nd; q++) { const f = resto[q]; if (f) for (let r = 1; r < ger.length; r++) resto[q + r] ^= mul(ger[r], f); }
+  const todos = dados.concat(resto.slice(nd));
+  const N = 17 + 4 * v, m = [], fixo = [];
+  for (let y = 0; y < N; y++) { m.push(new Array(N).fill(0)); fixo.push(new Array(N).fill(false)); }
+  const marca = (x, y, val) => { m[y][x] = val ? 1 : 0; fixo[y][x] = true; };
+  [[0, 0], [N - 7, 0], [0, N - 7]].forEach(([ox, oy]) => {
+    for (let y = -1; y <= 7; y++) for (let x = -1; x <= 7; x++) {
+      const px = ox + x, py = oy + y; if (px < 0 || py < 0 || px >= N || py >= N) continue;
+      const dist = Math.max(Math.abs(x - 3), Math.abs(y - 3)); marca(px, py, dist !== 2 && dist !== 4);
+    }
+  });
+  if (v >= 2) { const c = N - 7; for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) marca(c + x, c + y, Math.max(Math.abs(x), Math.abs(y)) !== 1); }
+  for (let q = 8; q < N - 8; q++) { marca(q, 6, q % 2 === 0); marca(6, q, q % 2 === 0); }
+  const formato = 0x77C4, f = q => (formato >> q) & 1;   /* correção L, máscara 0 */
+  for (let q = 0; q <= 5; q++) marca(8, q, f(q));
+  marca(8, 7, f(6)); marca(8, 8, f(7)); marca(7, 8, f(8));
+  for (let q = 9; q < 15; q++) marca(14 - q, 8, f(q));
+  for (let q = 0; q < 8; q++) marca(N - 1 - q, 8, f(q));
+  for (let q = 8; q < 15; q++) marca(8, N - 15 + q, f(q));
+  marca(8, N - 8, 1);
+  let k = 0;
+  for (let dir = N - 1; dir >= 1; dir -= 2) {
+    if (dir === 6) dir = 5;
+    const sobe = ((dir + 1) & 2) === 0;
+    for (let t = 0; t < N; t++) for (let r = 0; r < 2; r++) {
+      const x = dir - r, y = sobe ? N - 1 - t : t;
+      if (fixo[y][x]) continue;
+      let bit = k < todos.length * 8 ? (todos[k >> 3] >> (7 - (k & 7))) & 1 : 0; k++;
+      if ((x + y) % 2 === 0) bit ^= 1;
+      m[y][x] = bit;
+    }
+  }
+  return m;
+}
 /* letras 5x7 para escrever o número do pedido dentro da imagem, ao lado do QR */
 const LETRAS = {
   '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'], '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
@@ -104,22 +153,42 @@ const LETRAS = {
   '-': ['00000', '00000', '00000', '11111', '00000', '00000', '00000'], 'B': ['11110', '10001', '10001', '11110', '10001', '10001', '11110'],
   'C': ['01110', '10001', '10000', '10000', '10000', '10001', '01110']
 };
-/* imprime o QR como imagem (GS v 0), que toda impressora térmica ESC/POS entende, com o número do pedido grande ao lado.
+/* imprime o QR do pedido como imagem (GS v 0), com o número grande ao lado e, quando houver, o QR do WhatsApp do cliente à direita.
    Devolve true se o número coube ao lado (senão quem chamou imprime o número embaixo). */
-function qrImagem(b, txt) {
+function qrImagem(b, txt, zap) {
   const m = qrMatriz(txt); if (!m) return false;
   const W = COLS * 12, esc = 8, borda = 2, lado = (m.length + borda * 2) * esc, margem = 16, larg = W / 8;
+  const mz = zap ? qrMatrizL(zap) : null, ez = 4, ladoZ = mz ? (mz.length + 2) * ez : 0, zx = W - margem - ladoZ;
+  const alt = Math.max(lado, ladoZ), oy = Math.round((alt - lado) / 2), zy = Math.round((alt - ladoZ) / 2);
   const t = String(txt).toUpperCase(), temLetras = t.split('').every(c => LETRAS[c]);
-  const s = temLetras ? Math.min(6, Math.floor((W - margem - lado - 24 - 8) / (t.length * 6))) : 0, aoLado = s >= 4;
-  const tx = margem + lado + 24, ty = Math.round((lado - 7 * s) / 2);
+  const livre = W - margem - lado - 24 - 8 - (mz ? ladoZ + margem + 8 : 0);
+  const s = temLetras ? Math.min(6, Math.floor(livre / (t.length * 6))) : 0, aoLado = s >= 4;
+  const tx = margem + lado + 24, ty = Math.round((alt - 7 * s) / 2);
   const preto = (x, y) => {
-    if (x >= margem && x < margem + lado) { const mx = Math.floor((x - margem) / esc) - borda, my = Math.floor(y / esc) - borda; return my >= 0 && my < m.length && mx >= 0 && mx < m.length && !!m[my][mx]; }
-    if (aoLado && x >= tx && y >= ty && y < ty + 7 * s) { const k = Math.floor((x - tx) / (6 * s)), cx = Math.floor(((x - tx) % (6 * s)) / s), g = LETRAS[t[k]]; return !!g && cx < 5 && g[Math.floor((y - ty) / s)][cx] === '1'; }
+    if (x >= margem && x < margem + lado) { const mx = Math.floor((x - margem) / esc) - borda, my = Math.floor((y - oy) / esc) - borda; return y >= oy && my >= 0 && my < m.length && mx >= 0 && mx < m.length && !!m[my][mx]; }
+    if (mz && x >= zx && x < zx + ladoZ) { const mx = Math.floor((x - zx) / ez) - 1, my = Math.floor((y - zy) / ez) - 1; return y >= zy && my >= 0 && my < mz.length && mx >= 0 && mx < mz.length && !!mz[my][mx]; }
+    if (aoLado && x >= tx && x < tx + t.length * 6 * s && y >= ty && y < ty + 7 * s) { const k = Math.floor((x - tx) / (6 * s)), cx = Math.floor(((x - tx) % (6 * s)) / s), g = LETRAS[t[k]]; return !!g && cx < 5 && g[Math.floor((y - ty) / s)][cx] === '1'; }
     return false;
   };
-  b.align(0).raw(0x1D, 0x76, 0x30, 0, larg & 255, larg >> 8, lado & 255, lado >> 8);
-  for (let y = 0; y < lado; y++) for (let bx = 0; bx < larg; bx++) { let byte = 0; for (let k = 0; k < 8; k++) if (preto(bx * 8 + k, y)) byte |= 0x80 >> k; b.raw(byte); }
+  b.align(0).raw(0x1D, 0x76, 0x30, 0, larg & 255, larg >> 8, alt & 255, alt >> 8);
+  for (let y = 0; y < alt; y++) for (let bx = 0; bx < larg; bx++) { let byte = 0; for (let k = 0; k < 8; k++) if (preto(bx * 8 + k, y)) byte |= 0x80 >> k; b.raw(byte); }
   return aoLado;
+}
+
+/* QR do WhatsApp sozinho, no meio da largura do papel */
+function qrZap(b, url) {
+  const mz = qrMatrizL(url); if (!mz) return;
+  const W = COLS * 12, ez = 4, borda = 2, lado = (mz.length + borda * 2) * ez, larg = W / 8, x0 = Math.round((W - lado) / 2);
+  b.align(0).raw(0x1D, 0x76, 0x30, 0, larg & 255, larg >> 8, lado & 255, lado >> 8);
+  for (let y = 0; y < lado; y++) for (let bx = 0; bx < larg; bx++) {
+    let byte = 0;
+    for (let k = 0; k < 8; k++) {
+      const x = bx * 8 + k; if (x < x0 || x >= x0 + lado) continue;
+      const mx = Math.floor((x - x0) / ez) - borda, my = Math.floor(y / ez) - borda;
+      if (my >= 0 && my < mz.length && mx >= 0 && mx < mz.length && mz[my][mx]) byte |= 0x80 >> k;
+    }
+    b.raw(byte);
+  }
 }
 
 function etiqueta(p, cfg) {
@@ -130,6 +199,16 @@ function etiqueta(p, cfg) {
   /* (250) ficha do bar dividida: BEBIDA PRONTA / BEBIDA DE PREPARO logo abaixo do setor */
   if (p.grupo === 'pronta' || p.grupo === 'preparo') b.size(1, 2).ln(p.grupo === 'preparo' ? 'BEBIDA DE PREPARO' : 'BEBIDA PRONTA').size(1, 1);
   b.bold(false).align(0).ln(tr);
+  /* QR do WhatsApp do cliente no ALTO da comanda, longe do QR do pedido (rodapé), para a maquininha não ler o código errado.
+     O garçom aponta a câmera do celular dele e a conversa abre com o aviso já escrito. */
+  if (/^55\d{10,11}$/.test(String(p.zap || ''))) {
+    const nPed = String(p.lab).split('-')[0].replace(/\D/g, '');
+    let zap = 'https://wa.me/' + p.zap + '?text=' + encodeURIComponent('Seu pedido ' + nPed + ' esta pronto');
+    if (zap.length > 104) zap = 'https://wa.me/' + p.zap;
+    b.align(1).bold(true).ln('AVISAR O CLIENTE PELO WHATSAPP').bold(false).ln('Aponte a camera do seu celular');
+    qrZap(b, zap);
+    b.align(0).ln(tr);
+  }
   const local = p.mesa ? ((p.modo === 'balcao' ? 'BALCAO ' : 'MESA ') + p.mesa) : (p.modo === 'balcao' ? 'BALCAO' : 'CLIENTE ' + (p.joia || ''));
   /* (335) mesa com grupo (Mesa bistro, Mesa baixa...): número grande em bloco preto e o grupo ao lado; se não couber, o grupo vai embaixo */
   const gMesa = (p.mesa && p.modo !== 'balcao' && p.mg) ? String(p.mg).toUpperCase().slice(0, 30) : '', nMesa = String(p.mesa || '');
@@ -171,7 +250,7 @@ function etiqueta(p, cfg) {
   const cod = String(p.lab).replace(/[^0-9A-Za-z-]/g, '');
   /* QR com o mesmo número: a câmera da maquininha lê melhor que as barras. Vai como IMAGEM, porque muita impressora ignora o comando próprio de QR */
   /* só o QR (sem o código de barras) e o número ao lado: menos papel */
-  if (!qrImagem(b, cod)) b.align(1).bold(true).size(1, 2).ln(String(p.lab)).size(1, 1).bold(false);
+  if (!qrImagem(b, cod, '')) b.align(1).bold(true).size(1, 2).ln(String(p.lab)).size(1, 1).bold(false);
   b.raw(10, 10, 10, 0x1D, 0x56, 66, 3);   /* avança e corta */
   return Buffer.from(b.b);
 }
