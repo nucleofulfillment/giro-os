@@ -494,7 +494,7 @@ function montaApp(d){
 /* ── abas ── */
 function aba(a){
   ABA=a; ['ped','com','soc'].forEach(function(k){ $('v-'+k).classList.toggle('hide',k!==a); $('n-'+k).classList.toggle('on',k===a); });
-  clearInterval(POLL); POLL=null; window.scrollTo(0,0); cartBar();
+  clearInterval(POLL); POLL=null; window.scrollTo(0,0); cartBar(); if(a!=='com'&&typeof loteBarra==='function') loteBarra();
   if(a==='com'){ COMSIG=''; if(comGuardada()) comPinta(COMC); carregaCom(); POLL=setInterval(carregaCom,15000); if(cobraHora()&&!PRAIA) vendasAbre(); }   /* (239) cobrar na hora: a aba vira Vendas (comprovantes do garçom) */
   if(a==='soc') carregaSocios();
 }
@@ -1717,7 +1717,7 @@ function loteOn(){ return !!(D&&D.cfg&&D.cfg.entrega_lote); }
 function loteLocal(c){ return c.ap?'AP '+c.ap+(c.torre?' · Torre '+c.torre:''):(c.mesa?'Mesa '+c.mesa:(c.nome||'Sem mesa')); }
 function loteMeus(l){ return (l||[]).filter(function(c){ return c.lote&&c.lote.meu; }); }
 /* Pegar é um toque no cartão ou o número + Enter (tecla verde da maquininha). A tela marca na hora e confirma com o servidor depois. */
-var LOTE={d:null,opt:{},semCam:false,ab:{},abrirCod:{},fora:{}};   /* ab = linhas abertas; abrirCod = pedidos recém-bipados, que abrem sozinhos */
+var LOTE={d:null,opt:{},semCam:false,ab:{},abrirCod:{},fora:{},sel:{},tL:{}};   /* ab = linhas abertas; abrirCod = pedidos recém-bipados, que abrem sozinhos */
 function loteChave(c){ return c.pid+'|'+c.parte; }
 function loteAplica(l){ l.forEach(function(c){ var k=loteChave(c); if(k in LOTE.opt) c.lote=LOTE.opt[k]||undefined; }); }
 /* campo do número no alto de "Para entregar"; a câmera só abre se o garçom pedir */
@@ -1750,25 +1750,47 @@ function entLinha(c,i){
   var p=c.pedidos[0], k=loteChave(c), ab=!!LOTE.ab[k], s=pedSit(c);
   var onde=c.ap?esc(loteLocal(c)):(comTit(c)||esc(c.nome||''));
   return '<div class="cm pedl" id="cm'+i+'" data-cod="'+esc(c.cod)+'" data-num="'+esc(p.num)+'" style="padding:0;overflow:hidden;border:2px solid '+s[2]+'">'
-    +'<div onclick="pedAbre('+i+')" style="display:flex;align-items:center;padding:10px 12px;min-height:56px;cursor:pointer"><b style="font-size:22px;min-width:62px">'+esc(c.cod)+'</b>'
+    +'<div onclick="pedAbre('+i+')" style="display:flex;align-items:center;padding:10px 12px 10px 0;min-height:56px;cursor:pointer">'+(pedPode(c)?'<div onclick="pedSel('+i+',event)" style="flex:none;width:52px;height:56px;margin:-10px 0;display:flex;align-items:center;justify-content:center"><span id="sl'+i+'" style="'+pedCaixa(!!LOTE.sel[k])+'">✓</span></div>':'<div style="flex:none;width:12px"></div>')+'<b style="font-size:22px;min-width:58px">'+esc(c.cod)+'</b>'
     +'<div style="flex:1;min-width:0;margin:0 8px;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+(c.misto?(c.parte==='B'?'🍺 Bar · ':'🍽️ Cozinha · '):'')+onde+'</div>'
     +'<span style="flex:none;font-size:12.5px;font-weight:800;color:'+s[1]+'">'+esc(s[0])+'</span></div>'
     +'<div class="pedb" style="'+(ab?'':'display:none;')+'padding:0 12px 12px;border-top:1px solid var(--b2)"><div class="pd">'+String(p.itens||'').split('; ').map(function(x){ return '<div class="pi">'+esc(x)+'</div>'; }).join('')+(p.obs?'<div class="pi" style="color:var(--mu2)">Obs.: '+esc(p.obs)+'</div>':'')+'</div>'
     +'<div style="font-size:12.5px;color:var(--mu2);margin:6px 0 10px">'+hrBR(p.criado)+(p.atend?' · '+esc(p.atend):'')+(c.ap&&c.nome?' · '+esc(c.nome):'')+' · '+(c.jaPago?'PAGO':'A RECEBER')+'</div>'+pedBotao(c,i)+'</div></div>';
+}
+/* seletor: o garçom marca os pedidos que vai levar juntos; o botão flutuante "Fechar pedidos" monta o lote */
+function pedPode(c){ return c.estado==='pronto'&&!c.lote; }
+function pedCaixa(on){ return 'display:block;width:30px;height:30px;line-height:26px;text-align:center;font-size:20px;font-weight:900;border-radius:8px;border:2px solid '+(on?'#16A34A;background:#16A34A;color:#fff':'#A1A1AA;background:#fff;color:#fff'); }
+function pedSel(i,ev){
+  if(ev){ if(ev.stopPropagation) ev.stopPropagation(); ev.cancelBubble=true; }
+  var c=COMS[i]; if(!c||!pedPode(c)) return; var k=loteChave(c), s=$('sl'+i);
+  if(LOTE.sel[k]) delete LOTE.sel[k]; else LOTE.sel[k]=1;
+  if(s) s.style.cssText=pedCaixa(!!LOTE.sel[k]);
+  loteBarra();
+}
+function pedSelLista(){ return (COMS||[]).filter(function(c){ return c.ent&&LOTE.sel[loteChave(c)]&&pedPode(c); }); }
+function pedFecha(){
+  var l=pedSelLista(); LOTE.sel={}; if(!l.length){ loteBarra(); return; }
+  var ag=Date.now();
+  l.forEach(function(c){ var k=loteChave(c); LOTE.opt[k]={meu:1,saiu:1}; c.lote=LOTE.opt[k]; LOTE.tL[k]=ag; });
+  loteRepinta(); toast(l.length===1?'Pedido '+l[0].cod+' com você':l.length+' pedidos com você');
+  Promise.all(l.map(function(c){ return api('/painel/atend-lote',{acao:'pegar',pid:c.pid,parte:c.parte,continua:true}); })).then(function(rs){
+    var ruim=[]; rs.forEach(function(r,n){ var k=loteChave(l[n]); if(r&&r.ok) setTimeout(function(){ delete LOTE.opt[k]; },8000); else { delete LOTE.opt[k]; ruim.push((r&&r.mensagem)||('Não consegui pegar o pedido '+l[n].cod+'.')); } });
+    if(ruim.length) toast(ruim[0]); loteRecarrega();
+  });
 }
 /* abrir e fechar: só mostra ou esconde o miolo da linha */
 function pedAbre(i){ var c=COMS[i], r=$('cm'+i); if(!c||!r) return; var k=loteChave(c), b=r.querySelector('.pedb'); LOTE.ab[k]=!LOTE.ab[k]; if(b) b.style.display=LOTE.ab[k]?'':'none'; }
 function pedTroca(i){ var c=COMS[i], r=$('cm'+i); if(!c||!r) return; var t=document.createElement('div'); t.innerHTML=entLinha(c,i); r.parentNode.replaceChild(t.firstChild,r); pedFiltra(); }
 function pedLevar(i){
   var c=COMS[i]; if(!c) return; var k=loteChave(c); if(k in LOTE.opt) return;
-  LOTE.opt[k]={meu:1,saiu:1}; c.lote=LOTE.opt[k]; LOTE.ab[k]=true; pedTroca(i);
-  api('/painel/atend-lote',{acao:'pegar',pid:c.pid,parte:c.parte}).then(function(r){
+  LOTE.opt[k]={meu:1,saiu:1}; c.lote=LOTE.opt[k]; LOTE.ab[k]=true; LOTE.tL[k]=Date.now(); delete LOTE.sel[k]; pedTroca(i); loteBarra();
+  api('/painel/atend-lote',{acao:'pegar',pid:c.pid,parte:c.parte,continua:true}).then(function(r){
     if(r&&r.ok){ setTimeout(function(){ delete LOTE.opt[k]; },8000); loteRecarrega(); return; }
     delete LOTE.opt[k]; c.lote=undefined; toast((r&&r.mensagem)||'Não consegui pegar o pedido. Tente de novo.'); loteRecarrega();
   });
 }
 function pedEntregue(i){
   var c=COMS[i]; if(!c) return; var k=loteChave(c), r=$('cm'+i);
+  if(LOTE.tL[k]&&Date.now()-LOTE.tL[k]<1500) return;   /* acabou de tocar em Levar: ignora o toque repetido */
   LOTE.fora[k]=Date.now(); if(r){ r.classList.remove('pedl'); r.style.display='none'; } toast('Pedido '+c.cod+' entregue ✅');
   api('/painel/atend-entregue',{id:c.pid,parte:c.parte}).then(function(x){
     if(x&&x.ok){ loteRecarrega(); return; }
@@ -1798,7 +1820,14 @@ function loteDigitou(){
   if(b&&b.style.display==='none') pedAbre(Number(um.id.slice(2)));
 }
 /* barra fixa embaixo com o que está separado */
-function loteBarra(){ var b=$('loteBar'); if(b){ b.style.display='none'; b.innerHTML=''; } var l=$('lCom'); if(l) l.style.paddingBottom=''; }   /* a barra do lote saiu: o garçom leva e entrega pedido a pedido */
+function loteBarra(){
+  var b=$('loteBar'), l=$('lCom'), nv=$('nav'), n=(LOTE.d&&LOTE.d.entOn&&COMV==='ped'&&ABA==='com')?pedSelLista().length:0;
+  if(!n){ if(b) b.style.display='none'; if(l) l.style.paddingBottom=''; return; }
+  if(!b){ b=document.createElement('div'); b.id='loteBar'; b.style.cssText='position:fixed;left:0;right:0;z-index:29;max-width:560px;margin:0 auto;padding:0 12px'; document.body.appendChild(b); }
+  b.style.bottom=((nv?nv.offsetHeight:60)+10)+'px'; b.style.display='block';
+  b.innerHTML='<button class="bt g" style="width:100%;margin:0;padding:17px;font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.3)" onclick="pedFecha()">Fechar pedidos · '+n+'</button>';
+  if(l) l.style.paddingBottom='90px';
+}
 /* botões de cada cartão quando o lote está ligado */
 function loteBotoes(c,i){
   if(c.estado!=='pronto') return '<div style="text-align:center;font-weight:900;padding:10px;color:'+(PARTE_ST[c.estado]||PARTE_ST[''])[1]+'">⏳ '+(PARTE_ST[c.estado]||PARTE_ST[''])[0]+'</div>';
