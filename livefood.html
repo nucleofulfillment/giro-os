@@ -2600,18 +2600,20 @@ function acpPinta(p,sem){
 }
 /* pedido que o garçom leva (mesa da piscina, apartamento): quatro etapas, com "A caminho" quando o garçom toca em Levar */
 function acpGarcom(p,ic,sem){
-  var mesa=p.modo==='mesa', fim=mesa?'Servido':'Entregue', parc=String(p.entregas||''), fez=p.fase==='entregue', s=fez?4:(p.levando?2:((p.pronto||p.fase==='rota')?1:0));
+  var mesa=p.modo==='mesa', fim=mesa?'Servido':'Entregue', parc=String(p.entregas||''), fez=p.fase==='entregue', dir=!!p.direto, s=fez?4:(p.levando?2:((!dir&&(p.pronto||p.fase==='rota'))?1:0));
   var onde=mesa?'até a sua mesa':'até você', falta=parc?(parc.indexOf('B')>=0?'A bebida já chegou. ':'A comida já chegou. '):'';
   var hero=[
-    [p.fase==='preparo'?'Em preparo':'Pedido recebido',falta+(p.fase==='preparo'?'Estamos preparando o seu pedido com carinho.':(ehRest()?'O restaurante':'A loja')+' já recebeu o seu pedido.'),ic.prep],
+    ['Em preparo',falta+'Estamos preparando o seu pedido com carinho.',ic.prep],   /* o pedido já entra em preparo: ninguém marca essa passagem */
     ['Pedido pronto',falta+'O garçom já vai levar '+onde+'.',ic.pronto],
     ['A caminho',falta+'O garçom está levando o seu pedido '+onde+'.',ic.leva],0,
     [mesa?'Pedido servido':'Pedido entregue','Bom apetite! Obrigado pela preferência.',ic.ok]][s];
-  var nomes=['Preparo','Pronto','A caminho',fim], icons=[ic.prep,ic.pronto,ic.leva,ic.ok];
+  var nomes=['Preparo','Pronto','A caminho',fim], icons=[ic.prep,ic.pronto,ic.leva,ic.ok], pos=[0,1,2,3];
+  if(dir){ nomes.splice(1,1); icons.splice(1,1); pos=[0,2,3]; }   /* sem a etapa Pronto */
+  var nN=nomes.length, at=pos.indexOf(s);
   var h=ctCab('Pedido #'+p.num,'abreConta(\'pedidos\')')+'<div class="wb" id="acp-b">';
   h+='<div class="ah'+(fez?' fim':'')+'"><div class="ai">'+hero[2]+'</div><div><b>'+hero[0]+'</b><small>'+hero[1]+'</small></div></div>';
-  h+='<div class="as"><div class="al2" style="left:12.5%;right:12.5%"><i style="width:'+(fez?100:s*33.34)+'%"></i></div>';
-  nomes.forEach(function(n,k){ var st=k<s?'ok':(k===s?'at':'pe'); h+='<div class="an '+st+'" style="width:25%"><div class="nd">'+(st==='ok'?ic.ok:icons[k])+'</div><span>'+n+'</span></div>'; });
+  h+='<div class="as"><div class="al2" style="left:'+(50/nN)+'%;right:'+(50/nN)+'%"><i style="width:'+(fez?100:at*100/(nN-1))+'%"></i></div>';
+  nomes.forEach(function(n,k){ var st=(fez||k<at)?'ok':(k===at?'at':'pe'); h+='<div class="an '+st+'" style="width:'+(100/nN)+'%"><div class="nd">'+(st==='ok'?ic.ok:icons[k])+'</div><span>'+n+'</span></div>'; });
   h+='</div>';
   if(p.prog_dia) h+='<div class="nt" style="margin-top:6px;font-size:13px;text-align:center">🕒 Agendado para '+esc(progFmt({dia:p.prog_dia,hora:p.prog_hora}))+'</div>';
   h+='<div class="ad2"><div class="rw"><span>Pedido</span><b>'+esc(p.itens)+'</b></div><div class="rw"><span>'+(p.pagto==='caixa'?'Pagar no caixa':p.pagto==='dinheiro'?'Pagamento em dinheiro':p.pagto==='maquina'?'Cartão na maquininha':p.pagto==='cartao'?'Pagamento no cartão':p.pagto==='conta'?'Na conta':'Pagamento por Pix')+'</span><b>'+brl(p.total)+'</b></div></div>';
