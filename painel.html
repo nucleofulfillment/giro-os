@@ -5634,7 +5634,8 @@ function pintarPedidos(){
     linhas.push({t:pdHoraMs(p3)||0, num:Number(p3.fn)||0, h:h});
   }
   /* quando os dois têm número do servidor, manda o número (é a ordem de entrada); senão, a hora */
-  if(FILTRO_PD==='todos') linhas.sort(function(a,b){ return (a.num&&b.num)?b.num-a.num:b.t-a.t; });
+  /* sempre pela hora do pedido (o número só desempata): misturar "número" e "hora" na mesma comparação podia tirar pedidos do lugar */
+  if(FILTRO_PD==='todos') linhas.sort(function(a,b){ return (b.t-a.t)||(b.num-a.num); });
   var n=linhas.length;
   h=linhas.slice(0,LIM).map(function(l){ return l.h; }).join('');
   if(n>LIM) h+='<tr><td colspan="9"><div class="empty">Mostrando os primeiros '+LIM+' de '+n+' pedidos — use a busca ou os filtros para ver os outros</div></td></tr>';
@@ -5660,7 +5661,7 @@ function msReceb(x){ if(x.status==='marcado') return 'Marcado na conta'; if(x.st
 function msInfo(x){ return (x.chamar?'<span class="ms-cut ms-gc">Nome: '+esc(x.chamar)+'</span>':'')+'<span class="ms-cut ms-it" title="'+esc(x.itens)+'">'+esc(x.itens)+'</span>'+(x.atend?'<span class="ms-cut ms-gc">Garçom: '+esc(x.atend)+(x.cli?' · Cliente: '+esc(x.cli)+' ('+esc(x.joia)+')':'')+'</span>':'')+(x.obs?'<span class="ms-cut ms-ob" title="'+esc(x.obs)+'">Obs: '+esc(x.obs)+'</span>':''); }
 /* pedido dentro de uma conta de mesa: linha própria, larga, embaixo da mesa (antes ficava espremido na 1ª coluna e quebrava a tabela) */
 function msPedLinha(x){
-  return '<tr class="ms-sub" onclick="msDetalhe(\''+esc(x.id)+'\')"><td colspan="9"><div class="ms-pd"><div class="ms-pd-t"><div class="ms-pd-h"><b>#'+x.num+'</b>'+msSelo(x)+'<span class="ms-hr">'+msHora(x.criado)+'</span></div>'+msInfo(x)+'</div>'+msBt(x,'sec')+'</div></td></tr>';
+  return '<tr class="ms-sub" onclick="msDetalhe(\''+esc(x.id)+'\')"><td colspan="9"><div class="ms-pd"><div class="ms-pd-t"><div class="ms-pd-h"><b>#'+x.num+'</b>'+msSelo(x)+'<span class="ms-hr">'+msHora(x.criado)+'</span></div>'+msInfo(x)+'</div>'+msBt(x,'sec')+(x.status==='pago'?'':'<button class="pd-ic" title="Cancelar pedido" onclick="event.stopPropagation();msCancelar(\''+esc(x.id)+'\')">🚫</button>')+'</div></td></tr>';
 }
 /* (159) quem pagou o quê numa conta rachada */
 function msRachaHtml(l){ if(!l||!l.length) return ''; return '<span style="display:block;margin-top:4px;font-size:11.5px;line-height:1.5;white-space:normal"><b>'+(l.length>1?'Conta rachada entre '+l.length+' pessoas':'Pagou parte da conta')+'</b>'+l.map(function(p){ return '<br>'+esc(p.nome)+(p.itens?' ('+esc(p.itens)+')':'')+' · '+moeda(p.valor)+' · '+(p.status==='paga'?'<span style="color:var(--green,#16a34a);font-weight:700">Pago'+(p.forma==='pix'?' no Pix':p.forma==='cartao'?' no cartão':'')+'</span>':'<span style="color:var(--amber,#b7791f);font-weight:700">Aguardando</span>'); }).join('')+'</span>'; }
@@ -5668,6 +5669,19 @@ function msRachaHtml(l){ if(!l||!l.length) return ''; return '<span style="displ
 function msTempo(x){ var c=x.criado, n=Number(c); return isFinite(n)&&n>0?n:(Date.parse(c)||0); }
 function msQuando(ms){ var d=new Date(ms), h=new Date(); return msHora(ms)+(d.toDateString()===h.toDateString()?'':' <span style="font-size:11px;color:var(--muted)">'+('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)).slice(-2)+'</span>'); }
 function msAchou(x,busca){ return ((msBal(x.mesa)?'cliente balcão':'mesa '+x.mesa)+' '+x.num+' '+x.itens+' '+(x.atend||'')+' '+(x.cli||'')+' '+(x.chamar||'')).toLowerCase().indexOf(busca)>=0; }
+/* cancelar pedido de mesa com a conta ainda aberta (lançado errado, cliente desistiu): sai da cozinha e da conta; os outros pedidos da mesa ficam */
+function msCancelar(id){
+  var x=(typeof MS!=='undefined'?[].concat(MS.ped||[],MS.serv||[],MS.feito||[]):[]).filter(function(o){ return o.id===id; })[0]; if(!x) return;
+  pdConfirmar('Cancelar pedido #'+x.num+'?','<b>'+msLocal(x.mesa)+'</b> · '+moeda(x.total)+'<br><span style="color:var(--muted)">'+esc(x.itens)+'</span><br>O pedido sai da cozinha e da conta da mesa. Os outros pedidos da mesa continuam.<label style="display:block;font-size:12px;font-weight:700;color:var(--muted2);margin-top:12px">Motivo</label><input class="inp" id="ms-can-mot" maxlength="120" placeholder="Ex.: lançado errado, cliente desistiu" style="margin-top:6px">','Cancelar pedido',function(){
+    var mot=((el('ms-can-mot')||{}).value||'').trim();
+    if(mot.length<3){ aviso('Escreva o motivo do cancelamento.'); setTimeout(function(){ msCancelar(id); },50); return; }
+    fetch(DELTADIS_API+'/painel/food-estorno',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+DD_TOKEN},body:JSON.stringify({id:id,motivo:mot,grupo:1})}).then(function(r){ return r.json(); }).then(function(d){
+      if(!d||!d.ok){ aviso((d&&d.mensagem)||'Não consegui cancelar. Tente de novo.'); return; }
+      ['ped','serv','feito'].forEach(function(k){ MS[k]=(MS[k]||[]).filter(function(o){ return o.id!==id; }); });
+      aviso('Pedido #'+x.num+' cancelado'); pintarPedidos(); msPoll();
+    }).catch(function(){ aviso('Sem conexão. Tente de novo.'); });
+  });
+}
 function msTodos(){
   if(typeof MS==='undefined') return [];
   var porId={}, out=[];
@@ -5678,7 +5692,7 @@ function msTodos(){
   return out.filter(function(m){ return !(m.copia&&m.copia.st==='cancelado'); });
 }
 function msLinhaTodos(x,copia){
-  return '<tr style="cursor:pointer" onclick="msDetalhe(\''+esc(x.id)+'\')"><td><b>#'+x.num+'</b>'+msInfo(x)+msRachaHtml(x.racha)+'</td><td>'+msLocal(x.mesa)+'</td><td>'+msOrigem(x.mesa)+'</td><td>'+msQuando(msTempo(x))+'</td><td>—</td><td>'+msSelo(x)+'</td><td>'+moeda(x.total)+'</td><td>'+msReceb(x)+'</td><td style="white-space:nowrap">'+msBt(x,'pri')+(copia?pdAcaoHtml(copia):'')+'</td></tr>';
+  return '<tr style="cursor:pointer" onclick="msDetalhe(\''+esc(x.id)+'\')"><td><b>#'+x.num+'</b>'+msInfo(x)+msRachaHtml(x.racha)+'</td><td>'+msLocal(x.mesa)+'</td><td>'+msOrigem(x.mesa)+'</td><td>'+msQuando(msTempo(x))+'</td><td>—</td><td>'+msSelo(x)+'</td><td>'+moeda(x.total)+'</td><td>'+msReceb(x)+'</td><td style="white-space:nowrap">'+msBt(x,'pri')+(copia?pdAcaoHtml(copia):(x.status==='pago'?'':'<button class="pd-ic" title="Cancelar pedido" onclick="event.stopPropagation();msCancelar(\''+esc(x.id)+'\')">🚫</button>'))+'</td></tr>';
 }
 function msAvisoFechar(){
   var l=((typeof MS!=='undefined'&&MS.con)||[]).filter(function(k){ return k.pedir; });
