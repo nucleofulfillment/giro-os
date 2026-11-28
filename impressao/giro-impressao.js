@@ -155,12 +155,12 @@ const LETRAS = {
 };
 /* imprime o QR do pedido como imagem (GS v 0), com o número grande ao lado e, quando houver, o QR do WhatsApp do cliente à direita.
    Devolve true se o número coube ao lado (senão quem chamou imprime o número embaixo). */
-function qrImagem(b, txt, zap) {
+function qrImagem(b, txt, zap, numero) {
   const m = qrMatriz(txt); if (!m) return false;
   const W = COLS * 12, esc = 8, borda = 2, lado = (m.length + borda * 2) * esc, margem = 16, larg = W / 8;
   const mz = zap ? qrMatrizL(zap) : null, ez = 4, ladoZ = mz ? (mz.length + 2) * ez : 0, zx = W - margem - ladoZ;
   const alt = Math.max(lado, ladoZ), oy = Math.round((alt - lado) / 2), zy = Math.round((alt - ladoZ) / 2);
-  const t = String(txt).toUpperCase(), temLetras = t.split('').every(c => LETRAS[c]);
+  const t = String(numero || txt).toUpperCase(), temLetras = t.split('').every(c => LETRAS[c]);
   const livre = W - margem - lado - 24 - 8 - (mz ? ladoZ + margem + 8 : 0);
   const s = temLetras ? Math.min(6, Math.floor(livre / (t.length * 6))) : 0, aoLado = s >= 4;
   const tx = margem + lado + 24, ty = Math.round((alt - 7 * s) / 2);
@@ -229,7 +229,7 @@ function etiqueta(p, cfg) {
     b.align(0);
   } else b.align(1).inv(true).bold(true).size(2, 3).ln(' ' + local + ' ').size(1, 1).inv(false).bold(false).align(0);
   if (p.copos > 0) b.align(1).bold(true).size(2, 2).ln('COPOS: ' + p.copos).size(1, 1).bold(false).align(0);   /* (250) copos que o garçom pediu */
-  const esq = 'Pedido #' + p.lab, dir = dataHora(p.criado); b.bold(true).txt(esq).bold(false).ln(' '.repeat(Math.max(1, COLS - esq.length - dir.length)) + dir);
+  const esq = 'Pedido #' + (p.cod || p.lab), dir = dataHora(p.criado); b.bold(true).txt(esq).bold(false).ln(' '.repeat(Math.max(1, COLS - esq.length - dir.length)) + dir);
   if (p.nome && p.joia) { b.raw(10).bold(true).size(1, 2); quebra(p.nome + ' [' + p.joia + ']', COLS).forEach(l => b.ln(l)); b.size(1, 1).bold(false); }
   if (p.atend) b.ln('Atendente: ' + p.atend);
   b.ln(tr);
@@ -250,7 +250,7 @@ function etiqueta(p, cfg) {
   const cod = String(p.lab).replace(/[^0-9A-Za-z-]/g, '');
   /* QR com o mesmo número: a câmera da maquininha lê melhor que as barras. Vai como IMAGEM, porque muita impressora ignora o comando próprio de QR */
   /* só o QR (sem o código de barras) e o número ao lado: menos papel */
-  if (!qrImagem(b, cod, '')) b.align(1).bold(true).size(1, 2).ln(String(p.lab)).size(1, 1).bold(false);
+  if (!qrImagem(b, cod, '', p.cod)) b.align(1).bold(true).size(1, 2).ln(String(p.cod || p.lab)).size(1, 1).bold(false);
   b.raw(10, 10, 10, 0x1D, 0x56, 66, 3);   /* avança e corta */
   return Buffer.from(b.b);
 }
