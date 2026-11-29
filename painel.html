@@ -5610,7 +5610,10 @@ function pintarPedidos(){
   el('pd-chip').innerHTML = (tf ? ('<div class="chip-filtro">Filtro: '+esc(tf.n)+' <span onclick="limparFiltroTransportadora()">✕</span></div>') : '') + (FILTRO_PD==='acao' ? '<div class="chip-filtro">Precisa de ação: tentativas, devolvidos e extraviados <span onclick="filtrarPedidos(\'todos\')">✕</span></div>' : '');
 
   var dIni=(el('pd-data-ini')&&el('pd-data-ini').value)||'', dFim=(el('pd-data-fim')&&el('pd-data-fim').value)||'';
-  function passaData(p2){ if(!p2.dia) return !dIni && !dFim; if(dIni && p2.dia<dIni) return false; if(dFim && p2.dia>dFim) return false; return true; }
+  /* o dia do pedido é o da hora em que ele foi feito (hp); "dia" sozinho podia ser o dia em que o painel recebeu o pedido */
+  function passaDia(dia){ if(!dia) return !dIni && !dFim; if(dIni && dia<dIni) return false; if(dFim && dia>dFim) return false; return true; }
+  function passaData(p2){ var hp=Number(p2.hp)||0; return passaDia(hp>0?ymdLocal(new Date(hp)):p2.dia); }
+  function passaMs(m){ if(!m.f&&!m.copia) return true; var tm=msTempo(m.x); return passaDia(tm?ymdLocal(new Date(tm)):''); }   /* mesa já encerrada entra pelo dia do pedido; conta ainda aberta aparece sempre */
 
   var stAll=REAL?['todos','coletado','em rota','devolvido','entregue','cancelado']:['todos','aguardando','em rota','tratativa','entregue'],i,j,cont={};
   for(i=0;i<stAll.length;i++) cont[stAll[i]]=0;
@@ -5643,7 +5646,7 @@ function pintarPedidos(){
      Os de mesa já pagos não entram de novo: eles já vêm para esta lista como "Entregue" (origem Mesa) pelo foodImportar */
   var msHoje=(!dIni||dIni<=hojeISO())&&(!dFim||dFim>=hojeISO());
   var pills='';
-  for(i=0;i<stAll.length;i++){ var qtdP=cont[stAll[i]]; if(stAll[i]==='todos'&&msHoje&&typeof MS!=='undefined'&&MS.ped) qtdP+=msTodos().filter(function(m){ return !m.copia; }).length;
+  for(i=0;i<stAll.length;i++){ var qtdP=cont[stAll[i]]; if(stAll[i]==='todos'&&msHoje&&typeof MS!=='undefined'&&MS.ped) qtdP+=msTodos().filter(function(m){ return !m.copia&&passaMs(m); }).length;
     pills+='<span class="pill'+(FILTRO_PD===stAll[i]?' on':'')+'" style="position:relative;overflow:visible" onclick="filtrarPedidos(\''+stAll[i]+'\')">'+(stAll[i]==='todos'?'Todos':stAll[i]==='coletado'?'Na fila':stAll[i]==='cancelado'?'Cancelados':stAll[i][0].toUpperCase()+stAll[i].slice(1))+'<span style="position:absolute;top:-7px;right:-7px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:'+(qtdP>0?'var(--roxo)':'var(--border2)')+';color:'+(qtdP>0?'#fff':'var(--muted2)')+';font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1;box-shadow:0 0 0 2px var(--s1)">'+qtdP+'</span></span>';
   }
   var qMs=0; if(typeof MS!=='undefined'&&MS.ped){ var ccMs={}; (MS.con||[]).forEach(function(k){ ccMs[k.mesa]=1; }); qMs=(MS.con||[]).length+MS.ped.filter(function(x){ return !msDentroConta(x,ccMs); }).length; }
@@ -5681,7 +5684,7 @@ function pintarPedidos(){
   });
   var linhas=[], msCopia={}, k;
   if(unir) msTodos().forEach(function(m){
-    var x=m.x; if(busca&&!msAchou(x,busca)) return;
+    var x=m.x; if(!passaMs(m)) return; if(busca&&!msAchou(x,busca)) return;
     if(m.copia) msCopia[m.copia.cmid]=1;
     linhas.push({t:msTempo(x), num:Number(x.num)||0, h:msLinhaTodos(x,m.copia)});
   });
@@ -5747,7 +5750,7 @@ function msTodos(){
   PEDIDOS.forEach(function(p){ if(p.cmid) porId[p.cmid]=p; });
   (MS.ped||[]).forEach(function(x){ out.push({x:x, copia:porId['fd'+x.id]||null}); });
   (MS.serv||[]).forEach(function(x){ out.push({x:x, copia:porId['fd'+x.id]||null}); });
-  (MS.feito||[]).forEach(function(x){ if(!porId['fd'+x.id]) out.push({x:x, copia:null}); });
+  (MS.feito||[]).forEach(function(x){ if(!porId['fd'+x.id]) out.push({x:x, copia:null, f:1}); });
   return out.filter(function(m){ return !(m.copia&&m.copia.st==='cancelado'); });
 }
 function msLinhaTodos(x,copia){
@@ -5951,7 +5954,7 @@ function foodImportar(o,fim){
       tam:'', hp:ms, pg:(o.pagto==='dinheiro'?'dinheiro':o.pagto==='maquina'?'cartao':o.pagto==='pix_local'?'pix':'online'), pgp:(o.pagto==='dinheiro'||o.pagto==='maquina'||o.pagto==='pix_local'?0:1), pgr:'', tx:(o.frete==null?null:o.frete), itens:(o.itens||'')+(o.desconto>0?' | Desconto do pedido programado: -R$ '+Number(o.desconto).toFixed(2).replace('.',','):''), atend:'',
       com:'', atn:'', tpe:ag?'Agendado':(ret?'Retirada':'Entrega'), prz:ag?(o.prog_hora||''):'', prt:ag?('agendado para '+pa[2]+'/'+pa[1]+' às '+o.prog_hora):'', ref:ret?'':(e.ref||''), tpg:null, apg:(o.pagto==='dinheiro'||o.pagto==='maquina'||o.pagto==='pix_local'?(o.total||0):0), op:[(o.obs||''),(o.pagto==='dinheiro'?('Cobrar R$ '+Number(o.total||0).toFixed(2).replace('.',',')+' em dinheiro'+(o.troco>0?' · troco para R$ '+Number(o.troco).toFixed(2).replace('.',','):' · sem troco')):''),(o.pagto==='maquina'?('Cobrar R$ '+Number(o.total||0).toFixed(2).replace('.',',')+' no cartão'+(o.modo==='retirada'?'':' (levar maquininha)')):''),(o.pagto==='pix_local'?('Cobrar R$ '+Number(o.total||0).toFixed(2).replace('.',',')+' no Pix'+(o.modo==='retirada'?' (QR da loja no balcão)':' (levar o QR do Pix da loja)')):'')].filter(Boolean).join(' | '), cmid:'fd'+o.id, urg:ag?1:0};
     if(o.num) ped.fn=String(o.num);
-    if(Number(o.criado)>0){ ped.hp=Number(o.criado); ped.hora=msHora(ped.hp); }   /* hora em que o pedido foi feito, não a hora em que o painel recebeu */
+    if(Number(o.criado)>0){ ped.hp=Number(o.criado); ped.hora=msHora(ped.hp); ped.dia=ymdLocal(new Date(ped.hp)); }   /* hora em que o pedido foi feito, não a hora em que o painel recebeu */
     if(o.modo==='mesa'){   /* (079) pedido de mesa pago: entra em Pedidos/Dashboard como ENTREGUE (não vai pra fila do motoboy) e lança a entrada no Fluxo de Caixa */
       var mz=String((e&&e.mesa)||''), dz=new Date(), entz=ymdLocal(dz)+' '+hora, mzT=msLocal(mz).replace(/&amp;/g,'&');   /* (240) "Sem mesa #7" / "Cliente Balcão" em vez de "Mesa SM7" */
       ped.st='entregue'; ped.ent=entz; ped.cliente=mzT+(o.nome&&!/^(Mesa |Sem mesa|Cliente Balcão|Tickets)/.test(o.nome)?' · '+o.nome:''); ped.bairro=mzT; ped.bai=ped.bairro; ped.rua=''; ped.num=''; ped.comp=''; ped.cid=''; ped.cep=''; ped.ref='';
