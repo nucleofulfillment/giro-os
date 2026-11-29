@@ -2277,6 +2277,7 @@ function exJuntar(srv,loc,base){
   return out;
 }
 function fcVendasRepor(){
+  if(typeof pdDiaCerto==='function') pdDiaCerto();
   if(typeof EXTRATO==='undefined'||!EXTRATO||!PEDIDOS||!PEDIDOS.length) return 0;
   var tem={}, mx=0, n=0, i, p, id;
   for(i=0;i<EXTRATO.length;i++){ var x=EXTRATO[i]; if(x&&x.fdid!=null) tem[String(x.fdid)]=1; if(x&&Number(x.id)>mx) mx=Number(x.id); }
@@ -5605,7 +5606,9 @@ function limparFiltrosPedidos(){
   ['pd-data-ini','pd-data-fim','pd-ocor','pd-mot','pd-origem','pd-forma'].forEach(function(id){ var x=el(id); if(x) x.value=''; });
   pintarPedidos();
 }
+function pdDiaCerto(){ if(typeof PEDIDOS==='undefined'||!PEDIDOS) return; PEDIDOS.forEach(function(p){ if(!p||!p.cmid||String(p.cmid).indexOf('fd')!==0) return; var hp=Number(p.hp)||0; if(hp>0){ var d=ymdLocal(new Date(hp)); if(p.dia!==d) p.dia=d; } }); }
 function pintarPedidos(){
+  pdDiaCerto();
   var tf=FILTRO_TR?transp(FILTRO_TR):null;
   el('pd-chip').innerHTML = (tf ? ('<div class="chip-filtro">Filtro: '+esc(tf.n)+' <span onclick="limparFiltroTransportadora()">✕</span></div>') : '') + (FILTRO_PD==='acao' ? '<div class="chip-filtro">Precisa de ação: tentativas, devolvidos e extraviados <span onclick="filtrarPedidos(\'todos\')">✕</span></div>' : '');
 
@@ -5956,14 +5959,14 @@ function foodImportar(o,fim){
     if(o.num) ped.fn=String(o.num);
     if(Number(o.criado)>0){ ped.hp=Number(o.criado); ped.hora=msHora(ped.hp); ped.dia=ymdLocal(new Date(ped.hp)); }   /* hora em que o pedido foi feito, não a hora em que o painel recebeu */
     if(o.modo==='mesa'){   /* (079) pedido de mesa pago: entra em Pedidos/Dashboard como ENTREGUE (não vai pra fila do motoboy) e lança a entrada no Fluxo de Caixa */
-      var mz=String((e&&e.mesa)||''), dz=new Date(), entz=ymdLocal(dz)+' '+hora, mzT=msLocal(mz).replace(/&amp;/g,'&');   /* (240) "Sem mesa #7" / "Cliente Balcão" em vez de "Mesa SM7" */
+      var mz=String((e&&e.mesa)||''), entz=ped.dia+' '+ped.hora, mzT=msLocal(mz).replace(/&amp;/g,'&');   /* (240) "Sem mesa #7" / "Cliente Balcão" em vez de "Mesa SM7" */
       ped.st='entregue'; ped.ent=entz; ped.cliente=mzT+(o.nome&&!/^(Mesa |Sem mesa|Cliente Balcão|Tickets)/.test(o.nome)?' · '+o.nome:''); ped.bairro=mzT; ped.bai=ped.bairro; ped.rua=''; ped.num=''; ped.comp=''; ped.cid=''; ped.cep=''; ped.ref='';
-      ped.tpe='Mesa'; ped.canal='Mesa'; ped.fn=String(o.num||''); ped.tx=null; ped.urg=0; ped.prz=''; ped.prt=''; ped.obs=''; ped.t1=hora+' — pago na mesa'; ped.pgp=1; ped.apg=0;
+      ped.tpe='Mesa'; ped.canal='Mesa'; ped.fn=String(o.num||''); ped.tx=null; ped.urg=0; ped.prz=''; ped.prt=''; ped.obs=''; ped.t1=ped.hora+' — pago na mesa'; ped.pgp=1; ped.apg=0;
       ped.pg=(o.pagto==='dinheiro'?'dinheiro':'online'); ped.pgr=({pix:'pix',dinheiro:'dinheiro',cartao:'cartao',misto:'misto'})[o.pagto]||'pago'; ped.op=(o.obs||'')+(o.pagto==='misto'&&o.partes?((o.obs?' | ':'')+'Pago dividido: '+pgPartesTxt(o.partes)):'');   /* (250) */
       if(!EXTRATO.some(function(x){ return x.fdid===o.id; })){
         var mxz=0; EXTRATO.forEach(function(x){ if(Number(x.id)>mxz) mxz=Number(x.id); });
         if(CATEGORIAS_FC.indexOf('Vendas')<0) CATEGORIAS_FC.push('Vendas');
-        EXTRATO.push({id:mxz+1, tp:'in', tt:mzT+' · pedido #'+(o.num||''), categoria:'Vendas', data:hoje, vl:(o.total==null?0:Number(o.total)), status:'recebido', fdid:o.id});
+        EXTRATO.push({id:mxz+1, tp:'in', tt:mzT+' · pedido #'+(o.num||''), categoria:'Vendas', data:ped.dia, vl:(o.total==null?0:Number(o.total)), status:'recebido', fdid:o.id});   /* dia em que o pedido foi feito */
       }
     }
     PEDIDOS.push(ped); fim(true);
