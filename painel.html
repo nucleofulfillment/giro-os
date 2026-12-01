@@ -10613,7 +10613,7 @@ function nfProdPinta(p){
 /* tela Configurações › Nota fiscal */
 function nfAbrir(){
   el('cd-imp-corpo').innerHTML='<div style="font-size:13px;color:var(--muted)">Carregando…</div>';
-  el('sh-import').querySelector('h3').textContent='Menu Fiscal'; abrir('sh-import'); NF=null; NF_PEND=null;
+  el('sh-import').querySelector('h3').textContent='Menu Fiscal'; abrir('sh-import'); NF=null; NF_PEND=null; NF_XML_MSG='';
   nfGarante(function(f){ NFE=JSON.parse(JSON.stringify(f)); NFE.inter=NFE.inter||[]; NFE.formas=NFE.formas||{}; NFE.emit=NFE.emit||{tlog:'Rua',uf:'SC',serie:1,numero:1}; NFE.avulso=NFE.avulso||{ncm:'',fis:''}; NFE.gorjeta=NFE.gorjeta||'fora'; NFE.ops=NFE.ops||{}; NF_OPS.forEach(function(o){ if(!NFE.ops[o[0]]) NFE.ops[o[0]]={auto:NFE.auto?1:0}; }); NF_SNAP=JSON.stringify(NFE); NF_EST=null; nfHub(); nfPendCarrega(); nfEstCarrega(); });
   setTimeout(function(){ if(!NF&&!NF_ESP.length) el('cd-imp-corpo').innerHTML='<div style="color:#f87171;font-size:13px">Não consegui abrir. Confira a internet e tente de novo.</div>'; },9000);
 }
@@ -10635,6 +10635,7 @@ function nfPintar(){
   var e=f.emit, cp=function(k,rot,w,ex,mx,modo){ return '<div style="'+(w?'width:'+w+'px':'flex:1;min-width:160px')+'"><div style="'+lb+'">'+rot+'</div><input class="inp" style="margin:0" maxlength="'+(mx||100)+'"'+(modo?' inputmode="'+modo+'"':'')+' value="'+esc(String(e[k]==null?'':e[k]))+'" placeholder="'+(ex||'')+'" onchange="nfESet(\''+k+'\',this.value)"></div>'; }, tl='';
   ['Rua','Avenida','Rodovia','Estrada','Travessa','Alameda','Praça','Condomínio'].forEach(function(t){ tl+='<option'+(e.tlog===t?' selected':'')+'>'+t+'</option>'; });
   h+='</div><div class="nf-aba" data-aba="empresa">';
+  h+='<div style="padding:12px;border:1px dashed var(--border2);border-radius:12px;font-size:12.5px;color:var(--muted2);line-height:1.5"><b style="color:var(--text);font-size:13.5px">Já emite nota por outro sistema?</b><br>Escolha o XML de uma nota já emitida pela loja e os dados abaixo são preenchidos sozinhos. O arquivo é lido aqui no seu navegador e não é enviado.<br><button class="btn sec sm" type="button" style="margin-top:8px" onclick="el(\'nf-xml-arq\').click()">Preencher com um XML</button><input type="file" id="nf-xml-arq" accept=".xml,text/xml,application/xml" style="display:none" onchange="nfXmlArq(this)"><div id="nf-xml-m" style="margin-top:8px">'+(NF_XML_MSG||'')+'</div></div>';
   h+='<div style="margin-top:18px;padding-top:6px;border-top:1px solid var(--border)"><b style="font-size:14px">Empresa que emite a nota</b><div style="font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45">Os dados do CNPJ da loja, como estão na inscrição estadual.</div></div>';
   h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+cp('cnpj','CNPJ',170,'00.000.000/0000-00',18,'numeric')+cp('ie','Inscrição estadual',150,'',14,'numeric')+cp('razao','Razão social',0,'',100)+cp('fantasia','Nome fantasia',0,'',60)+'</div>';
   h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+cp('email','E-mail',0,'',100)+cp('fone','Telefone com DDD',150,'',15,'numeric')+'</div>';
@@ -10754,6 +10755,48 @@ function nfMfXml(i){
   fetch(DELTADIS_API+'/painel/nfce/arquivo?tipo=xml&pedido='+encodeURIComponent(n.pedido),{headers:cdHdr()}).then(function(r){ if(!r.ok) return r.json().then(function(d){ throw new Error((d&&d.mensagem)||'erro'); }); return r.blob(); }).then(function(b){
     var u=URL.createObjectURL(b), a=document.createElement('a'); a.href=u; a.download='nfce-'+(n.chave||n.numero||n.pedido)+'.xml'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },60000);
   }).catch(function(e){ var m=el('nf-mf-m'); if(m){ m.style.color='#f87171'; m.textContent=e.message||'Não consegui baixar.'; } });
+}
+/* ═══ PREENCHER PELO XML: lê uma NFC-e ou NF-e já emitida pela loja (no navegador, sem enviar) e copia emitente, série, regime, tipos fiscais e credenciadoras ═══ */
+var NF_XML_MSG='';
+function nfXmlArq(inp){
+  var a=inp.files&&inp.files[0]; inp.value=''; if(!a) return;
+  if(a.size>3000000){ NF_XML_MSG='<span style="color:#b91c1c">Esse arquivo é grande demais para ser o XML de uma nota.</span>'; nfPintar(); return; }
+  var rd=new FileReader(); rd.onload=function(){ var r=nfXmlLer(String(rd.result||'')); NF_XML_MSG=r; nfPintar(); }; rd.onerror=function(){ NF_XML_MSG='<span style="color:#b91c1c">Não consegui ler o arquivo.</span>'; nfPintar(); }; rd.readAsText(a);
+}
+function nfXmlLer(txt){
+  var ruim=function(t){ return '<span style="color:#b91c1c">'+t+'</span>'; }, doc; try{ doc=new DOMParser().parseFromString(txt,'application/xml'); }catch(e){ doc=null; }
+  if(!doc||doc.getElementsByTagName('parsererror').length) return ruim('Esse arquivo não é um XML válido.');
+  var um=function(pai,tag){ if(!pai) return null; var l=pai.getElementsByTagNameNS('*',tag); return l.length?l[0]:null; }, tx=function(pai,tag){ var n=um(pai,tag); return n?String(n.textContent||'').trim():''; };
+  var inf=um(doc,'infNFe'), emit=um(inf,'emit'), ide=um(inf,'ide'), end=um(emit,'enderEmit');
+  if(!inf||!emit) return ruim('Não achei os dados da empresa nesse arquivo. Escolha o XML de uma nota fiscal (NFC-e ou NF-e) emitida pela loja.');
+  var cnpj=tx(emit,'CNPJ').replace(/\D/g,''), e=NFE.emit, fez=[], obs=[];
+  if(cnpj.length!==14) return ruim('A nota desse arquivo não tem CNPJ do emitente (pode ser de produtor rural ou pessoa física).');
+  if(e.cnpj&&e.cnpj!==cnpj&&!window.confirm('O CNPJ desse XML ('+nfCnpjFmt(cnpj)+') é diferente do que está preenchido ('+nfCnpjFmt(e.cnpj)+'). Trocar pelos dados do XML?')) return '';
+  e.cnpj=cnpj; e.razao=tx(emit,'xNome').slice(0,100); e.fantasia=tx(emit,'xFant').slice(0,60); e.ie=tx(emit,'IE').replace(/\D/g,'').slice(0,14);
+  var lg=tx(end,'xLgr'), mt=/^(rua|r\.|avenida|av\.?|rodovia|rod\.?|estrada|estr\.?|travessa|tv\.?|alameda|al\.?|pra[çc]a|p[çc]a\.?)\s+(.+)$/i.exec(lg), tipos={r:'Rua',a:'Avenida',ro:'Rodovia',e:'Estrada',t:'Travessa',al:'Alameda',p:'Praça'};
+  if(mt){ var p0=mt[1].toLowerCase(); e.tlog=/^ro/.test(p0)?tipos.ro:/^al/.test(p0)?tipos.al:/^a/.test(p0)?tipos.a:/^e/.test(p0)?tipos.e:/^t/.test(p0)?tipos.t:/^p/.test(p0)?tipos.p:tipos.r; e.log=mt[2].slice(0,100); } else { e.log=lg.slice(0,100); if(lg) obs.push('confira o tipo do endereço (rua, avenida...)'); }
+  e.num=tx(end,'nro').slice(0,10); e.comp=tx(end,'xCpl').slice(0,60); e.bairro=tx(end,'xBairro').slice(0,60); e.cep=tx(end,'CEP').replace(/\D/g,'').slice(0,8); e.ibge=tx(end,'cMun').replace(/\D/g,'').slice(0,7); e.cidade=tx(end,'xMun').slice(0,60); e.uf=(tx(end,'UF')||e.uf||'SC').toUpperCase().slice(0,2);
+  var fn=tx(end,'fone').replace(/\D/g,''); if(fn.length>=10) e.fone=fn.slice(0,11);
+  fez.push('dados da empresa e endereço');
+  var crt=tx(emit,'CRT'); if(crt){ NFE.regime=(crt==='1'||crt==='4')?'simples':'normal'; fez.push('regime ('+(NFE.regime==='simples'?'Simples Nacional':'regime normal')+')'); }
+  var mod=tx(ide,'mod'), nn=parseInt(tx(ide,'nNF'),10)||0, sr=parseInt(tx(ide,'serie'),10);
+  if(mod==='65'){ if(sr>=1&&sr<=999) e.serie=sr; if(nn>0) e.numero=nn+1; fez.push('série '+e.serie+' e próximo número '+e.numero); obs.push('o próximo número vale se esta for a última nota emitida; confira com o sistema atual'); }
+  else obs.push('esta é uma nota modelo '+(mod||'?')+', não a do consumidor (65): a série e o próximo número não foram copiados');
+  if(tx(ide,'tpAmb')==='2') obs.push('o XML é de ambiente de teste');
+  /* tipos fiscais: só sugere quando a loja ainda não tem nenhum */
+  var dets=inf.getElementsByTagNameNS('*','det'), comb={}, ordem=[], i;
+  for(i=0;i<dets.length;i++){ var pr=um(dets[i],'prod'), ic=um(dets[i],'ICMS'), cf=tx(pr,'CFOP'), cs=tx(ic,'CSOSN')||tx(ic,'CST'), og=tx(ic,'orig')||'0'; if(cf.length!==4||!cs) continue; var k=cf+'|'+cs+'|'+og; if(!comb[k]){ comb[k]={cfop:cf,cst:cs,origem:og,n:0}; ordem.push(k); } comb[k].n++; }
+  if(ordem.length&&!NFE.perfis.length){
+    ordem.slice(0,12).forEach(function(k,j){ var c=comb[k], st=!!NF_ST[c.cst]; NFE.perfis.push({id:'x'+Date.now().toString(36)+j,nome:(st?'Com substituição tributária':'Tributação comum')+' · CFOP '+c.cfop,cfop:c.cfop,cst:c.cst,origem:/^[0-8]$/.test(c.origem)?c.origem:'0',aliq:0,ippt:st?'T':'P',ibscst:'',cclass:''}); });
+    var mais=NFE.perfis[0], cnt=0; NFE.perfis.forEach(function(p){ var c=comb[p.cfop+'|'+p.cst+'|'+p.origem]; if(c&&c.n>cnt){ cnt=c.n; mais=p; } }); NFE.padrao=mais.id;
+    fez.push(NFE.perfis.length+(NFE.perfis.length===1?' tipo fiscal':' tipos fiscais')+' (em Tipos fiscais e produtos)'); obs.push('dê nomes melhores aos tipos fiscais e confira os códigos com o contador');
+  }
+  /* credenciadoras dos pagamentos em cartão ou Pix */
+  var cards=inf.getElementsByTagNameNS('*','card'), novos=0;
+  for(i=0;i<cards.length;i++){ var cj=tx(cards[i],'CNPJ').replace(/\D/g,''); if(cj.length!==14||NFE.inter.some(function(t){ return t.cnpj===cj; })||NFE.inter.length>=20) continue; NFE.inter.push({id:'x'+Date.now().toString(36)+'c'+i,nome:'Intermediador '+nfCnpjFmt(cj),cnpj:cj,tipo:'pag',cod:''}); novos++; }
+  if(novos){ fez.push(novos+(novos===1?' intermediador':' intermediadores')+' (em Pagamentos e intermediadores)'); obs.push('troque o nome do intermediador pelo da empresa e ligue ele às formas de pagamento'); }
+  var falta=[]; if(!e.email) falta.push('o e-mail'); if(!e.cscId) falta.push('o número do CSC'); falta.push('o certificado');
+  return '<span style="color:#15803d;font-weight:700">Copiei do XML: '+esc(fez.join('; '))+'.</span>'+(obs.length?'<br><span style="color:#92400e">Atenção: '+esc(obs.join('; '))+'.</span>':'')+'<br>O XML não traz '+esc(falta.join(', ').replace(/, ([^,]*)$/,' nem $1'))+'. Confira tudo e clique em <b>Salvar</b>.';
 }
 /* (372) empresa, certificado, cadastro na PlugNotas e notas do dia */
 var NF_EST=null, NF_DIA='', NF_LISTA=[];
