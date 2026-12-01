@@ -1260,6 +1260,7 @@ html.loja-p .cd-dest{display:none!important}
           <div class="cfgcard" style="cursor:pointer" onclick="cdPagamento()"><div class="ic">💳</div><h4>Configurar checkout</h4><p>Conecte a conta Asaas do restaurante para receber pedidos do cardápio digital por Pix e cartão. Cole a chave de API e teste a conexão.</p><span class="badge b-in">configurar</span></div>
           <div class="cfgcard" style="cursor:pointer" onclick="cdCfgClientes()"><div class="ic">👥</div><h4>Configurações clientes</h4><p>Regras do atendimento por garçom/balcão: bloqueio de cliente inadimplente, fechamento automático da conta pendurada e mensagem da cobrança.</p><span class="badge b-in">configurar</span></div>
           <div class="cfgcard" style="cursor:pointer" onclick="pgAbrir()"><div class="ic">💳</div><h4>Formas de pagamento</h4><p>Ligue Pix, dinheiro, cartão pelo app e maquininha. Defina desconto no Pix e no débito, parcelamento e a política da loja. O Live usa essas regras.</p><span class="badge b-in">configurar</span></div>
+          <div class="cfgcard" style="cursor:pointer" onclick="nfAbrir()"><div class="ic">🧾</div><h4>Menu Fiscal</h4><p>Tudo da nota do consumidor (NFC-e): identificação do sistema e arquivos fiscais, empresa e certificado, tipos fiscais, pagamentos, a configuração de cada operação e as notas do dia.</p><span class="badge b-in">configurar</span></div>
           <div class="cfgcard" style="cursor:pointer" onclick="lvAbrir()"><div class="ic">📺</div><h4>Assistente Live</h4><p>O atendente virtual por voz do totem de autoatendimento. Ligue, escolha o cérebro, escreva o treinamento da sua loja e copie o link do totem.</p><span class="badge b-in" id="lv-badge">configurar</span></div>
           <div class="cfgcard" style="cursor:pointer" onclick="tqAbrir()"><div class="ic">👆</div><h4>Totem de toque</h4><p>Autoatendimento por toque no totem ou no tablet da mesa, sem voz. Escolha a frase da entrada, as ofertas, onde ficam as categorias e a cobrança, e copie o link.</p><span class="badge b-in" id="tq-badge">configurar</span></div>
           <div class="cfgcard" style="cursor:pointer" onclick="impAbrir()"><div class="ic">🖨️</div><h4>Impressoras</h4><p>Imprima os pedidos direto na cozinha, no bar e no caixa. Baixe o instalador no computador do restaurante: ele já vem configurado para a sua loja e encontra as impressoras sozinho.</p><span class="badge b-in">configurar</span></div>
@@ -1666,6 +1667,16 @@ html.loja-p .cd-dest{display:none!important}
         <label style="font-size:12px;font-weight:700;color:var(--muted2);display:block;margin-top:10px">NCM <span style="font-weight:500">(8 dígitos, para a nota fiscal)</span></label>
         <input class="inp" id="cd-ncm" inputmode="numeric" maxlength="10" autocomplete="off" placeholder="Ex.: 2202.10.00" style="margin:4px 0 0">
       </div>
+    </div>
+    <!-- (370) dados do produto para a nota fiscal -->
+    <div style="margin:0 0 14px;padding:10px 12px;border:1px solid var(--border);border-radius:12px">
+      <div style="font-size:12px;font-weight:700;color:var(--muted2)">Nota fiscal <span style="font-weight:500">(o NCM fica logo acima)</span></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+        <div style="flex:1;min-width:150px"><div style="font-size:11.5px;color:var(--muted);margin-bottom:3px">Tipo fiscal</div><select class="inp" id="cd-fis" style="margin:0"><option value="">Padrão da loja</option></select></div>
+        <div style="width:120px"><div style="font-size:11.5px;color:var(--muted);margin-bottom:3px">Unidade</div><select class="inp" id="cd-un" style="margin:0"><option value="UN">Unidade</option><option value="KG">Quilo (kg)</option><option value="G">Grama (g)</option><option value="L">Litro (L)</option><option value="ML">Mililitro (ml)</option><option value="PC">Peça</option><option value="PT">Pote</option><option value="PCT">Pacote</option><option value="CX">Caixa</option><option value="DZ">Dúzia</option><option value="FD">Fardo</option><option value="GF">Garrafa</option><option value="LT">Lata</option><option value="M">Metro</option></select></div>
+        <div style="width:130px"><div style="font-size:11.5px;color:var(--muted);margin-bottom:3px">CEST <span style="opacity:.8">(se tiver)</span></div><input class="inp" id="cd-cest" inputmode="numeric" maxlength="9" autocomplete="off" placeholder="00.000.00" style="margin:0"></div>
+      </div>
+      <div id="cd-fis-aj" style="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.4"></div>
     </div>
     <div style="margin:0 0 14px;padding:10px 12px;border:1px solid var(--border);border-radius:12px">
       <div style="font-size:12px;font-weight:700;color:var(--muted2)">Vídeo do produto (opcional, roda sem som)</div>
@@ -8910,7 +8921,7 @@ document.addEventListener('paste', function(ev){
 function cdAbrirForm(p){
   CD.edit=p?p.id:null; CD.foto=(p&&p.foto)||''; CD.vid=(p&&p.vid)||''; CD.vtipo=(p&&p.vtipo)||'video/mp4'; cdPVPinta();
   el('cd-tit').textContent=p?'Editar produto':'Novo produto';
-  el('cd-nome').value=p?p.nome:''; el('cd-barras').value=(p&&p.barras)||''; el('cd-ncm').value=cdNcmFmt((p&&p.ncm)||''); el('cd-preco').value=(p&&p.preco)?String(p.preco).replace('.',','):'';
+  el('cd-nome').value=p?p.nome:''; el('cd-barras').value=(p&&p.barras)||''; el('cd-ncm').value=cdNcmFmt((p&&p.ncm)||''); nfProdPinta(p); el('cd-preco').value=(p&&p.preco)?String(p.preco).replace('.',','):'';
   el('cd-desc').value=(p&&p.desc)||''; el('cd-des').value=(p&&p.desenho)||''; var dq=(p&&p.desconto)||{}; el('cd-dsc-t').value=dq.tipo||''; el('cd-dsc-v').value=dq.valor?String(dq.valor).replace('.',','):''; el('cd-dsc-de').value=dq.de||''; el('cd-dsc-ate').value=dq.ate||''; cdDscMostra(); el('cd-clb').value=(p&&p.clube&&p.clube.preco)?String(p.clube.preco).replace('.',','):''; el('cd-ativo').checked=!p||p.ativo!==false; el('cd-del').checked=!p||p.delivery!==false; el('cd-dsq').checked=!!(p&&p.destaque); el('cd-bib').checked=!!(p&&p.biblioteca); el('cd-erro').textContent='';
   cdOpcoesCat(p&&p.cat); cdFotoBox();
   el('cd-ads').innerHTML=''; var ad=(p&&p.adicionais)||[], i; for(i=0;i<ad.length;i++) cdAdLinha(ad[i]);
@@ -9055,7 +9066,7 @@ function cdColher(){
   var tms=[], sbs=[], j;
   for(j=0;j<CD.tam.length;j++){ var t=CD.tam[j]; if((t.nome||'').trim()) tms.push({id:t.id,nome:t.nome.trim(),preco:cdPreco(t.preco),med:(t.med||'').trim(),max:parseInt(t.max,10)||1}); }
   for(j=0;j<CD.sab.length;j++){ var sb=CD.sab[j]; if((sb.nome||'').trim()){ var pr={},k; for(k in (sb.precos||{})){ var pv=cdPreco(sb.precos[k]); if(pv>0) pr[k]=pv; } sbs.push({id:sb.id,nome:sb.nome.trim(),desc:(sb.desc||'').trim(),grupo:(sb.grupo||'').trim(),extra4:cdPreco(sb.extra4),novidade:!!sb.novidade,balcao:!!sb.balcao,foto:sb._mud?(sb.foto||''):(sb.foto?'1':''),precos:pr}); } }
-  return {nome:el('cd-nome').value.trim(),barras:el('cd-barras').value.replace(/[^0-9A-Za-z-]/g,''),ncm:String(el('cd-ncm').value||'').replace(/\D/g,'').slice(0,8),preco:cdPreco(el('cd-preco').value),cat:el('cd-cat').value,desc:el('cd-desc').value.trim(),desenho:el('cd-des').value,desconto:cdDscLer(),clube:(cdPreco(el('cd-clb').value)>0?{preco:cdPreco(el('cd-clb').value)}:null),foto:CD.foto,vid:CD.vid||'',vtipo:CD.vtipo||'video/mp4',adicionais:ads,tamanhos:tms,sabores:sbs,ativo:el('cd-ativo').checked,delivery:el('cd-del').checked,destaque:el('cd-dsq').checked,biblioteca:el('cd-bib').checked};
+  return {nome:el('cd-nome').value.trim(),barras:el('cd-barras').value.replace(/[^0-9A-Za-z-]/g,''),ncm:String(el('cd-ncm').value||'').replace(/\D/g,'').slice(0,8),cest:String(el('cd-cest').value||'').replace(/\D/g,'').slice(0,7),un:el('cd-un').value||'UN',fis:el('cd-fis').value||(NF?'':(el('cd-fis').dataset.v||'')),preco:cdPreco(el('cd-preco').value),cat:el('cd-cat').value,desc:el('cd-desc').value.trim(),desenho:el('cd-des').value,desconto:cdDscLer(),clube:(cdPreco(el('cd-clb').value)>0?{preco:cdPreco(el('cd-clb').value)}:null),foto:CD.foto,vid:CD.vid||'',vtipo:CD.vtipo||'video/mp4',adicionais:ads,tamanhos:tms,sabores:sbs,ativo:el('cd-ativo').checked,delivery:el('cd-del').checked,destaque:el('cd-dsq').checked,biblioteca:el('cd-bib').checked};
 }
 function cdSalvar(){
   var it=cdColher(); if(!it.nome){ el('cd-erro').textContent='Falta o nome do produto.'; return; }
@@ -10573,6 +10584,305 @@ function pgSalvar(){
   fetch(DELTADIS_API+'/painel/cardapio-config',{method:'POST',headers:cdHdr(),body:JSON.stringify(body)}).then(function(r){return r.json();}).then(function(d){
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não salvou'); aviso((body.pagto.mesa&&PG_ASAAS===false)?'Salvo. Conecte o Asaas para o pagamento na mesa aparecer':'Formas de pagamento salvas'); fecharTudo();
   }).catch(function(e){ if(m){ m.style.color='#f87171'; m.textContent=e.message||'Não salvou'; } });
+}
+/* ═══ (370) NOTA FISCAL — dados fiscais da loja e do produto (preparação para a NFC-e; ainda não emite) ═══ */
+var NF=null, NF_ESP=[], NFE=null, NF_PEND=null;
+var NF_ST={'10':1,'30':1,'60':1,'70':1,'201':1,'202':1,'203':1,'500':1};
+var NF_ORIG=['0 · Nacional','1 · Importado direto','2 · Importado, comprado no Brasil','3 · Nacional, mais de 40% importado','4 · Nacional, processo produtivo básico','5 · Nacional, até 40% importado','6 · Importado direto, sem similar','7 · Importado no Brasil, sem similar','8 · Nacional, mais de 70% importado'];
+function nfVazio(){ return {on:0,regime:'simples',perfis:[],padrao:''}; }
+function nfGarante(cb){
+  if(NF){ cb(NF); return; } NF_ESP.push(cb); if(NF_ESP.length>1) return;
+  fetch(DELTADIS_API+'/painel/cardapio-config',{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok) throw new Error('erro'); NF=d.fiscal||nfVazio(); var l=NF_ESP; NF_ESP=[]; l.forEach(function(f){ try{ f(NF); }catch(e){} });
+  }).catch(function(){ NF_ESP=[]; });
+}
+function nfCestFmt(v){ var d=String(v||'').replace(/\D/g,'').slice(0,7); return d.length===7?d.slice(0,2)+'.'+d.slice(2,5)+'.'+d.slice(5):d; }
+function nfPerfil(f,id){ var r=null; (f.perfis||[]).forEach(function(p){ if(p.id===id) r=p; }); return r; }
+/* campos fiscais no cadastro do produto */
+function nfProdPinta(p){
+  el('cd-un').value=(p&&p.un)||'UN'; if(!el('cd-un').value) el('cd-un').value='UN';
+  el('cd-cest').value=nfCestFmt((p&&p.cest)||'');
+  var s=el('cd-fis'), aj=el('cd-fis-aj'); s.dataset.v=(p&&p.fis)||''; s.innerHTML='<option value="">Padrão da loja</option>'; aj.textContent='';
+  nfGarante(function(f){
+    var pad=nfPerfil(f,f.padrao), o='<option value="">Padrão da loja'+(pad?' ('+esc(pad.nome)+')':'')+'</option>';
+    f.perfis.forEach(function(x){ o+='<option value="'+esc(x.id)+'">'+esc(x.nome)+'</option>'; });
+    s.innerHTML=o; s.value=s.dataset.v||''; if(s.value!==(s.dataset.v||'')) s.value='';
+    aj.textContent=f.perfis.length?(f.on?'A loja exige os dados da nota: o produto não salva sem NCM.':''):'Os tipos fiscais são cadastrados em Configurações › Nota fiscal.';
+  });
+}
+/* tela Configurações › Nota fiscal */
+function nfAbrir(){
+  el('cd-imp-corpo').innerHTML='<div style="font-size:13px;color:var(--muted)">Carregando…</div>';
+  el('sh-import').querySelector('h3').textContent='Menu Fiscal'; abrir('sh-import'); NF=null; NF_PEND=null;
+  nfGarante(function(f){ NFE=JSON.parse(JSON.stringify(f)); NFE.inter=NFE.inter||[]; NFE.formas=NFE.formas||{}; NFE.emit=NFE.emit||{tlog:'Rua',uf:'SC',serie:1,numero:1}; NFE.avulso=NFE.avulso||{ncm:'',fis:''}; NFE.gorjeta=NFE.gorjeta||'fora'; NFE.ops=NFE.ops||{}; NF_OPS.forEach(function(o){ if(!NFE.ops[o[0]]) NFE.ops[o[0]]={auto:NFE.auto?1:0}; }); NF_SNAP=JSON.stringify(NFE); NF_EST=null; nfHub(); nfPendCarrega(); nfEstCarrega(); });
+  setTimeout(function(){ if(!NF&&!NF_ESP.length) el('cd-imp-corpo').innerHTML='<div style="color:#f87171;font-size:13px">Não consegui abrir. Confira a internet e tente de novo.</div>'; },9000);
+}
+function nfSugestao(){
+  var s=NFE.regime==='simples';
+  NFE.perfis=[{id:'f1',nome:'Preparado na casa',cfop:'5101',cst:s?'102':'00',origem:'0',aliq:0,ippt:'P'},{id:'f2',nome:'Bebida com substituição tributária',cfop:'5405',cst:s?'500':'60',origem:'0',aliq:0,ippt:'T'},{id:'f3',nome:'Revenda comum',cfop:'5102',cst:s?'102':'00',origem:'0',aliq:0,ippt:'T'}];
+  NFE.padrao='f1'; nfPintar(); nfPendPinta();
+}
+function nfSet(i,c,v){ var p=NFE.perfis[i]; if(!p) return; if(c==='cfop') v=String(v).replace(/\D/g,'').slice(0,4); if(c==='cst'||c==='ibscst') v=String(v).replace(/\D/g,'').slice(0,3); if(c==='cclass') v=String(v).replace(/\D/g,'').slice(0,6); if(c==='aliq') v=Number(String(v).replace(',','.'))||0; p[c]=v; if(c==='cst') nfPendPinta(); }
+function nfNovo(){ if(NFE.perfis.length>=12){ aviso('São no máximo 12 tipos fiscais'); return; } var id='f'+Date.now().toString(36)+Math.random().toString(36).slice(2,5); NFE.perfis.push({id:id,nome:'',cfop:'',cst:'',origem:'0',aliq:0,ippt:'P'}); if(!NFE.padrao) NFE.padrao=id; nfPintar(); }
+function nfTirar(i){ var p=NFE.perfis[i]; if(!p) return; if(!window.confirm('Tirar o tipo "'+(p.nome||'sem nome')+'"? Os produtos que estavam nele passam a usar o padrão da loja.')) return; NFE.perfis.splice(i,1); if(NFE.padrao===p.id) NFE.padrao=NFE.perfis.length?NFE.perfis[0].id:''; nfPintar(); nfPendPinta(); }
+function nfRegime(v){ NFE.regime=v==='normal'?'normal':'simples'; nfPintar(); }
+function nfPintar(){
+  var f=NFE, sim=f.regime==='simples', lb='font-size:11.5px;color:var(--muted);margin-bottom:3px', h='';
+  h+='<div style="margin-bottom:12px"><button class="btn sec sm" type="button" onclick="nfHub()">‹ Voltar ao Menu Fiscal</button></div><div class="nf-aba" data-aba="tipos">';
+  h+='<div style="font-size:13px;color:var(--muted2);line-height:1.5">Estes dados vão na nota fiscal do consumidor (NFC-e). Quem define os códigos é o <b>contador da loja</b>. A emissão da nota ainda não está ligada: aqui é a preparação do cadastro.</div>';
+  h+='<label style="display:block;font-size:12px;font-weight:700;color:var(--muted2);margin-top:14px">Regime da empresa</label><select class="inp" id="nf-reg" onchange="nfRegime(this.value)" style="margin:4px 0 0"><option value="simples"'+(sim?' selected':'')+'>Simples Nacional</option><option value="normal"'+(sim?'':' selected')+'>Regime normal (lucro presumido ou real)</option></select>';
+  /* (372) empresa que emite a nota, certificado e cadastro na PlugNotas */
+  var e=f.emit, cp=function(k,rot,w,ex,mx,modo){ return '<div style="'+(w?'width:'+w+'px':'flex:1;min-width:160px')+'"><div style="'+lb+'">'+rot+'</div><input class="inp" style="margin:0" maxlength="'+(mx||100)+'"'+(modo?' inputmode="'+modo+'"':'')+' value="'+esc(String(e[k]==null?'':e[k]))+'" placeholder="'+(ex||'')+'" onchange="nfESet(\''+k+'\',this.value)"></div>'; }, tl='';
+  ['Rua','Avenida','Rodovia','Estrada','Travessa','Alameda','Praça','Condomínio'].forEach(function(t){ tl+='<option'+(e.tlog===t?' selected':'')+'>'+t+'</option>'; });
+  h+='</div><div class="nf-aba" data-aba="empresa">';
+  h+='<div style="margin-top:18px;padding-top:6px;border-top:1px solid var(--border)"><b style="font-size:14px">Empresa que emite a nota</b><div style="font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45">Os dados do CNPJ da loja, como estão na inscrição estadual.</div></div>';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+cp('cnpj','CNPJ',170,'00.000.000/0000-00',18,'numeric')+cp('ie','Inscrição estadual',150,'',14,'numeric')+cp('razao','Razão social',0,'',100)+cp('fantasia','Nome fantasia',0,'',60)+'</div>';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+cp('email','E-mail',0,'',100)+cp('fone','Telefone com DDD',150,'',15,'numeric')+'</div>';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><div style="width:130px"><div style="'+lb+'">Tipo</div><select class="inp" style="margin:0" onchange="nfESet(\'tlog\',this.value)">'+tl+'</select></div>'+cp('log','Nome da rua',0,'',100)+cp('num','Número',90,'',10)+cp('comp','Complemento',150,'',60)+'</div>';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+cp('bairro','Bairro',0,'',60)+cp('cep','CEP',110,'',9,'numeric')+cp('cidade','Cidade',0,'',60)+cp('uf','UF',60,'SC',2)+cp('ibge','Código IBGE da cidade',150,'7 números',7,'numeric')+'</div>';
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'+cp('serie','Série da nota',110,'1',3,'numeric')+cp('numero','Próximo número',130,'1',9,'numeric')+cp('cscId','Número (ID) do CSC',150,'000001',6,'numeric')+'<div style="flex:1;min-width:200px"><div style="'+lb+'">Ambiente</div><select class="inp" style="margin:0" onchange="nfESet(\'producao\',this.value===\'1\'?1:0)"><option value="0"'+(e.producao?'':' selected')+'>Teste (nota sem valor fiscal)</option><option value="1"'+(e.producao?' selected':'')+'>Produção (nota de verdade)</option></select></div></div>';
+  h+='<div id="nf-pn" style="margin-top:12px;padding:12px;border:1px solid var(--border);border-radius:12px;font-size:12.5px;color:var(--muted2);line-height:1.5">Conferindo o cadastro…</div>';
+  /* (374) card Operações: em cada operação a nota sai sozinha ou só pelo botão */
+  h+='</div><div class="nf-aba" data-aba="ops"><div style="font-size:13px;color:var(--muted2);line-height:1.5">Escolha, para cada operação da loja, se a nota sai sozinha logo depois do pagamento. Desligada, a nota daquela operação só sai pelo botão, em Notas do dia. Vale para os pedidos pagos a partir de quando você ligar. Precisa do certificado enviado e da empresa cadastrada.</div>';
+  NF_OPS.forEach(function(o){ var lig=f.ops[o[0]]&&f.ops[o[0]].auto; h+='<label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0 0;padding:12px;border:1px solid var(--border);border-radius:12px;cursor:pointer"><input type="checkbox" '+(lig?'checked':'')+' onchange="NFE.ops.'+o[0]+'.auto=this.checked?1:0" style="width:19px;height:19px;margin-top:2px"><span><b style="font-size:14px">'+o[1]+'</b><br><span style="font-size:12px;color:var(--muted)">'+o[2]+'</span><br><span style="font-size:12px;font-weight:700;color:var(--muted2)">Emitir a nota sozinho</span></span></label>'; });
+  h+='</div><div class="nf-aba" data-aba="tipos">';
+  h+='<div style="margin-top:18px;padding-top:6px;border-top:1px solid var(--border)"><b style="font-size:14px">Taxa do garçom e itens sem cadastro</b></div>';
+  var avf='<option value="">Padrão da loja</option>'; f.perfis.forEach(function(p){ avf+='<option value="'+esc(p.id)+'"'+(f.avulso.fis===p.id?' selected':'')+'>'+esc(p.nome||'sem nome')+'</option>'; });
+  h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><div style="flex:1;min-width:220px"><div style="'+lb+'">Taxa do garçom na nota</div><select class="inp" style="margin:0" onchange="NFE.gorjeta=this.value"><option value="fora"'+(f.gorjeta==='outros'?'':' selected')+'>Não entra na nota</option><option value="outros"'+(f.gorjeta==='outros'?' selected':'')+'>Entra como outras despesas</option></select></div>'
+   +'<div style="width:150px"><div style="'+lb+'">NCM de item sem cadastro</div><input class="inp" style="margin:0" inputmode="numeric" maxlength="10" value="'+esc(cdNcmFmt(f.avulso.ncm||''))+'" placeholder="Ex.: 2106.90.90" onchange="NFE.avulso.ncm=String(this.value).replace(/\\D/g,\'\').slice(0,8)"></div>'
+   +'<div style="flex:1;min-width:170px"><div style="'+lb+'">Tipo fiscal de item sem cadastro</div><select class="inp" style="margin:0" onchange="NFE.avulso.fis=this.value">'+avf+'</select></div></div>'
+   +'<div style="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.4">Item sem cadastro é o que entra no pedido sem produto do cardápio, como o prato do buffet por quilo.</div>';
+  h+='<div style="margin-top:18px;padding-top:6px;border-top:1px solid var(--border)"><b style="font-size:14px">Tipos fiscais</b><div style="font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45">Cada tipo junta os códigos de um grupo de produtos. O produto usa o tipo padrão, a não ser que você escolha outro no cadastro dele.</div></div>';
+  if(!f.perfis.length) h+='<div style="margin:10px 0;padding:12px;border:1px dashed var(--border2);border-radius:12px;font-size:12.5px;color:var(--muted2);line-height:1.5">Nenhum tipo fiscal ainda. Comece pela sugestão para restaurante e confira os códigos com o contador.<br><button class="btn sec sm" type="button" style="margin-top:8px" onclick="nfSugestao()">Usar a sugestão</button></div>';
+  f.perfis.forEach(function(p,i){
+    var og=''; NF_ORIG.forEach(function(t,k){ og+='<option value="'+k+'"'+(String(p.origem)===String(k)?' selected':'')+'>'+t+'</option>'; });
+    h+='<div style="margin:10px 0;padding:12px;border:1px solid var(--border);border-radius:12px">'
+     +'<div style="display:flex;gap:8px;align-items:flex-end"><div style="flex:1;min-width:0"><div style="'+lb+'">Nome do tipo</div><input class="inp" style="margin:0" maxlength="40" value="'+esc(p.nome||'')+'" placeholder="Ex.: Preparado na casa" onchange="nfSet('+i+',\'nome\',this.value.trim())"></div><button class="btn sec sm" type="button" onclick="nfTirar('+i+')" title="Tirar este tipo">Tirar</button></div>'
+     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'
+     +'<div style="width:86px"><div style="'+lb+'">CFOP</div><input class="inp" style="margin:0" inputmode="numeric" maxlength="4" value="'+esc(p.cfop||'')+'" placeholder="5102" onchange="nfSet('+i+',\'cfop\',this.value)"></div>'
+     +'<div style="width:86px"><div style="'+lb+'">'+(sim?'CSOSN':'CST')+'</div><input class="inp" style="margin:0" inputmode="numeric" maxlength="3" value="'+esc(p.cst||'')+'" placeholder="'+(sim?'102':'00')+'" onchange="nfSet('+i+',\'cst\',this.value)"></div>'
+     +'<div style="width:96px"><div style="'+lb+'">Alíquota ICMS %</div><input class="inp" style="margin:0" inputmode="decimal" value="'+esc(String(p.aliq||0).replace('.',','))+'" onchange="nfSet('+i+',\'aliq\',this.value)"></div>'
+     +'<div style="flex:1;min-width:170px"><div style="'+lb+'">Quem produz</div><select class="inp" style="margin:0" onchange="nfSet('+i+',\'ippt\',this.value)"><option value="P"'+(p.ippt==='T'?'':' selected')+'>Feito na casa (produção própria)</option><option value="T"'+(p.ippt==='T'?' selected':'')+'>Comprado pronto (terceiros)</option></select></div>'
+     +'<div style="flex:1;min-width:190px"><div style="'+lb+'">Origem</div><select class="inp" style="margin:0" onchange="nfSet('+i+',\'origem\',this.value)">'+og+'</select></div>'
+     +'<div style="width:110px"><div style="'+lb+'">CST do IBS/CBS</div><input class="inp" style="margin:0" inputmode="numeric" maxlength="3" value="'+esc(p.ibscst||'')+'" placeholder="000" onchange="nfSet('+i+',\'ibscst\',this.value)"></div>'
+     +'<div style="width:150px"><div style="'+lb+'">Classificação IBS/CBS</div><input class="inp" style="margin:0" inputmode="numeric" maxlength="6" value="'+esc(p.cclass||'')+'" placeholder="6 números" onchange="nfSet('+i+',\'cclass\',this.value)"></div>'
+     +'</div>'
+     +'<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;cursor:pointer"><input type="radio" name="nf-pad" '+(f.padrao===p.id?'checked':'')+' onchange="NFE.padrao=\''+esc(p.id)+'\';nfPendPinta()" style="width:17px;height:17px">Tipo padrão da loja</label>'
+     +'</div>';
+  });
+  if(f.perfis.length) h+='<button class="btn sec sm" type="button" onclick="nfNovo()">+ Tipo fiscal</button>';
+  /* (371) intermediadores e meio de pagamento da nota */
+  h+='</div><div class="nf-aba" data-aba="pag">';
+  h+='<div style="margin-top:18px;padding-top:6px;border-top:1px solid var(--border)"><b style="font-size:14px">Intermediadores</b><div style="font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45">As empresas que processam o pagamento (maquininha, Asaas, banco do Pix) ou a venda (aplicativo de entrega). O CNPJ delas vai na nota.</div></div>';
+  if(!f.inter.length) h+='<div style="margin:10px 0;font-size:12.5px;color:var(--muted2)">Nenhum intermediador cadastrado.</div>';
+  f.inter.forEach(function(t,i){
+    h+='<div style="margin:10px 0;padding:12px;border:1px solid var(--border);border-radius:12px">'
+     +'<div style="display:flex;gap:8px;align-items:flex-end"><div style="flex:1;min-width:0"><div style="'+lb+'">Nome</div><input class="inp" style="margin:0" maxlength="60" value="'+esc(t.nome||'')+'" placeholder="Ex.: Stone, Asaas, iFood" onchange="nfISet('+i+',\'nome\',this.value.trim())"></div><button class="btn sec sm" type="button" onclick="nfITirar('+i+')" title="Tirar este intermediador">Tirar</button></div>'
+     +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">'
+     +'<div style="width:170px"><div style="'+lb+'">CNPJ</div><input class="inp" style="margin:0" inputmode="numeric" maxlength="18" value="'+esc(nfCnpjFmt(t.cnpj))+'" placeholder="00.000.000/0000-00" onchange="nfISet('+i+',\'cnpj\',this.value);this.value=nfCnpjFmt(this.value)"></div>'
+     +'<div style="flex:1;min-width:170px"><div style="'+lb+'">O que ele faz</div><select class="inp" style="margin:0" onchange="nfISet('+i+',\'tipo\',this.value)"><option value="pag"'+(t.tipo==='venda'?'':' selected')+'>Processa o pagamento</option><option value="venda"'+(t.tipo==='venda'?' selected':'')+'>Faz a venda (aplicativo de entrega)</option></select></div>'
+     +'<div style="flex:1;min-width:170px"><div style="'+lb+'">Código da loja nele (se tiver)</div><input class="inp" style="margin:0" maxlength="40" value="'+esc(t.cod||'')+'" onchange="nfISet('+i+',\'cod\',this.value.trim())"></div>'
+     +'</div></div>';
+  });
+  h+='<button class="btn sec sm" type="button" onclick="nfINovo()">+ Intermediador</button>';
+  h+='<div style="margin-top:18px;padding-top:6px;border-top:1px solid var(--border)"><b style="font-size:14px">Formas de pagamento na nota</b><div style="font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45">Como cada forma do LiveFood aparece na nota e quem processa. Pagamento dividido sai com uma linha para cada parte.</div></div>';
+  var pgs=''; f.inter.forEach(function(t){ if(t.tipo!=='venda') pgs+='<option value="'+esc(t.id)+'">'+esc(t.nome||'sem nome')+'</option>'; });
+  NF_FORMAS.forEach(function(x){
+    var fm=f.formas[x[0]]||(f.formas[x[0]]={tpag:x[2],inter:''}), tp='';
+    NF_TPAG.forEach(function(o){ tp+='<option value="'+o[0]+'"'+(fm.tpag===o[0]?' selected':'')+'>'+o[0]+' · '+o[1]+'</option>'; });
+    h+='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0 0"><div style="flex:1;min-width:170px;font-size:13px;font-weight:600">'+x[1]+'</div>'
+     +'<select class="inp" style="margin:0;flex:1;min-width:150px" onchange="NFE.formas.'+x[0]+'.tpag=this.value">'+tp+'</select>'
+     +'<select class="inp nf-fi" data-k="'+x[0]+'" style="margin:0;flex:1;min-width:150px" onchange="NFE.formas.'+x[0]+'.inter=this.value"><option value="">Sem intermediador</option>'+pgs+'</select></div>';
+  });
+  h+='</div><div class="nf-aba" data-aba="tipos">';
+  h+='<div style="margin-top:18px;padding-top:6px;border-top:1px solid var(--border)"><b style="font-size:14px">Produtos</b></div><div id="nf-pend" style="font-size:12.5px;color:var(--muted);margin:6px 0 0;line-height:1.5">Conferindo os produtos…</div>';
+  h+='<label style="display:flex;gap:10px;align-items:flex-start;margin:16px 0 6px;cursor:pointer"><input type="checkbox" id="nf-on" '+(f.on?'checked':'')+' onchange="NFE.on=this.checked?1:0" style="width:19px;height:19px;margin-top:2px"><span><b style="font-size:14px">Exigir os dados da nota no cadastro</b><br><span style="font-size:12px;color:var(--muted)">Ligado, nenhum produto é salvo sem NCM (e sem CEST, quando o tipo tem substituição tributária). Só liga depois que todos os produtos estiverem completos.</span></span></label>';
+  h+='</div><div id="nf-m" style="font-size:12.5px;min-height:18px;margin:8px 0"></div><button class="btn pri" type="button" id="nf-salvar" onclick="nfSalvar()">Salvar</button>';
+  var sc=el('sh-import').querySelector('.sh-bd'), tp0=sc?sc.scrollTop:0;
+  el('sh-import').querySelector('h3').textContent=(NF_ABAS[NF_ABA]||['Menu Fiscal'])[0];
+  el('cd-imp-corpo').innerHTML=h; nfPendPinta();
+  var ab=document.querySelectorAll('#cd-imp-corpo .nf-aba'), qa, prim=true; for(qa=0;qa<ab.length;qa++){ var vis=ab[qa].dataset.aba===NF_ABA; ab[qa].style.display=vis?'':'none'; if(vis&&prim){ prim=false; var pr=ab[qa].firstElementChild; if(pr&&/border-top/.test(pr.getAttribute('style')||'')){ pr.style.borderTop='0'; pr.style.marginTop='0'; pr.style.paddingTop='0'; } } }
+  var fi=document.querySelectorAll('#cd-imp-corpo .nf-fi'), q; for(q=0;q<fi.length;q++){ var fk=f.formas[fi[q].dataset.k]; fi[q].value=fk.inter||''; if(fi[q].value!==(fk.inter||'')){ fi[q].value=''; fk.inter=''; } }
+  if(sc) sc.scrollTop=tp0;
+  nfEstPinta();
+}
+/* ═══ (374) MENU FISCAL: a entrada fica nas Configurações e abre os cards ═══ */
+var NF_ABA='tipos', NF_SNAP='';
+var NF_ABAS={empresa:['Empresa e certificado','🏢','CNPJ, inscrição estadual, endereço, série, CSC, certificado digital e o cadastro para emitir.'],tipos:['Tipos fiscais e produtos','🏷️','Regime da empresa, os códigos de cada grupo de produto, taxa do garçom e a conferência dos produtos.'],pag:['Pagamentos e intermediadores','💳','Como cada forma de pagamento aparece na nota e quem processa (maquininha, Asaas, aplicativo).'],ops:['Operações','🍽️','Para mesa, atendimento, entrega e retirada: a nota sai sozinha ou só pelo botão.']};
+var NF_OPS=[['mesa','Mesa (cliente pede pelo celular)','Pedidos feitos pelo cliente no QR Code da mesa.'],['atend','Atendimento (garçom, balcão e caixa)','Vendas lançadas pela equipe no Atendimento.'],['entrega','Entrega','Pedidos de delivery e de morador por apartamento.'],['retirada','Retirada','Pedidos que o cliente busca na loja.']];
+function nfHub(){
+  if(!NFE){ nfAbrir(); return; }
+  el('sh-import').querySelector('h3').textContent='Menu Fiscal';
+  var cd=function(fn,ic,t,s){ return '<button type="button" onclick="'+fn+'" style="display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;font:inherit;color:var(--text);background:var(--s1);border:1px solid var(--border);border-radius:12px;padding:12px;margin-top:10px;cursor:pointer"><span style="font-size:22px;line-height:1.2;flex:none;width:30px;text-align:center">'+ic+'</span><span style="min-width:0"><b style="font-size:14px;display:block">'+t+'</b><span style="font-size:12.5px;color:var(--muted);line-height:1.4">'+s+'</span></span></button>'; };
+  var h='<div style="font-size:13px;color:var(--muted2);line-height:1.5">Aqui fica tudo da nota fiscal do consumidor (NFC-e). Os códigos fiscais são definidos com o contador da loja.</div>';
+  if(JSON.stringify(NFE)!==NF_SNAP) h+='<div style="margin-top:10px;padding:10px 12px;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:10px;font-size:12.5px;line-height:1.45"><b>Há alterações que ainda não foram salvas.</b><br><button class="btn pri sm" type="button" style="margin-top:8px" onclick="nfSalvarHub(this)">Salvar agora</button> <button class="btn sec sm" type="button" style="margin-top:8px" onclick="nfAbrir()">Descartar</button><div id="nf-m" style="margin-top:6px"></div></div>';
+  h+=cd('nfMenuFiscal()','📋','Identificação e arquivos fiscais','Os dados do sistema e da desenvolvedora exigidos pela SEF e as notas de um período, com o XML.');
+  ['empresa','tipos','pag','ops'].forEach(function(k){ h+=cd('nfAba(\''+k+'\')',NF_ABAS[k][1],NF_ABAS[k][0],NF_ABAS[k][2]); });
+  h+=cd('nfNotasAbrir()','🧾','Notas do dia','As vendas pagas de cada dia: conferir, emitir, ver a nota, baixar o XML e cancelar.');
+  el('cd-imp-corpo').innerHTML=h; var sc=el('sh-import').querySelector('.sh-bd'); if(sc) sc.scrollTop=0;
+}
+function nfAba(k){ NF_ABA=k; nfPintar(); var sc=el('sh-import').querySelector('.sh-bd'); if(sc) sc.scrollTop=0; }
+function nfSalvarHub(b){ b.id='nf-salvar'; nfSalvar(); }
+/* Identificação do aplicativo (requisito VI da SEF-SC) e notas de um período */
+function nfMenuFiscal(){
+  el('sh-import').querySelector('h3').textContent='Identificação e arquivos fiscais';
+  el('cd-imp-corpo').innerHTML='<div style="font-size:13px;color:var(--muted)">Carregando…</div>';
+  fetch(DELTADIS_API+'/painel/nfce/menu-fiscal',{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'erro');
+    var ln=function(k,v){ return '<div class="sh-row"><span class="k">'+k+'</span><span class="v" style="text-align:right">'+(v?esc(v):'<span style="color:#b45309">não informado</span>')+'</span></div>'; }, p=d.paf, v=d.dev, hj=hojeISO();
+    var h='<div style="margin-bottom:12px"><button class="btn sec sm" type="button" onclick="nfHub()">‹ Voltar ao Menu Fiscal</button></div>';
+    h+='<b style="font-size:14px">Aplicativo</b>'+ln('Nome',p.nome)+ln('Versão',p.versao)+ln('Credenciamento na SEF-SC',p.credenciamento)+ln('Última atualização',p.atualizacao)+ln('Banco de dados',p.banco)+ln('Onde roda',p.execucao)+ln('Provedor da nuvem',p.provedor)+ln('Representante do provedor no Brasil',p.representante);
+    h+='<div style="margin-top:16px"><b style="font-size:14px">Desenvolvedora</b></div>'+ln('Razão social',v.razao)+ln('CNPJ',nfCnpjFmt(v.cnpj))+ln('Endereço',v.endereco)+ln('Telefone',v.telefone)+ln('Responsável técnico',v.responsavel)+ln('E-mail',v.email);
+    h+='<div style="margin-top:16px"><b style="font-size:14px">Estabelecimento</b></div>'+ln('Razão social',d.loja.razao)+ln('CNPJ',nfCnpjFmt(d.loja.cnpj))+ln('Inscrição estadual',d.loja.ie);
+    h+='<div style="margin-top:18px;padding-top:10px;border-top:1px solid var(--border)"><b style="font-size:14px">Notas de um período (XML)</b><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><input class="inp" type="date" id="nf-mf-ini" value="'+hj+'" style="margin:0;width:160px"><span style="font-size:12.5px;color:var(--muted)">até</span><input class="inp" type="date" id="nf-mf-fim" value="'+hj+'" style="margin:0;width:160px"><button class="btn sec sm" type="button" onclick="nfMfBuscar()">Buscar</button></div><div id="nf-mf-l" style="margin-top:10px;font-size:12.5px;color:var(--muted)">Escolha o período (até 31 dias). Modelo 65, nota do consumidor.</div></div>';
+    h+='<div style="margin-top:18px;padding:10px 12px;border:1px dashed var(--border2);border-radius:12px;font-size:12.5px;color:var(--muted2);line-height:1.5"><b>Ainda em construção:</b> os arquivos assinados que a SEF exige (registros do sistema, pedidos, requisições externas e mesas abertas).</div>';
+    el('cd-imp-corpo').innerHTML=h;
+  }).catch(function(e){ el('cd-imp-corpo').innerHTML='<div style="margin-bottom:12px"><button class="btn sec sm" type="button" onclick="nfHub()">‹ Voltar ao Menu Fiscal</button></div><div style="color:#f87171;font-size:13px">'+esc(e.message||'Não consegui abrir.')+'</div>'; });
+}
+var NF_MF=[];
+function nfMfBuscar(){
+  var b=el('nf-mf-l'); b.textContent='Buscando…';
+  fetch(DELTADIS_API+'/painel/nfce/notas?ini='+encodeURIComponent(el('nf-mf-ini').value)+'&fim='+encodeURIComponent(el('nf-mf-fim').value),{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'erro'); NF_MF=d.notas||[];
+    if(!NF_MF.length){ b.textContent='Nenhuma nota autorizada neste período.'; return; }
+    var tot=0, h=''; NF_MF.forEach(function(n,i){ if(n.status==='CONCLUIDO') tot+=n.valor; var dt=new Date(n.criado); h+='<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);color:var(--text)"><span style="flex:1;min-width:0">Nota '+esc(n.numero||'—')+' · série '+esc(n.serie||'—')+' · pedido '+esc(String(n.num||'—'))+'<br><span style="color:var(--muted)">'+dt.toLocaleDateString('pt-BR')+' '+('0'+dt.getHours()).slice(-2)+':'+('0'+dt.getMinutes()).slice(-2)+(n.status==='CONCLUIDO'?'':' · cancelada')+(n.producao?'':' · teste')+'</span></span><b>'+moeda(n.valor)+'</b><button class="btn sec sm" type="button" onclick="nfMfXml('+i+')">XML</button></div>'; });
+    b.innerHTML='<div style="color:var(--text)"><b>'+NF_MF.length+(NF_MF.length===1?' nota':' notas')+'</b> · autorizadas somam '+moeda(tot)+'</div>'+h+'<div id="nf-mf-m" style="margin-top:6px"></div>';
+  }).catch(function(e){ b.innerHTML='<span style="color:#f87171">'+esc(e.message||'Não consegui buscar.')+'</span>'; });
+}
+function nfMfXml(i){
+  var n=NF_MF[i]; if(!n) return;
+  fetch(DELTADIS_API+'/painel/nfce/arquivo?tipo=xml&pedido='+encodeURIComponent(n.pedido),{headers:cdHdr()}).then(function(r){ if(!r.ok) return r.json().then(function(d){ throw new Error((d&&d.mensagem)||'erro'); }); return r.blob(); }).then(function(b){
+    var u=URL.createObjectURL(b), a=document.createElement('a'); a.href=u; a.download='nfce-'+(n.chave||n.numero||n.pedido)+'.xml'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },60000);
+  }).catch(function(e){ var m=el('nf-mf-m'); if(m){ m.style.color='#f87171'; m.textContent=e.message||'Não consegui baixar.'; } });
+}
+/* (372) empresa, certificado, cadastro na PlugNotas e notas do dia */
+var NF_EST=null, NF_DIA='', NF_LISTA=[];
+function nfESet(k,v){ var e=NFE.emit; if(k==='cnpj'||k==='ie'||k==='fone'||k==='cep'||k==='ibge'||k==='cscId'||k==='serie'||k==='numero') v=String(v).replace(/\D/g,''); if(k==='uf') v=String(v).toUpperCase().slice(0,2); if(k==='serie'||k==='numero') v=parseInt(v,10)||1; e[k]=typeof v==='string'?v.trim():v; }
+function nfEstCarrega(){ fetch(DELTADIS_API+'/painel/nfce/estado',{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){ NF_EST=(d&&d.ok)?d:{erro:(d&&d.mensagem)||'Não consegui conferir o cadastro.'}; nfEstPinta(); }).catch(function(){ NF_EST={erro:'Não consegui conferir o cadastro.'}; nfEstPinta(); }); }
+function nfEstPinta(){
+  var b=el('nf-pn'), s=NF_EST; if(!b) return; if(!s){ b.textContent='Conferindo o cadastro…'; return; }
+  if(s.erro){ b.innerHTML='<span style="color:#f87171">'+esc(s.erro)+'</span>'; return; }
+  var ok=function(c,t){ return '<div>'+(c?'<span style="color:#15803d;font-weight:700">✓</span> ':'<span style="color:#b45309;font-weight:700">•</span> ')+t+'</div>'; }, h='<b style="font-size:13px;color:var(--text)">Emissão da nota</b>';
+  if(!s.ligado){ b.innerHTML=h+'<div style="margin-top:4px">A emissão ainda não foi ligada no LiveFood. Você já pode preencher e salvar os dados; o certificado e o cadastro ficam para depois.</div>'; return; }
+  h+=ok(s.cert,s.cert?'Certificado digital enviado.':'Falta enviar o certificado digital A1 da loja.')+ok(s.pn,s.pn?'Empresa cadastrada para emitir ('+(s.producao?'produção':'teste')+').':'Falta cadastrar a empresa para emitir.');
+  if(s.falta) h+='<div style="margin-top:6px;color:#92400e">'+esc(s.falta)+' Depois salve.</div>';
+  h+='<div style="margin-top:10px;font-weight:700;color:var(--text)">Certificado digital (A1)</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center"><input type="file" id="nf-cert-arq" accept=".pfx,.p12" style="flex:1;min-width:180px;font-size:12.5px"><input class="inp" id="nf-cert-sen" type="password" autocomplete="new-password" placeholder="Senha do certificado" style="margin:0;width:190px"><button class="btn sec sm" type="button" id="nf-cert-b" onclick="nfCertEnviar()">Enviar certificado</button></div><div style="font-size:11.5px;color:var(--muted);margin-top:4px">O arquivo e a senha vão direto para a empresa que transmite a nota e não ficam guardados no LiveFood.</div>';
+  h+='<div style="margin-top:10px;font-weight:700;color:var(--text)">Cadastro para emitir</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center"><input class="inp" id="nf-csc" autocomplete="off" placeholder="Código do CSC (gerado no portal da SEF)" style="margin:0;flex:1;min-width:220px"><button class="btn sec sm" type="button" id="nf-emp-b" onclick="nfEmpresaCadastrar()">'+(s.pn?'Atualizar cadastro':'Cadastrar empresa')+'</button></div><div style="font-size:11.5px;color:var(--muted);margin-top:4px">Salve os dados da empresa antes. Trocou o ambiente, a série ou o CSC? Salve e atualize o cadastro.</div>';
+  h+='<div id="nf-pn-m" style="min-height:16px;margin-top:6px"></div>';
+  if(s.pn) h+='<button class="btn pri sm" type="button" onclick="nfNotasAbrir()">Ver as vendas e emitir notas</button>';
+  b.innerHTML=h;
+}
+function nfPnMsg(t,bom){ var m=el('nf-pn-m'); if(m){ m.style.color=bom?'#15803d':'#f87171'; m.textContent=t; } }
+function nfCertEnviar(){
+  var a=el('nf-cert-arq').files[0], s=el('nf-cert-sen').value, b=el('nf-cert-b'); if(!a||!s){ nfPnMsg('Escolha o arquivo do certificado e digite a senha.'); return; }
+  var fd=new FormData(); fd.append('arquivo',a); fd.append('senha',s); var hd=cdHdr(), h2={}, k; for(k in hd){ if(k.toLowerCase()!=='content-type') h2[k]=hd[k]; }
+  b.disabled=true; b.textContent='Enviando…';
+  fetch(DELTADIS_API+'/painel/nfce/certificado',{method:'POST',headers:h2,body:fd}).then(function(r){return r.json();}).then(function(d){ b.disabled=false; b.textContent='Enviar certificado'; if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não enviou'); aviso('Certificado enviado'); nfEstCarrega(); })
+  .catch(function(e){ b.disabled=false; b.textContent='Enviar certificado'; nfPnMsg(e.message||'Não enviou'); });
+}
+function nfEmpresaCadastrar(){
+  var c=el('nf-csc').value.trim(), b=el('nf-emp-b'), t=b.textContent; if(!c){ nfPnMsg('Digite o código do CSC.'); return; }
+  b.disabled=true; b.textContent='Cadastrando…';
+  fetch(DELTADIS_API+'/painel/nfce/empresa',{method:'POST',headers:cdHdr(),body:JSON.stringify({csc:c})}).then(function(r){return r.json();}).then(function(d){ b.disabled=false; b.textContent=t; if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não cadastrou'); aviso('Empresa cadastrada para emitir'); nfEstCarrega(); })
+  .catch(function(e){ b.disabled=false; b.textContent=t; nfPnMsg(e.message||'Não cadastrou'); });
+}
+/* vendas do dia e a nota de cada uma */
+function nfNotasAbrir(dia){
+  el('sh-import').querySelector('h3').textContent='Notas do dia'; abrir('sh-import');
+  el('cd-imp-corpo').innerHTML='<div style="font-size:13px;color:var(--muted)">Carregando…</div>';
+  fetch(DELTADIS_API+'/painel/nfce/pedidos'+(dia?'?dia='+encodeURIComponent(dia):''),{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'erro'); NF_DIA=d.dia; NF_LISTA=d.pedidos||[]; nfNotasPinta(); })
+  .catch(function(e){ el('cd-imp-corpo').innerHTML='<div style="color:#f87171;font-size:13px">'+esc(e.message||'Não consegui abrir.')+'</div>'; });
+}
+var NF_ST_TXT={ENVIANDO:['Enviando','#b45309'],FALHOU:['Não enviada','#b91c1c'],ENVIADA:['Em processamento','#b45309'],CONCLUIDO:['Autorizada','#15803d'],REJEITADO:['Recusada','#b91c1c'],DENEGADO:['Negada','#b91c1c'],CANCELANDO:['Cancelando','#b45309'],CANCELADO:['Cancelada','#6b7280']};
+var NF_FORMA_TXT={pix:'Pix',pix_local:'Pix',dinheiro:'Dinheiro',credito:'Crédito',debito:'Débito',cartao:'Cartão',maquina:'Maquininha',link:'Link',misto:'Dividido',conta:'Na conta',cartao_cliente:'Cartão do cliente'};
+function nfNotasPinta(){
+  var h='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sec sm" type="button" onclick="nfAbrir()">‹ Voltar</button><input class="inp" type="date" value="'+esc(NF_DIA)+'" onchange="nfNotasAbrir(this.value)" style="margin:0;width:170px"><span style="font-size:12.5px;color:var(--muted)">'+NF_LISTA.length+(NF_LISTA.length===1?' venda paga':' vendas pagas')+'</span></div>';
+  if(!NF_LISTA.length) h+='<div style="margin-top:14px;font-size:13px;color:var(--muted2)">Nenhuma venda paga neste dia.</div>';
+  NF_LISTA.forEach(function(p,i){
+    var n=p.nf, st=n?(NF_ST_TXT[n.status]||[n.status,'#6b7280']):null, hr=new Date(p.hora), bt='';
+    if(n&&n.status==='ENVIANDO') bt+='<button class="btn sec sm" type="button" onclick="nfNotasAbrir(NF_DIA)">Atualizar</button>';
+    else if(!n||n.status==='REJEITADO'||n.status==='FALHOU') bt+='<button class="btn sec sm" type="button" onclick="nfPrevia('+i+')">Conferir</button> <button class="btn pri sm" type="button" onclick="nfEmitir('+i+')">'+(n?'Emitir de novo':'Emitir nota')+'</button>';
+    else if(n.status==='ENVIADA'||n.status==='CANCELANDO') bt+='<button class="btn sec sm" type="button" onclick="nfStatus('+i+')">Atualizar</button>';
+    else if(n.status==='CONCLUIDO') bt+='<button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'pdf\')">Ver nota</button> <button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'xml\')">XML</button> <button class="btn sec sm" type="button" onclick="nfCancelar('+i+')">Cancelar</button>';
+    else if(n.status==='CANCELADO') bt+='<button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'pdf\')">Ver nota</button>';
+    h+='<div style="margin-top:10px;padding:12px;border:1px solid var(--border);border-radius:12px"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><b style="font-size:14px">Pedido '+esc(String(p.num))+(p.sub?'.'+esc(String(p.sub)):'')+'</b><span style="font-size:12.5px;color:var(--muted)">'+('0'+hr.getHours()).slice(-2)+':'+('0'+hr.getMinutes()).slice(-2)+' · '+esc(NF_FORMA_TXT[p.forma]||p.forma||'')+(p.nome?' · '+esc(p.nome):'')+'</span><b style="margin-left:auto;font-size:14px">'+moeda(p.total)+'</b></div>'
+     +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><span style="font-size:12.5px;font-weight:700;color:'+(st?st[1]:'var(--muted)')+'">'+(st?esc(st[0])+(n.numero?' · nº '+esc(n.numero):'')+(n.producao?'':' · teste'):'Sem nota')+'</span><span style="margin-left:auto">'+bt+'</span></div>'
+     +((n&&n.mensagem&&n.status!=='CONCLUIDO')?'<div style="font-size:12px;color:var(--muted2);margin-top:6px;line-height:1.4">'+esc(n.mensagem)+'</div>':'')+'<div id="nf-l-'+i+'" style="font-size:12.5px;line-height:1.45"></div></div>';
+  });
+  el('cd-imp-corpo').innerHTML=h;
+}
+function nfLinha(i,t,bom){ var b=el('nf-l-'+i); if(b){ b.style.color=bom?'#15803d':'#b91c1c'; b.style.marginTop=t?'6px':'0'; b.innerHTML=t; } }
+function nfPrevia(i){
+  var p=NF_LISTA[i]; nfLinha(i,'Conferindo…',1);
+  fetch(DELTADIS_API+'/painel/nfce/previa?pedido='+encodeURIComponent(p.id),{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'erro');
+    var t=d.pronta?'Pronta para emitir: '+d.nota.itens.length+(d.nota.itens.length===1?' item':' itens')+', nota de '+moeda(d.valor)+'.':'Ainda não dá para emitir:<br>• '+d.erros.map(esc).join('<br>• ');
+    if(d.avisos&&d.avisos.length) t+='<br><span style="color:#92400e">Atenção: '+d.avisos.map(esc).join(' ')+'</span>';
+    nfLinha(i,t,d.pronta);
+  }).catch(function(e){ nfLinha(i,esc(e.message||'Não consegui conferir.')); });
+}
+function nfEmitir(i){
+  var p=NF_LISTA[i]; if(!window.confirm('Emitir a nota do pedido '+p.num+', de '+moeda(p.total)+'?')) return; nfLinha(i,'Enviando…',1);
+  fetch(DELTADIS_API+'/painel/nfce/emitir',{method:'POST',headers:cdHdr(),body:JSON.stringify({pedido:p.id})}).then(function(r){return r.json();}).then(function(d){
+    if(d&&d.nf) p.nf=d.nf; if(!d||!d.ok){ nfNotasPinta(); nfLinha(i,esc((d&&d.erros&&d.erros.length?d.erros.join(' '):(d&&d.mensagem))||'Não emitiu')); return; }
+    nfNotasPinta(); setTimeout(function(){ nfStatus(i,1); },4000);
+  }).catch(function(e){ nfLinha(i,esc(e.message||'Não emitiu')); });
+}
+function nfStatus(i,vez){
+  var p=NF_LISTA[i]; if(!p) return;
+  fetch(DELTADIS_API+'/painel/nfce/status?pedido='+encodeURIComponent(p.id),{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok||!d.nf) return; p.nf=d.nf; if(NF_LISTA[i]===p&&el('nf-l-'+i)) nfNotasPinta();
+    if((d.nf.status==='ENVIADA'||d.nf.status==='CANCELANDO')&&vez&&vez<6) setTimeout(function(){ nfStatus(i,vez+1); },5000);
+  }).catch(function(){});
+}
+function nfArquivo(i,tipo){
+  var p=NF_LISTA[i], w=tipo==='pdf'?window.open('','_blank'):null;
+  fetch(DELTADIS_API+'/painel/nfce/arquivo?tipo='+tipo+'&pedido='+encodeURIComponent(p.id),{headers:cdHdr()}).then(function(r){ if(!r.ok) return r.json().then(function(d){ throw new Error((d&&d.mensagem)||'erro'); }); return r.blob(); }).then(function(b){
+    var u=URL.createObjectURL(b); if(w){ w.location=u; } else { var a=document.createElement('a'); a.href=u; a.download='nota-pedido-'+p.num+'.xml'; document.body.appendChild(a); a.click(); a.remove(); }
+    setTimeout(function(){ URL.revokeObjectURL(u); },60000);
+  }).catch(function(e){ if(w) w.close(); nfLinha(i,esc(e.message||'Não consegui baixar.')); });
+}
+function nfCancelar(i){
+  var p=NF_LISTA[i], j=window.prompt('Motivo do cancelamento da nota do pedido '+p.num+' (pelo menos 15 letras):',''); if(j==null) return; j=j.trim(); if(j.length<15){ nfLinha(i,'Escreva o motivo com pelo menos 15 letras.'); return; }
+  nfLinha(i,'Cancelando…',1);
+  fetch(DELTADIS_API+'/painel/nfce/cancelar',{method:'POST',headers:cdHdr(),body:JSON.stringify({pedido:p.id,justificativa:j})}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não cancelou'); p.nf=d.nf; nfNotasPinta(); setTimeout(function(){ nfStatus(i,1); },4000);
+  }).catch(function(e){ nfLinha(i,esc(e.message||'Não cancelou')); });
+}
+/* (371) intermediadores */
+var NF_FORMAS=[['pix_app','Pix pelo aplicativo','17'],['cartao_app','Cartão pelo aplicativo','03'],['pix_local','Pix na loja','17'],['credito','Crédito na maquininha','03'],['debito','Débito na maquininha','04'],['dinheiro','Dinheiro','01'],['cartao_cliente','Cartão do cliente (pré-pago)','21'],['conta','Marcar na conta','05']];
+var NF_TPAG=[['01','Dinheiro'],['02','Cheque'],['03','Cartão de crédito'],['04','Cartão de débito'],['05','Crediário da loja'],['10','Vale alimentação'],['11','Vale refeição'],['12','Vale presente'],['15','Boleto'],['16','Depósito'],['17','Pix (QR Code na hora)'],['18','Transferência'],['19','Fidelidade ou cashback'],['20','Pix (chave fixa)'],['21','Crédito já pago na loja'],['99','Outros']];
+function nfCnpjFmt(v){ var d=String(v||'').replace(/\D/g,'').slice(0,14); return d.length===14?d.slice(0,2)+'.'+d.slice(2,5)+'.'+d.slice(5,8)+'/'+d.slice(8,12)+'-'+d.slice(12):d; }
+function nfISet(i,c,v){ var t=NFE.inter[i]; if(!t) return; if(c==='cnpj') v=String(v).replace(/\D/g,'').slice(0,14); t[c]=v; if(c==='nome'||c==='tipo') nfPintar(); }
+function nfINovo(){ if(NFE.inter.length>=20){ aviso('São no máximo 20 intermediadores'); return; } NFE.inter.push({id:'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),nome:'',cnpj:'',tipo:'pag',cod:''}); nfPintar(); }
+function nfITirar(i){ var t=NFE.inter[i]; if(!t) return; if(!window.confirm('Tirar o intermediador "'+(t.nome||'sem nome')+'"? As formas de pagamento que usavam ele ficam sem intermediador.')) return; NFE.inter.splice(i,1); var k; for(k in NFE.formas){ if(NFE.formas[k].inter===t.id) NFE.formas[k].inter=''; } nfPintar(); }
+function nfPendCarrega(){
+  fetch(DELTADIS_API+'/painel/cardapio',{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){ NF_PEND=(d&&d.prods)||[]; nfPendPinta(); }).catch(function(){ var b=el('nf-pend'); if(b) b.textContent='Não consegui conferir os produtos agora.'; });
+}
+function nfPendPinta(){
+  var b=el('nf-pend'); if(!b||!NF_PEND||!NFE) return;
+  var sn=[], sc=[]; NF_PEND.forEach(function(p){
+    if(String(p.ncm||'').replace(/\D/g,'').length!==8) sn.push(p.nome);
+    var pf=nfPerfil(NFE,p.fis||NFE.padrao)||nfPerfil(NFE,NFE.padrao); if(pf&&NF_ST[pf.cst]&&String(p.cest||'').replace(/\D/g,'').length!==7) sc.push(p.nome);
+  });
+  var lista=function(a){ return esc(a.slice(0,12).join(', '))+(a.length>12?' e mais '+(a.length-12):''); }, h='';
+  if(!NF_PEND.length) h='Nenhum produto cadastrado ainda.';
+  else if(!sn.length&&!sc.length) h='<span style="color:#15803d;font-weight:700">Os '+NF_PEND.length+' produtos estão completos.</span>';
+  else {
+    if(sn.length) h+='<div style="padding:10px 12px;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:10px;margin-bottom:8px"><b>'+sn.length+' de '+NF_PEND.length+(NF_PEND.length===1?' produto':' produtos')+' sem NCM:</b> '+lista(sn)+'.</div>';
+    if(sc.length) h+='<div style="padding:10px 12px;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:10px;margin-bottom:8px"><b>'+(sc.length===1?'1 produto':sc.length+' produtos')+' sem CEST</b> em tipo com substituição tributária: '+lista(sc)+'.</div>';
+    h+='Abra cada produto em Cardápio e complete. O Cadastrar fácil sugere o NCM pelo nome.';
+  }
+  b.innerHTML=h;
+}
+function nfSalvar(){
+  var m=el('nf-m'), b=el('nf-salvar'), i, p; m.style.color='#f87171'; m.textContent='';
+  for(i=0;i<NFE.perfis.length;i++){ p=NFE.perfis[i]; if(!(p.nome||'').trim()){ m.textContent='Dê um nome para cada tipo fiscal (ou tire o que está vazio).'; return; } }
+  for(i=0;i<NFE.inter.length;i++){ p=NFE.inter[i]; if(!(p.nome||'').trim()){ m.textContent='Dê um nome para cada intermediador (ou tire o que está vazio).'; return; } if(String(p.cnpj||'').length!==14){ m.textContent='Complete o CNPJ do intermediador "'+p.nome+'" (14 números).'; return; } }
+  b.disabled=true; b.textContent='Salvando…';
+  fetch(DELTADIS_API+'/painel/cardapio-config',{method:'POST',headers:cdHdr(),body:JSON.stringify({fiscal:NFE})}).then(function(r){return r.json();}).then(function(d){
+    b.disabled=false; b.textContent='Salvar'; if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não salvou'); NF=null; aviso('Dados da nota fiscal salvos'); nfAbrir();
+  }).catch(function(e){ b.disabled=false; b.textContent='Salvar'; m.textContent=e.message||'Não salvou'; });
 }
 function lvCopiar(){
   var i=el('lv-link'); i.select();
