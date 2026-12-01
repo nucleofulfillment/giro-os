@@ -407,6 +407,8 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
     <button id="n-ped" class="on" onclick="aba('ped')"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Pedido</button>
     <button id="n-com" onclick="aba('com')"><svg viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h6"/></svg>Comandas</button>
     <button id="n-soc" class="gest hide" onclick="aba('soc')"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16 5.2a3.2 3.2 0 010 5.6M18 14.5c1.8.8 3 2.6 3 5.5"/></svg>Clientes</button>
+    <!-- (381) atalho das notas fiscais do dia: abre por cima, sem sair do Atendimento -->
+    <button id="n-nf" class="hide" onclick="nfaAbrir()"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3"/></svg>Notas</button>
   </div>
 </div>
 
@@ -429,6 +431,60 @@ function lpBaixa(num){ try{ var its=[]; CART.forEach(function(i){ var p=(D.prods
 function api(rota,corpo){
   var o={method:corpo===undefined?'GET':'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+TK}}; if(corpo!==undefined) o.body=JSON.stringify(corpo);
   return fetch(API+rota,o).then(function(r){ return r.json().catch(function(){ return {ok:false,mensagem:'Erro de conexão.'}; }).then(function(d){ d._h=r.status; return d; }); }).catch(function(){ return {ok:false,_h:0,mensagem:'Sem conexão. Tente de novo.'}; });
+}
+/* ══ (381) NOTAS DO DIA: atalho no Atendimento para ver as vendas pagas de hoje, emitir o cupom fiscal, pôr o CPF e imprimir, sem abrir o painel ══ */
+var NFA={l:[],q:'',prod:0}, NFA_ST={ENVIANDO:['Enviando','#b45309'],FALHOU:['Não enviada','#b91c1c'],ENVIADA:['Em processamento','#b45309'],CONCLUIDO:['Autorizada','#15803d'],REJEITADO:['Recusada','#b91c1c'],DENEGADO:['Negada','#b91c1c'],CANCELANDO:['Cancelando','#b45309'],CANCELADO:['Cancelada','#6b7280']};
+var NFA_FORMA={pix:'Pix',pix_local:'Pix',dinheiro:'Dinheiro',credito:'Crédito',debito:'Débito',cartao:'Cartão',maquina:'Maquininha',link:'Link',misto:'Dividido',conta:'Na conta',cartao_cliente:'Cartão do cliente'};
+function nfaVe(){ var b=$('n-nf'); if(b) b.classList[(D&&D.cfg&&D.cfg.nfce&&(GEST||D.perfil==='atendente'))?'remove':'add']('hide'); }
+function nfaAberta(){ return $('sh').style.display!=='none'&&$('shT').textContent==='Notas de hoje'; }
+function nfaAbrir(){ NFA.q=''; folha('Notas de hoje','<div style="color:var(--mu);font-size:14px">Carregando…</div>',''); nfaCarrega(); }
+function nfaCarrega(){ api('/painel/nfce/pedidos').then(function(d){ if(!nfaAberta()) return; if(!d.ok){ $('shB').innerHTML='<div class="er">'+esc(d.mensagem||'Não consegui abrir as notas.')+'</div>'; return; } NFA.l=d.pedidos||[]; NFA.prod=d.producao?1:0; nfaPinta(); }); }
+function nfaDocFmt(d){ d=String(d||''); return d.length===11?d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4'):(d.length===14?d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):d); }
+function nfaPinta(foco){
+  var q=String(NFA.q||'').toLowerCase().trim(), qd=q.replace(/\D/g,''), bs='border:1px solid var(--b2);background:var(--s3);color:var(--tx);border-radius:10px;padding:9px 12px;font-weight:700;font-size:13px;cursor:pointer', bp='border:0;background:var(--grad);color:#fff;border-radius:10px;padding:9px 12px;font-weight:800;font-size:13px;cursor:pointer', n=0;
+  var h='<input class="inp" id="nfaQ" placeholder="🔎 Buscar pelo número do pedido ou nome" autocomplete="off" value="'+esc(NFA.q||'')+'" oninput="NFA.q=this.value;nfaPinta(1)">'+(NFA.prod?'':'<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:#b45309">Ambiente de teste: as notas saem sem valor fiscal.</div>');
+  NFA.l.forEach(function(p,i){
+    if(q&&!(String(p.num).indexOf(q)===0||String(p.nome||'').toLowerCase().indexOf(q)>=0||(qd.length>=3&&String(p.doc||'').indexOf(qd)>=0))) return; n++;
+    var f=p.nf, s=f?f.status:'', st=f?(NFA_ST[s]||[s,'#6b7280']):null, hr=new Date(p.hora), bt='';
+    if(!f||s==='REJEITADO'||s==='FALHOU'||s==='CANCELADO') bt='<button type="button" style="'+bs+'" onclick="nfaDoc('+i+')">'+(p.doc?'Trocar CPF':'CPF na nota')+'</button> <button type="button" style="'+bp+'" onclick="nfaEmitir('+i+')">'+(f?'Emitir de novo':'Emitir nota')+'</button>';
+    else if(s==='CONCLUIDO') bt=(p.doc?'':'<button type="button" style="'+bs+'" onclick="nfaTrocar('+i+')">Pôr CPF</button> ')+'<button type="button" style="'+bs+'" onclick="nfaImprimir('+i+')">Imprimir</button> <button type="button" style="'+bs+'" onclick="nfaVer('+i+')">Ver nota</button>';
+    else bt='<button type="button" style="'+bs+'" onclick="nfaStatus('+i+')">Atualizar</button>';
+    h+='<div style="margin-top:10px;padding:12px;border:1px solid var(--b2);border-radius:12px"><div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="font-size:15px">Pedido '+esc(String(p.num))+(p.sub?'.'+esc(String(p.sub)):'')+'</b><span style="font-size:12.5px;color:var(--mu)">'+('0'+hr.getHours()).slice(-2)+':'+('0'+hr.getMinutes()).slice(-2)+' · '+esc(NFA_FORMA[p.forma]||p.forma||'')+(p.nome?' · '+esc(p.nome):'')+(p.doc?' · '+esc(nfaDocFmt(p.doc)):'')+'</span><b style="margin-left:auto;font-size:15px">'+brl(p.total)+'</b></div>'
+     +'<div style="margin-top:6px;font-size:13px;font-weight:800;color:'+(st?st[1]:'var(--mu)')+'">'+(st?esc(st[0])+(f.numero?' · nº '+esc(f.numero):'')+(f.producao?'':' · teste'):'Sem nota')+'</div>'
+     +((f&&f.mensagem&&s!=='CONCLUIDO')?'<div style="font-size:12px;color:var(--mu);margin-top:4px;line-height:1.4">'+esc(f.mensagem)+'</div>':'')
+     +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'+bt+'</div><div id="nfa-m-'+i+'" style="font-size:12.5px;font-weight:700;line-height:1.4"></div></div>';
+  });
+  if(!n) h+='<div style="margin-top:14px;font-size:14px;color:var(--mu)">'+(NFA.l.length?'Nenhuma venda com essa busca.':'Nenhuma venda paga hoje.')+'</div>';
+  $('shB').innerHTML=h; if(foco){ var b=$('nfaQ'); b.focus(); try{ b.setSelectionRange(b.value.length,b.value.length); }catch(e){} }
+}
+function nfaMsg(i,t,bom){ var m=$('nfa-m-'+i); if(m){ m.style.color=bom?'#15803d':'#b91c1c'; m.style.marginTop=t?'8px':'0'; m.textContent=t; } }
+function nfaEmitir(i){
+  var p=NFA.l[i]; if(!window.confirm('Emitir a nota do pedido '+p.num+', de '+brl(p.total)+(p.doc?', com o documento '+nfaDocFmt(p.doc):', sem CPF')+'?')) return; nfaMsg(i,'Enviando…',1);
+  api('/painel/nfce/emitir',{pedido:p.id}).then(function(d){ if(d.nf) p.nf=d.nf; if(!nfaAberta()) return; nfaPinta(); if(!d.ok){ nfaMsg(i,(d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'Não emitiu'); return; } setTimeout(function(){ nfaStatus(i,1); },4000); });
+}
+function nfaStatus(i,vez){
+  var p=NFA.l[i]; if(!p||!nfaAberta()) return;
+  api('/painel/nfce/status?pedido='+encodeURIComponent(p.id)).then(function(d){ if(!d.ok||!d.nf||!nfaAberta()||NFA.l[i]!==p) return; p.nf=d.nf; nfaPinta(); if((d.nf.status==='ENVIADA'||d.nf.status==='CANCELANDO')&&vez&&vez<8) setTimeout(function(){ nfaStatus(i,vez+1); },4000); });
+}
+function nfaDoc(i){
+  var p=NFA.l[i], v=window.prompt('CPF do cliente para a nota do pedido '+p.num+' (só os números). Deixe em branco para tirar.',p.doc||''); if(v==null) return;
+  var d=String(v).replace(/\D/g,''); if(d&&d.length!==11&&d.length!==14){ nfaMsg(i,'O CPF tem 11 números. Confira.'); return; }
+  api('/painel/nfce/documento',{pedido:p.id,doc:d}).then(function(x){ if(!nfaAberta()) return; if(!x.ok){ nfaMsg(i,x.mensagem||'Não gravou'); return; } p.doc=x.doc||''; nfaPinta(); nfaMsg(i,p.doc?(p.doc.length===14?'CNPJ gravado, mas nota para CNPJ ainda não está disponível.':'CPF gravado. Agora é só emitir a nota.'):'Documento retirado.',p.doc.length!==14); });
+}
+function nfaTrocar(i){
+  var p=NFA.l[i], v=window.prompt('CPF do cliente para a nota do pedido '+p.num+' (só os números):',''); if(v==null) return;
+  var d=String(v).replace(/\D/g,''); if(d.length!==11){ nfaMsg(i,d.length===14?'Nota para CNPJ ainda não está disponível.':'O CPF tem 11 números. Confira.'); return; }
+  if(!window.confirm('A nota do pedido '+p.num+' já saiu sem CPF.\n\nPara incluir o CPF, o sistema cancela essa nota e emite outra no lugar. Só funciona dentro do prazo de cancelamento.\n\nTrocar a nota?')) return;
+  nfaMsg(i,'Cancelando a nota atual…',1);
+  api('/painel/nfce/trocar-doc',{pedido:p.id,doc:d}).then(function(x){ if(!nfaAberta()) return; if(!x.ok){ nfaMsg(i,x.mensagem||'Não trocou'); return; } p.doc=d; p.nf=x.nf; nfaPinta(); nfaMsg(i,'Nota antiga em cancelamento. A nova, com o CPF, sai em seguida.',1); setTimeout(function(){ nfaStatus(i,1); },4000); });
+}
+function nfaImprimir(i){
+  var p=NFA.l[i]; nfaMsg(i,'Mandando para a impressora…',1);
+  api('/painel/nfce/imprimir',{pedido:p.id}).then(function(d){ if(!nfaAberta()) return; if(!d.ok){ nfaMsg(i,d.mensagem||'Não imprimiu'); return; } nfaMsg(i,d.programa?'Cupom enviado para a impressora.':'O cupom entrou na fila, mas o programa de impressão parece desligado.',!!d.programa); });
+}
+function nfaVer(i){
+  var p=NFA.l[i], w=window.open('','_blank');
+  fetch(API+'/painel/nfce/arquivo?tipo=pdf&pedido='+encodeURIComponent(p.id),{headers:{Authorization:'Bearer '+TK}}).then(function(r){ if(!r.ok) throw new Error('x'); return r.blob(); }).then(function(b){ var u=URL.createObjectURL(b); if(w) w.location=u; else window.open(u,'_blank'); setTimeout(function(){ URL.revokeObjectURL(u); },60000); }).catch(function(){ if(w) w.close(); nfaMsg(i,'Não consegui abrir a nota agora.'); });
 }
 /* ── entrada ── */
 function mostraLogin(m){ TK=''; try{ localStorage.removeItem('dd_jwt'); localStorage.removeItem('dd_user'); }catch(e){} try{ document.documentElement.classList.remove('dd-ret'); }catch(e){} $('login').classList.remove('hide'); $('app').classList.add('hide'); $('lgM').textContent=m||''; }
@@ -471,7 +527,7 @@ function inicio(){
 function atualizaDados(d){
   try{ (d.prods||[]).sort(function(a,b){ return String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR',{sensitivity:'base',numeric:true}); }); }catch(e){}
   var mudouCard=JSON.stringify([D.cats,D.prods])!==JSON.stringify([d.cats,d.prods]), mudouMesas=JSON.stringify(D.mesas)!==JSON.stringify(d.mesas), mudouCfg=JSON.stringify(D.cfg)!==JSON.stringify(d.cfg);
-  D=d; CLI=d.cli; GEST=!!d.gestor; CLIS=(d.clientes&&d.clientes.length<5000)?d.clientes:null; tema(d.cor);
+  D=d; CLI=d.cli; GEST=!!d.gestor; try{ setTimeout(nfaVe,0); }catch(e){} CLIS=(d.clientes&&d.clientes.length<5000)?d.clientes:null; tema(d.cor);
   [].forEach.call(document.querySelectorAll('.gest'),function(b){ b.classList.toggle('hide',!GEST); });
   if(mudouCard){ try{ pintaCats(); if($('bProd')&&$('bProd').value) buscaProd(); }catch(e){} }
   if(mudouMesas) try{ mostraMapaBtn(); }catch(e){}
@@ -480,7 +536,7 @@ function atualizaDados(d){
 }
 function montaApp(d){
     carregaAbertas();
-    D=d; try{ (D.prods||[]).sort(function(a,b){ return String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR',{sensitivity:'base',numeric:true}); }); }catch(e){} CLI=d.cli; try{ window.GiroMarca&&GiroMarca.set(CLI); }catch(e){} GEST=!!d.gestor; CLIS=(d.clientes&&d.clientes.length<5000)?d.clientes:null; tema(d.cor);
+    D=d; try{ (D.prods||[]).sort(function(a,b){ return String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR',{sensitivity:'base',numeric:true}); }); }catch(e){} CLI=d.cli; try{ window.GiroMarca&&GiroMarca.set(CLI); }catch(e){} GEST=!!d.gestor; try{ setTimeout(nfaVe,0); }catch(e){} CLIS=(d.clientes&&d.clientes.length<5000)?d.clientes:null; tema(d.cor);
     $('login').classList.add('hide'); $('app').classList.remove('hide'); abaComNome(); praiaAplica(d);
     $('emp').innerHTML=d.logo?'<img src="'+API+'/food/foto/'+encodeURIComponent(d.cli)+'/_logop" alt="'+esc(d.empresa||'')+'" style="height:40px;max-width:150px;object-fit:contain;border-radius:6px;vertical-align:middle">':esc(d.empresa||'Atendimento'); $('usu').textContent=d.usuario||''; try{ var li=$('emp').querySelector('img'); if(li&&window.GiroMarca&&GiroMarca.ajusta) GiroMarca.ajusta(li,'claro'); }catch(e){} if(window.LojaTroca) LojaTroca.ligar($('emp'));   /* (269) trocar de loja */
     [].forEach.call(document.querySelectorAll('.gest'),function(b){ b.classList.toggle('hide',!GEST); });
