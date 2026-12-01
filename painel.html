@@ -1,7 +1,8 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" translate="no">
 <head>
 <meta charset="utf-8">
+<meta name="google" content="notranslate">
 <link rel="icon" type="image/svg+xml" href="/site/img/favicon.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="/site/img/icone-32.png">
 <link rel="apple-touch-icon" href="/site/img/icone-180.png">
@@ -10742,9 +10743,32 @@ function nfMenuFiscal(){
     h+='<div style="margin-top:16px"><b style="font-size:14px">Desenvolvedora</b></div>'+ln('Razão social',v.razao)+ln('CNPJ',nfCnpjFmt(v.cnpj))+ln('Endereço',v.endereco)+ln('Telefone',v.telefone)+ln('Responsável técnico',v.responsavel)+ln('E-mail',v.email);
     h+='<div style="margin-top:16px"><b style="font-size:14px">Estabelecimento</b></div>'+ln('Razão social',d.loja.razao)+ln('CNPJ',nfCnpjFmt(d.loja.cnpj))+ln('Inscrição estadual',d.loja.ie);
     h+='<div style="margin-top:18px;padding-top:10px;border-top:1px solid var(--border)"><b style="font-size:14px">Notas de um período (XML)</b><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><input class="inp" type="date" id="nf-mf-ini" value="'+hj+'" style="margin:0;width:160px"><span style="font-size:12.5px;color:var(--muted)">até</span><input class="inp" type="date" id="nf-mf-fim" value="'+hj+'" style="margin:0;width:160px"><button class="btn sec sm" type="button" onclick="nfMfBuscar()">Buscar</button></div><div id="nf-mf-l" style="margin-top:10px;font-size:12.5px;color:var(--muted)">Escolha o período (até 31 dias). Modelo 65, nota do consumidor.</div></div>';
+    h+='<div style="margin-top:18px;padding-top:10px;border-top:1px solid var(--border)"><b style="font-size:14px">Inutilizar numeração</b><div style="font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45">Avisa a SEFAZ que um número da série não vai ser usado. Serve para número pulado, por exemplo quando uma nota foi recusada. Não dá para desfazer, e número com nota emitida não pode ser inutilizado.</div><div id="nf-inut" style="margin-top:8px;font-size:12.5px;color:var(--muted)">Carregando…</div></div>';
     h+='<div style="margin-top:18px;padding:10px 12px;border:1px dashed var(--border2);border-radius:12px;font-size:12.5px;color:var(--muted2);line-height:1.5"><b>Ainda em construção:</b> os arquivos assinados que a SEF exige (registros do sistema, pedidos, requisições externas e mesas abertas).</div>';
-    el('cd-imp-corpo').innerHTML=h;
+    el('cd-imp-corpo').innerHTML=h; nfInutCarrega();
   }).catch(function(e){ el('cd-imp-corpo').innerHTML='<div style="margin-bottom:12px"><button class="btn sec sm" type="button" onclick="nfHub()">‹ Voltar ao Menu Fiscal</button></div><div style="color:#f87171;font-size:13px">'+esc(e.message||'Não consegui abrir.')+'</div>'; });
+}
+/* (379) inutilização de numeração */
+function nfInutCarrega(msg,bom){
+  var b=el('nf-inut'); if(!b) return;
+  fetch(DELTADIS_API+'/painel/nfce/inutilizacoes',{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'erro'); var lb='font-size:11.5px;color:var(--muted);margin-bottom:3px', st={ENVIADA:['Em processamento','#b45309'],CONCLUIDO:['Inutilizado','#15803d'],REJEITADO:['Recusado','#b91c1c']}, pend=false;
+    var h='<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end"><div style="width:80px"><div style="'+lb+'">Série</div><input class="inp" id="nf-in-s" inputmode="numeric" maxlength="3" value="'+esc(String(d.serie||1))+'" style="margin:0"></div><div style="width:110px"><div style="'+lb+'">Do número</div><input class="inp" id="nf-in-de" inputmode="numeric" maxlength="9" style="margin:0"></div><div style="width:110px"><div style="'+lb+'">Até o número</div><input class="inp" id="nf-in-ate" inputmode="numeric" maxlength="9" style="margin:0"></div><div style="flex:1;min-width:200px"><div style="'+lb+'">Motivo (pelo menos 15 letras)</div><input class="inp" id="nf-in-j" maxlength="255" placeholder="Ex.: Numeração pulada por nota recusada" style="margin:0"></div><button class="btn sec sm" type="button" id="nf-in-b" onclick="nfInutEnviar()">Inutilizar</button></div>';
+    h+='<div style="margin-top:4px;color:var(--muted)">Ambiente atual: <b>'+(d.producao?'produção':'teste')+'</b>.</div><div id="nf-in-m" style="min-height:16px;margin-top:6px;color:'+(bom?'#15803d':'#b91c1c')+'">'+esc(msg||'')+'</div>';
+    (d.lista||[]).forEach(function(x){ var s=st[x.status]||[x.status,'#6b7280'], dt=new Date(x.criado); if(x.status==='ENVIADA') pend=true; h+='<div style="padding:8px 0;border-top:1px solid var(--border);color:var(--text)">Série '+esc(String(x.serie))+', número '+esc(String(x.de))+(x.ate!==x.de?' a '+esc(String(x.ate)):'')+' · <b style="color:'+s[1]+'">'+s[0]+'</b>'+(x.producao?'':' · teste')+'<br><span style="color:var(--muted)">'+dt.toLocaleDateString('pt-BR')+' · '+esc(x.justificativa)+(x.mensagem?' · '+esc(x.mensagem):'')+'</span></div>'; });
+    if(pend) h+='<button class="btn sec sm" type="button" style="margin-top:6px" onclick="nfInutCarrega()">Atualizar</button>';
+    b.innerHTML=h;
+  }).catch(function(e){ b.innerHTML='<span style="color:#f87171">'+esc(e.message||'Não consegui carregar.')+'</span>'; });
+}
+function nfInutEnviar(){
+  var s=parseInt(el('nf-in-s').value,10), de=parseInt(el('nf-in-de').value,10), ate=parseInt(el('nf-in-ate').value,10)||de, j=el('nf-in-j').value.trim(), m=el('nf-in-m'), b=el('nf-in-b'); m.style.color='#b91c1c';
+  if(!(s>=1)||!(de>=1)||!(ate>=de)){ m.textContent='Informe a série e os números (o final não pode ser menor que o inicial).'; return; }
+  if(j.length<15){ m.textContent='Escreva o motivo com pelo menos 15 letras.'; return; }
+  if(!window.confirm('Inutilizar '+(ate===de?'o número '+de:'os números de '+de+' a '+ate)+' da série '+s+'? Isso não pode ser desfeito.')) return;
+  b.disabled=true; b.textContent='Enviando…';
+  fetch(DELTADIS_API+'/painel/nfce/inutilizar',{method:'POST',headers:cdHdr(),body:JSON.stringify({serie:s,de:de,ate:ate,justificativa:j})}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não enviou'); nfInutCarrega('Pedido enviado. Clique em Atualizar em alguns segundos para ver a resposta da SEFAZ.',1);
+  }).catch(function(e){ b.disabled=false; b.textContent='Inutilizar'; m.textContent=e.message||'Não enviou'; });
 }
 var NF_MF=[];
 function nfMfBuscar(){
@@ -10899,8 +10923,14 @@ function nfCertEnviar(){
 }
 function nfEmpresaCadastrar(){
   var c=el('nf-csc').value.trim(), b=el('nf-emp-b'), t=b.textContent;
-  b.disabled=true; b.textContent='Cadastrando…';
-  fetch(DELTADIS_API+'/painel/nfce/empresa',{method:'POST',headers:cdHdr(),body:JSON.stringify({csc:c})}).then(function(r){return r.json();}).then(function(d){ b.disabled=false; b.textContent=t; if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não cadastrou'); aviso('Empresa cadastrada para emitir'); nfEstCarrega(); })
+  if(c&&!String(NFE.emit.cscId||'').replace(/\D/g,'')){ nfPnMsg('Você colou o código do CSC, mas falta o ID dele: preencha o campo "ID do CSC", logo acima (junto da série), e clique de novo.'); return; }
+  b.disabled=true; b.textContent='Salvando os dados…';
+  /* primeiro grava o que está na tela (ID do CSC, série, ambiente...), depois cadastra: assim não depende de ter clicado em Salvar antes */
+  fetch(DELTADIS_API+'/painel/cardapio-config',{method:'POST',headers:cdHdr(),body:JSON.stringify({fiscal:NFE})}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok) throw new Error('Não consegui salvar os dados antes de cadastrar: '+((d&&d.mensagem)||'erro'));
+    NF=null; NF_SNAP=JSON.stringify(NFE); b.textContent='Cadastrando…';
+    return fetch(DELTADIS_API+'/painel/nfce/empresa',{method:'POST',headers:cdHdr(),body:JSON.stringify({csc:c})}).then(function(r){return r.json();});
+  }).then(function(d){ b.disabled=false; b.textContent=t; if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não cadastrou'); aviso('Empresa cadastrada para emitir'+(NFE.emit.producao?' em produção':' em teste')); nfEstCarrega(); })
   .catch(function(e){ b.disabled=false; b.textContent=t; nfPnMsg(e.message||'Não cadastrou'); });
 }
 /* vendas do dia e a nota de cada uma */
