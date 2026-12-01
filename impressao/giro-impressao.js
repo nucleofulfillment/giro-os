@@ -327,6 +327,52 @@ function comandaBuffet(p, cfg) {
   return Buffer.from(b.b);
 }
 
+/* (378) CUPOM DA NFC-e (DANFE NFC-e): os dados vêm prontos do servidor, tirados do XML autorizado. Sai na impressora do setor escolhido pela loja
+   (cozinha, bar, caixa ou "fiscal", a impressora própria da nota). O QR Code vai pelo comando próprio da impressora, porque o endereço é comprido demais para a imagem. */
+function cupomNfce(p, cfg) {
+  const b = new Buf(cfg), tr = '-'.repeat(COLS), par = (a, d) => { a = String(a); d = String(d); return a + ' '.repeat(Math.max(1, COLS - a.length - d.length)) + d; };
+  const centro = s => quebra(String(s || ''), COLS).forEach(l => b.ln(l));
+  b.raw(0x1B, 0x40, 0x1B, 0x74, cfg.codepage == null ? 3 : cfg.codepage);
+  b.align(1).bold(true); centro(p.emp); b.bold(false);
+  centro([p.razao && p.razao !== p.emp ? p.razao : '', p.cnpj ? 'CNPJ: ' + p.cnpj : ''].filter(Boolean).join(' - '));
+  if (p.end) centro(p.end);
+  centro([p.ie ? 'IE: ' + p.ie : '', p.tel ? 'Fone: ' + p.tel : ''].filter(Boolean).join('  '));
+  b.bold(true); centro('DOCUMENTO AUXILIAR DA NOTA FISCAL DE CONSUMIDOR ELETRONICA');
+  if (p.hom) centro('NFC-e EMITIDA EM AMBIENTE DE TESTE - SEM VALOR FISCAL');
+  b.bold(false).align(0).ln(tr);
+  b.bold(true).ln('CODIGO         DESCRICAO').ln(par('QTDE UN   VL UNIT', 'VL TOTAL')).bold(false).ln(tr);
+  (p.l || []).forEach(l => {
+    const cod = String(l.cod || '').slice(0, 14), ds = quebra(String(l.desc || ''), COLS - 15);
+    b.ln(cod + ' '.repeat(15 - cod.length) + ds[0]); ds.slice(1).forEach(x => b.ln(' '.repeat(15) + x));
+    b.ln(par((l.q || '') + ' ' + (l.un || '') + '  x ' + (l.vu || ''), l.vt || ''));
+  });
+  b.ln(tr).ln(par('QTD TOTAL DE ITENS', p.qtd || String((p.l || []).length))).ln(par('VALOR TOTAL R$', p.sub || p.total || ''));
+  if (p.desc) b.ln(par('Desconto R$', '-' + p.desc));
+  if (p.outros) b.ln(par('Acrescimos R$', p.outros));
+  if (p.desc || p.outros) b.bold(true).ln(par('VALOR A PAGAR R$', p.total || '')).bold(false);
+  b.ln(tr).bold(true).ln(par('FORMA PAGAMENTO', 'VALOR PAGO R$')).bold(false);
+  (p.pg || []).forEach(x => b.ln(par(x.f || '', x.v || '')));
+  b.ln(par('Troco R$', p.troco || '0,00')).ln(tr);
+  b.align(1).bold(true).ln('Consulte pela Chave de Acesso em:').bold(false); centro(p.url);
+  const ch = String(p.chave || '').replace(/\D/g, '').replace(/(\d{4})(?=\d)/g, '$1 '); if (ch) { b.ln(ch.slice(0, 29).trim()); if (ch.length > 29) b.ln(ch.slice(29).trim()); }
+  b.ln(tr).bold(true).ln(p.cons ? 'CONSUMIDOR - CPF/CNPJ ' + p.cons : 'CONSUMIDOR NAO IDENTIFICADO').bold(false);
+  b.ln('NFC-e n. ' + (p.num || '') + '  Serie ' + (p.serie || '') + '  ' + (p.emi || ''));
+  if (p.prot) b.ln('Protocolo de Autorizacao: ' + p.prot);
+  if (p.aut) b.ln('Data de autorizacao: ' + p.aut);
+  if (p.qr) {
+    const d = Buffer.from(String(p.qr), 'latin1'), n = d.length + 3;
+    b.raw(10);
+    b.raw(0x1D, 0x28, 0x6B, 4, 0, 0x31, 0x41, 0x32, 0);          /* QR modelo 2 */
+    b.raw(0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x43, 5);                /* tamanho do ponto */
+    b.raw(0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x45, 0x31);             /* correção de erro M */
+    b.raw(0x1D, 0x28, 0x6B, n & 255, n >> 8, 0x31, 0x50, 0x30, ...d);   /* guarda o endereço */
+    b.raw(0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x51, 0x30).raw(10);     /* imprime */
+  }
+  if (p.info) { b.align(0).ln(tr); quebra(String(p.info), COLS).forEach(l => b.ln(l)); }
+  b.align(0).raw(10, 10, 10, 0x1D, 0x56, 66, 3);   /* avança e corta */
+  return Buffer.from(b.b);
+}
+
 /* impressora no cabo USB: o Windows mostra como porta COM e os bytes vão direto para ela, sem passar pela rede */
 const ehCom = d => /^COM\d+$/i.test(String(d || ''));
 function enviarCom(porta, buf) {
@@ -464,7 +510,9 @@ async function escolherImpressoras(old) {
   const cozinha = await pede('COZINHA', old.cozinha || achadas[0] || '');
   /* sem impressora própria, bar e caixa saem na da cozinha (setor sem impressora perderia o pedido) */
   const bar = await pede('BAR', old.bar || cozinha), caixa = await pede('CAIXA', old.caixa || cozinha);
-  return { cozinha, bar, caixa };
+  /* (378) impressora própria da nota fiscal: só é usada se a loja escolher "Impressora da nota" no Menu Fiscal; Enter = a do caixa */
+  const fiscal = await pede('NOTA FISCAL', old.fiscal || caixa);
+  return { cozinha, bar, caixa, fiscal };
 }
 
 async function teste(setor) {
@@ -592,16 +640,16 @@ async function rodar() {
   const feitos = new Set(); let semNet = false;
   for (;;) {
     try {
-      const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=309');   /* (250) versão: o servidor manda grupo e copos em campos próprios */
+      const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=378');   /* (250) versão: o servidor manda grupo e copos em campos próprios */
       if (!r.ok) { log('Fila recusou: ' + (r.mensagem || r._h)); }
       else {
         if (semNet) { log('Conexão voltou.'); semNet = false; }
         const baixa = [];
         for (const j of r.jobs || []) {
           if (feitos.has(j.id)) { baixa.push(j.id); continue; }
-          const ip = cfg.impressoras[j.setor];
+          const ip = cfg.impressoras[j.setor] || (j.setor === 'fiscal' ? cfg.impressoras.caixa : undefined);   /* (378) sem impressora própria da nota, usa a do caixa */
           if (!ip) { log('Sem impressora para o setor ' + j.setor + ' (pedido ' + j.lab + ') — dando baixa.'); baixa.push(j.id); continue; }
-          try { await enviar(ip, (j.p && j.p.tipo === 'buffet') ? comandaBuffet(Object.assign({}, j.p, { lab: j.lab }), cfg) : (j.p && j.p.tipo === 'ticket') ? ticketCliente(Object.assign({}, j.p, { lab: j.lab }), cfg) : etiqueta(Object.assign({}, j.p, { setor: j.setor, lab: j.lab }), cfg)); feitos.add(j.id); baixa.push(j.id); log('Impresso ' + j.setor.toUpperCase() + ' pedido ' + j.lab + ' em ' + ip); }
+          try { await enviar(ip, (j.p && j.p.tipo === 'nfce') ? cupomNfce(Object.assign({}, j.p, { lab: j.lab }), cfg) : (j.p && j.p.tipo === 'buffet') ? comandaBuffet(Object.assign({}, j.p, { lab: j.lab }), cfg) : (j.p && j.p.tipo === 'ticket') ? ticketCliente(Object.assign({}, j.p, { lab: j.lab }), cfg) : etiqueta(Object.assign({}, j.p, { setor: j.setor, lab: j.lab }), cfg)); feitos.add(j.id); baixa.push(j.id); log('Impresso ' + j.setor.toUpperCase() + ' pedido ' + j.lab + ' em ' + ip); }
           catch (e) { log('ERRO ao imprimir ' + j.setor + ' pedido ' + j.lab + ' em ' + ip + ': ' + e.message + ' (tento de novo)'); }
         }
         if (baixa.length) await http(cfg.api + '/imp/ok', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cli: cfg.cli, key: cfg.chave, ids: baixa }) });
@@ -612,7 +660,7 @@ async function rodar() {
   }
 }
 
-module.exports = { etiqueta, ticketCliente, comandaBuffet, enviar, portasCom, impressorasUsb };
+module.exports = { etiqueta, ticketCliente, comandaBuffet, cupomNfce, enviar, portasCom, impressorasUsb };
 if (require.main === module) {
   const a = process.argv.slice(2);
   if (a[0] === '--configurar') configurar(); else if (a[0] === '--instalar') instalar(a[1], a[2]).then(() => process.exit(0)); else if (a[0] === '--teste') teste(a[1] || 'cozinha'); else if (a[0] === '--balanca') balTeste(a[1]); else rodar();

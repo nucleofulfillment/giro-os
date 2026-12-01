@@ -10614,7 +10614,7 @@ function nfProdPinta(p){
 function nfAbrir(){
   el('cd-imp-corpo').innerHTML='<div style="font-size:13px;color:var(--muted)">Carregando…</div>';
   el('sh-import').querySelector('h3').textContent='Menu Fiscal'; abrir('sh-import'); NF=null; NF_PEND=null; NF_XML_MSG='';
-  nfGarante(function(f){ NFE=JSON.parse(JSON.stringify(f)); NFE.inter=NFE.inter||[]; NFE.formas=NFE.formas||{}; NFE.emit=NFE.emit||{tlog:'Rua',uf:'SC',serie:1,numero:1}; NFE.avulso=NFE.avulso||{ncm:'',fis:''}; NFE.gorjeta=NFE.gorjeta||'fora'; NFE.ops=NFE.ops||{}; NF_OPS.forEach(function(o){ if(!NFE.ops[o[0]]) NFE.ops[o[0]]={auto:NFE.auto?1:0}; }); NF_SNAP=JSON.stringify(NFE); NF_EST=null; nfHub(); nfPendCarrega(); nfEstCarrega(); });
+  nfGarante(function(f){ NFE=JSON.parse(JSON.stringify(f)); NFE.inter=NFE.inter||[]; NFE.formas=NFE.formas||{}; NFE.emit=NFE.emit||{tlog:'Rua',uf:'SC',serie:1,numero:1}; NFE.avulso=NFE.avulso||{ncm:'',fis:''}; NFE.gorjeta=NFE.gorjeta||'fora'; NFE.imp=NFE.imp||{auto:0,setor:'caixa'}; NFE.ops=NFE.ops||{}; NF_OPS.forEach(function(o){ if(!NFE.ops[o[0]]) NFE.ops[o[0]]={auto:NFE.auto?1:0}; }); NF_SNAP=JSON.stringify(NFE); NF_EST=null; nfHub(); nfPendCarrega(); nfEstCarrega(); });
   setTimeout(function(){ if(!NF&&!NF_ESP.length) el('cd-imp-corpo').innerHTML='<div style="color:#f87171;font-size:13px">Não consegui abrir. Confira a internet e tente de novo.</div>'; },9000);
 }
 function nfSugestao(){
@@ -10646,6 +10646,12 @@ function nfPintar(){
   /* (374) card Operações: em cada operação a nota sai sozinha ou só pelo botão */
   h+='</div><div class="nf-aba" data-aba="ops"><div style="font-size:13px;color:var(--muted2);line-height:1.5">Escolha, para cada operação da loja, se a nota sai sozinha logo depois do pagamento. Desligada, a nota daquela operação só sai pelo botão, em Notas do dia. Vale para os pedidos pagos a partir de quando você ligar. Precisa do certificado enviado e da empresa cadastrada.</div>';
   NF_OPS.forEach(function(o){ var lig=f.ops[o[0]]&&f.ops[o[0]].auto; h+='<label style="display:flex;gap:10px;align-items:flex-start;margin:14px 0 0;padding:12px;border:1px solid var(--border);border-radius:12px;cursor:pointer"><input type="checkbox" '+(lig?'checked':'')+' onchange="NFE.ops.'+o[0]+'.auto=this.checked?1:0" style="width:19px;height:19px;margin-top:2px"><span><b style="font-size:14px">'+o[1]+'</b><br><span style="font-size:12px;color:var(--muted)">'+o[2]+'</span><br><span style="font-size:12px;font-weight:700;color:var(--muted2)">Emitir a nota sozinho</span></span></label>'; });
+  /* (378) impressão do cupom da nota, no mesmo esquema das impressoras dos pedidos */
+  var ip=f.imp||{auto:0,setor:'caixa'}, so=''; [['caixa','Impressora do caixa'],['bar','Impressora do bar'],['cozinha','Impressora da cozinha'],['fiscal','Impressora própria da nota']].forEach(function(o){ so+='<option value="'+o[0]+'"'+(ip.setor===o[0]?' selected':'')+'>'+o[1]+'</option>'; });
+  h+='<div style="margin-top:18px;padding-top:6px;border-top:1px solid var(--border)"><b style="font-size:14px">Impressão da nota</b><div style="font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45">O cupom da nota sai pelo programa de impressão da loja, o mesmo dos pedidos.</div></div>'
+   +'<label style="display:flex;gap:10px;align-items:flex-start;margin:12px 0 0;cursor:pointer"><input type="checkbox" '+(ip.auto?'checked':'')+' onchange="NFE.imp.auto=this.checked?1:0" style="width:19px;height:19px;margin-top:2px"><span><b style="font-size:14px">Imprimir o cupom sozinho</b><br><span style="font-size:12px;color:var(--muted)">Assim que a nota é autorizada, o cupom sai na impressora escolhida. Desligado, só imprime pelo botão Imprimir, em Notas do dia.</span></span></label>'
+   +'<div style="margin-top:10px"><div style="'+lb+'">Em qual impressora</div><select class="inp" style="margin:0;max-width:320px" onchange="NFE.imp.setor=this.value">'+so+'</select></div>'
+   +'<div style="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.45">As impressoras são as do programa de impressão (card Impressoras). Para o cupom sair, o programa precisa ser reinstalado na loja, na versão nova. A "impressora própria da nota" é escolhida na instalação; se não houver, vale a do caixa.</div>';
   h+='</div><div class="nf-aba" data-aba="tipos">';
   h+='<div style="margin-top:18px;padding-top:6px;border-top:1px solid var(--border)"><b style="font-size:14px">Taxa do garçom e itens sem cadastro</b></div>';
   var avf='<option value="">Padrão da loja</option>'; f.perfis.forEach(function(p){ avf+='<option value="'+esc(p.id)+'"'+(f.avulso.fis===p.id?' selected':'')+'>'+esc(p.nome||'sem nome')+'</option>'; });
@@ -10914,7 +10920,7 @@ function nfNotasPinta(){
     if(n&&n.status==='ENVIANDO') bt+='<button class="btn sec sm" type="button" onclick="nfNotasAbrir(NF_DIA)">Atualizar</button>';
     else if(!n||n.status==='REJEITADO'||n.status==='FALHOU') bt+='<button class="btn sec sm" type="button" onclick="nfPrevia('+i+')">Conferir</button> <button class="btn pri sm" type="button" onclick="nfEmitir('+i+')">'+(n?'Emitir de novo':'Emitir nota')+'</button>';
     else if(n.status==='ENVIADA'||n.status==='CANCELANDO') bt+='<button class="btn sec sm" type="button" onclick="nfStatus('+i+')">Atualizar</button>';
-    else if(n.status==='CONCLUIDO') bt+='<button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'pdf\')">Ver nota</button> <button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'xml\')">XML</button> <button class="btn sec sm" type="button" onclick="nfCancelar('+i+')">Cancelar</button>';
+    else if(n.status==='CONCLUIDO') bt+='<button class="btn sec sm" type="button" onclick="nfImprimir('+i+')">Imprimir</button> <button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'pdf\')">Ver nota</button><button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'xml\')">XML</button> <button class="btn sec sm" type="button" onclick="nfCancelar('+i+')">Cancelar</button>';
     else if(n.status==='CANCELADO') bt+='<button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'pdf\')">Ver nota</button>';
     h+='<div style="margin-top:10px;padding:12px;border:1px solid var(--border);border-radius:12px"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><b style="font-size:14px">Pedido '+esc(String(p.num))+(p.sub?'.'+esc(String(p.sub)):'')+'</b><span style="font-size:12.5px;color:var(--muted)">'+('0'+hr.getHours()).slice(-2)+':'+('0'+hr.getMinutes()).slice(-2)+' · '+esc(NF_FORMA_TXT[p.forma]||p.forma||'')+(p.nome?' · '+esc(p.nome):'')+'</span><b style="margin-left:auto;font-size:14px">'+moeda(p.total)+'</b></div>'
      +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><span style="font-size:12.5px;font-weight:700;color:'+(st?st[1]:'var(--muted)')+'">'+(st?esc(st[0])+(n.numero?' · nº '+esc(n.numero):'')+(n.producao?'':' · teste'):'Sem nota')+'</span><span style="margin-left:auto">'+bt+'</span></div>'
@@ -10952,6 +10958,15 @@ function nfArquivo(i,tipo){
     var u=URL.createObjectURL(b); if(w){ w.location=u; } else { var a=document.createElement('a'); a.href=u; a.download='nota-pedido-'+p.num+'.xml'; document.body.appendChild(a); a.click(); a.remove(); }
     setTimeout(function(){ URL.revokeObjectURL(u); },60000);
   }).catch(function(e){ if(w) w.close(); nfLinha(i,esc(e.message||'Não consegui baixar.')); });
+}
+/* (378) cupom na impressora da loja */
+function nfImprimir(i){
+  var p=NF_LISTA[i], nomes={caixa:'do caixa',bar:'do bar',cozinha:'da cozinha',fiscal:'da nota'}; nfLinha(i,'Mandando para a impressora…',1);
+  fetch(DELTADIS_API+'/painel/nfce/imprimir',{method:'POST',headers:cdHdr(),body:JSON.stringify({pedido:p.id})}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não imprimiu');
+    if(d.programa) nfLinha(i,'Cupom enviado para a impressora '+(nomes[d.setor]||'')+'.',1);
+    else nfLinha(i,'O cupom entrou na fila, mas o programa de impressão da loja parece desligado. Ele imprime quando o programa for ligado.');
+  }).catch(function(e){ nfLinha(i,esc(e.message||'Não imprimiu')); });
 }
 function nfCancelar(i){
   var p=NF_LISTA[i], j=window.prompt('Motivo do cancelamento da nota do pedido '+p.num+' (pelo menos 15 letras):',''); if(j==null) return; j=j.trim(); if(j.length<15){ nfLinha(i,'Escreva o motivo com pelo menos 15 letras.'); return; }
