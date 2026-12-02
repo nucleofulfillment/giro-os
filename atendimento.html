@@ -376,7 +376,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
 </div>
 
 <div id="app" class="hide">
-  <div id="top" data-versao="ATEND-65"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
+  <div id="top" data-versao="ATEND-66"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
   <div id="chip" class="hide"><div class="t"><b id="chipT"></b><small id="chipS"></small></div><button id="nfcChip" class="hide" onclick="nfcChipToggle()" title="Gravar o pedido no cartão NFC do cliente">💳 Cartão NFC: desligado</button><button onclick="trocaComanda()">Trocar</button></div>
 
   <!-- PEDIDO -->
@@ -565,7 +565,7 @@ function balcaoTela(){ return !!(D&&(GEST||D.perfil==='atendente'))&&!PRAIA&&!co
 function aba(a){
   ABA=a; ['ped','com','soc'].forEach(function(k){ $('v-'+k).classList.toggle('hide',k!==a); $('n-'+k).classList.toggle('on',k===a); });
   clearInterval(POLL); POLL=null; window.scrollTo(0,0); cartBar(); if(a!=='com'&&typeof loteBarra==='function') loteBarra();
-  if(a==='com'){ COMSIG=''; if(comGuardada()) comPinta(COMC); carregaCom(); POLL=setInterval(carregaCom,15000); if(cobraHora()&&!PRAIA) vendasAbre(); }   /* (239) cobrar na hora: a aba vira Vendas (comprovantes do garçom) */
+  if(a==='com'){ COMSIG=''; if(comGuardada()) comPinta(COMC); carregaCom(); POLL=setInterval(comPoll,balcaoTela()?5000:15000); if(cobraHora()&&!PRAIA) vendasAbre(); }   /* (239) cobrar na hora: a aba vira Vendas (comprovantes do garçom) */
   if(a==='soc') carregaSocios();
   if(a==='com'&&balcaoTela()) setTimeout(rapFoco,150);
 }
@@ -795,7 +795,7 @@ function comGrupos(){
 function comPedidos(c,i){ return c.pedidos.map(function(p,k){ return '<div class="pr"><div class="ph"><span><b>#'+plab(p)+'</b> · '+hrBR(p.criado)+(p.atend?' · '+esc(p.atend):'')+'</span><button onclick="reimp('+i+','+k+')" title="Imprimir">🖨</button></div>'+(p.partes&&p.partes.length?partesHtml(i,k):String(p.itens||'').split('; ').map(function(x){ return '<div class="pi">'+esc(x)+'</div>'; }).join(''))+(p.obs?'<div class="pi" style="color:var(--mu2)">Obs.: '+esc(p.obs)+'</div>':'')+'</div>'; }).join(''); }
 function comDet(i){
   var c=COMS[i]; if(!c) return; var k=comChave(c), me=comMesaEnt(c), q="'"+esc(k)+"'";
-  var h='<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px"><div style="font-size:13.5px;font-weight:700;color:var(--mu2)">'+[c.joia?pill(c.joia):'',c.nome&&c.nome!==comTit(c)?esc(c.nome):'',me?'Mesa '+esc(me):''].filter(Boolean).join(' · ')+'</div><div style="font-size:28px;font-weight:900;color:var(--pri)">'+brl(c.total)+'</div></div>'
+  var h='<i id="detMk" data-k="'+esc(k)+'"></i><div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0 8px"><div style="font-size:13.5px;font-weight:700;color:var(--mu2)">'+[c.joia?pill(c.joia):'',c.nome&&c.nome!==comTit(c)?esc(c.nome):'',me?'Mesa '+esc(me):''].filter(Boolean).join(' · ')+'</div><div style="font-size:28px;font-weight:900;color:var(--pri)">'+brl(c.total)+'</div></div>'
     +'<div class="cm" style="border:0;padding:0;margin:0">'+comPedidos(c,i)+'</div>'
     +(c.servico>0?'<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--mu2)"><span>Serviço do garçom</span><b>'+brl(c.servico)+'</b></div>':'');
   var b=function(a,n){ return '<button class="bt s" type="button" style="flex:1;width:auto;margin:0;padding:11px 4px" onclick="comAcao('+q+',\''+a+'\')">'+n+'</button>'; };
@@ -2004,9 +2004,22 @@ function carregaCom(){
   if(ABA==='com'&&!COMSIG&&comGuardada()) comPinta(COMC);
   comBusca().then(function(d){
     if(d._h===401){ mostraLogin('Entre de novo.'); return; } if(!d.ok){ if(!COMSIG) $('lCom').innerHTML='<p>'+esc(d.mensagem||'Erro')+'</p>'; return; }
-    if(comSig(d)===COMSIG) return; comPinta(d);
+    if(comSig(d)===COMSIG) return; comRefresca(d);
   });
 }
+/* (ATEND-66) o caixa vê o pedido do garçom em poucos segundos, e também na conta que estiver aberta na tela.
+   Com outra janela aberta (pagamento, troca de mesa, rachar) a lista fica parada, para os botões não trocarem de conta */
+var COMBUSCOU=0;
+function comPoll(){ if(document.hidden||Date.now()-COMBUSCOU<4000) return; COMBUSCOU=Date.now(); carregaCom(); }
+function comRefresca(d){
+  if($('sh').style.display!=='flex'){ comPinta(d); return; }
+  var mk=$('detMk'); if(!mk) return;
+  var k=mk.getAttribute('data-k'), y=$('shB').scrollTop; comPinta(d); var i=comIdx(k);
+  if(i<0){ fecha(); toast('Essa conta foi fechada.'); return; }
+  comDet(i); $('shB').scrollTop=y;
+}
+function comVoltou(){ try{ if(!document.hidden&&TK&&D&&ABA==='com') comPoll(); }catch(e){} }
+document.addEventListener('visibilitychange',comVoltou); window.addEventListener('focus',comVoltou); window.addEventListener('online',comVoltou);
 setInterval(function(){ try{ if(TK&&D&&ABA!=='com') comBusca(); if(TK&&D&&D.mesas&&D.mesas.length) mzBusca(); }catch(e){} },20000);
 /* (ATEND-58) Entrega na praia com cobrar na hora: pedido pago fica em "Para entregar" até alguém tocar em Entregue (Worker 338).
    Eles entram em COMS (depois dos pagos vêm as comandas abertas) para o mapa, a foto e o bipar funcionarem igual. */
