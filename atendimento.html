@@ -460,11 +460,11 @@ function nfaPinta(foco){
 function nfaMsg(i,t,bom){ var m=$('nfa-m-'+i); if(m){ m.style.color=bom?'#15803d':'#b91c1c'; m.style.marginTop=t?'8px':'0'; m.textContent=t; } }
 function nfaEmitir(i){
   var p=NFA.l[i]; if(!window.confirm('Emitir a nota do pedido '+p.num+', de '+brl(p.total)+(p.doc?', com o documento '+nfaDocFmt(p.doc):', sem CPF')+'?')) return; nfaMsg(i,'Enviando…',1);
-  api('/painel/nfce/emitir',{pedido:p.id}).then(function(d){ if(d.nf) p.nf=d.nf; if(!nfaAberta()) return; nfaPinta(); if(!d.ok){ nfaMsg(i,(d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'Não emitiu'); return; } setTimeout(function(){ nfaStatus(i,1); },4000); });
+  api('/painel/nfce/emitir',{pedido:p.id}).then(function(d){ if(d.nf) p.nf=d.nf; if(!nfaAberta()) return; nfaPinta(); if(!d.ok){ nfaMsg(i,(d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'Não emitiu'); return; } setTimeout(function(){ nfaStatus(i,1); },1500); });   /* (383) confere mais cedo: a nota costuma ser autorizada em poucos segundos */
 }
 function nfaStatus(i,vez){
   var p=NFA.l[i]; if(!p||!nfaAberta()) return;
-  api('/painel/nfce/status?pedido='+encodeURIComponent(p.id)).then(function(d){ if(!d.ok||!d.nf||!nfaAberta()||NFA.l[i]!==p) return; p.nf=d.nf; nfaPinta(); if((d.nf.status==='ENVIADA'||d.nf.status==='CANCELANDO')&&vez&&vez<8) setTimeout(function(){ nfaStatus(i,vez+1); },4000); });
+  api('/painel/nfce/status?pedido='+encodeURIComponent(p.id)).then(function(d){ if(!d.ok||!d.nf||!nfaAberta()||NFA.l[i]!==p) return; p.nf=d.nf; nfaPinta(); if((d.nf.status==='ENVIADA'||d.nf.status==='CANCELANDO')&&vez&&vez<14) setTimeout(function(){ nfaStatus(i,vez+1); },vez<5?2000:4000); });
 }
 function nfaDoc(i){
   var p=NFA.l[i], v=window.prompt('CPF do cliente para a nota do pedido '+p.num+' (só os números). Deixe em branco para tirar.',p.doc||''); if(v==null) return;
