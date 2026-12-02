@@ -375,7 +375,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
 </div>
 
 <div id="app" class="hide">
-  <div id="top" data-versao="ATEND-60"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
+  <div id="top" data-versao="ATEND-61"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
   <div id="chip" class="hide"><div class="t"><b id="chipT"></b><small id="chipS"></small></div><button id="nfcChip" class="hide" onclick="nfcChipToggle()" title="Gravar o pedido no cartão NFC do cliente">💳 Cartão NFC: desligado</button><button onclick="trocaComanda()">Trocar</button></div>
 
   <!-- PEDIDO -->
@@ -761,8 +761,8 @@ function comRot(c){
 }
 function comCard(c,i){
   var r=comRot(c), me=comMesaEnt(c), u=c.pedidos[c.pedidos.length-1];
-  var extra=me?'mesa '+me:(c.joia&&c.nome?c.nome:(c.pedidos.length+(c.pedidos.length===1?' pedido':' pedidos')));
-  return '<button type="button" class="ct '+r[2]+'" id="cm'+i+'" onclick="comDet('+i+')"><small>'+r[0]+'</small><b>'+esc(r[1])+'</b><span class="v">'+brl(c.total)+'</span><em>'+esc(extra)+(u?' · '+hrBR(u.criado):'')+'</em></button>';
+  var extra=me?'mesa '+me:(c.joia&&c.nome?c.nome:(c.pedidos.length+(c.pedidos.length===1?' pedido':' pedidos'))), pg=rcPago(c), falta=pg?'<em style="color:#16A34A;font-weight:900">falta '+brl((Math.round(c.total*100)-pg)/100)+'</em>':'';
+  return '<button type="button" class="ct '+r[2]+'" id="cm'+i+'" onclick="comDet('+i+')"><small>'+r[0]+'</small><b>'+esc(r[1])+'</b><span class="v">'+brl(c.total)+'</span><em>'+esc(extra)+(u?' · '+hrBR(u.criado):'')+'</em>'+falta+'</button>';
 }
 function comGrupos(){
   var g=[['Mesas',[]],['Comandas do buffet',[]],['Outras contas',[]]];
@@ -803,11 +803,20 @@ function rapAbre(tp){
   });
 }
 /* ── (ATEND-60) RACHAR A CONTA: por igual entre as pessoas, ou cada um paga os seus itens. O fechamento vai como pagamento dividido ── */
-var RCS={}, RC=null;
+var RCS=null, RC=null;
+/* (ATEND-61) o racha em andamento fica guardado neste navegador por 24 h: recarregar a página não perde quem já pagou.
+   Se sumir (outro aparelho, histórico apagado), o operador abre o Rachar e marca de novo cada pessoa */
+function rcTodos(){ if(RCS) return RCS; RCS={}; try{ var g=JSON.parse(localStorage.getItem('at_racha_'+CLI)||'{}'); Object.keys(g).forEach(function(k){ if(Date.now()-g[k].t<24*3600000) RCS[k]=g[k]; }); }catch(e){} return RCS; }
+function rcGrava(){ try{ localStorage.setItem('at_racha_'+CLI,JSON.stringify(rcTodos())); }catch(e){} }
+function rcTira(k){ if(rcTodos()[k]){ delete RCS[k]; rcGrava(); } }
+/* a mesma mesa recebe outra conta depois: o racha guardado só vale para a conta que começa no mesmo pedido */
+function rcId(c){ var p=c.pedidos[0]||{}; return p.num+'|'+p.criado; }
+/* quanto já foi marcado como pago (centavos) */
+function rcPago(c){ var r=rcTodos()[comChave(c)], s=0; if(!r||r.id!==rcId(c)) return 0; if(r.modo==='itens') r.pagos.forEach(function(p){ s+=p.v; }); else if(r.modo==='igual'&&r.tot===c.total){ var b=Math.floor(Math.round(r.tot*100)/r.n), x=Math.round(r.tot*100)-b*r.n; for(var i=0;i<r.n;i++) if(r.f[i]) s+=b+(i<x?1:0); } return s; }
 function rcAbrir(i){
   var c=COMS[i]; if(!c) return; var k=comChave(c);
-  if(!RCS[k]) RCS[k]={k:k,tot:c.total,modo:'',n:2,f:[],pagos:[],sel:{},forma:''};
-  RC=RCS[k];
+  var g=rcTodos(); if(!g[k]||g[k].id!==rcId(c)) g[k]={k:k,id:rcId(c),t:Date.now(),tot:c.total,modo:'',n:2,f:[],pagos:[],sel:{},forma:''};
+  RC=g[k];
   if(RC.tot!==c.total){ RC.tot=c.total; RC.f=[]; RC.sel={}; var us={}; rcUnidades(c).forEach(function(u){ us[u.k]=u.v; }); RC.pagos=RC.pagos.filter(function(p){ var s=0; return p.u.every(function(x){ s+=us[x]||0; return us[x]!=null; })&&s===p.v; }); }
   rcPinta();
 }
@@ -828,6 +837,7 @@ function rcFormaNm(f){ var x=dvFormas().filter(function(y){ return y[0]===f; })[
 function rcBotoes(sel,fn){ return '<div class="dvf">'+dvFormas().map(function(f){ return '<button type="button" class="'+(sel===f[0]?'on':'')+'" onclick="'+fn+'\''+f[0]+'\')">'+f[1]+'</button>'; }).join('')+'</div>'; }
 function rcPinta(){
   var i=comIdx(RC.k), c=COMS[i]; if(!c){ fecha(); toast('Essa conta não está mais aberta.'); return; }
+  RC.t=Date.now(); rcTodos()[RC.k]=RC; rcGrava(); rcCard(c,i);
   var rol=$('shB')&&$('sh').style.display==='flex'?$('shB').scrollTop:0;
   var h='<div style="font-size:15px;margin:4px 0 10px">Total <b style="font-size:22px;color:var(--pri)">'+brl(RC.tot)+'</b></div>', pe='', voltar='<button class="bt s" type="button" style="margin:8px 0 0" onclick="'+(RC.modo?'rcModo(\'\')':'rcVolta()')+'">Voltar</button>';
   var fecharBt=function(ok){ return '<button class="bt g" type="button" id="rcOk" style="margin:0" onclick="rcFecha()"'+(ok?'':' disabled')+'>Fechar conta · '+brl(RC.tot)+'</button>'; };
@@ -854,6 +864,7 @@ function rcPinta(){
   h+='<div class="er" id="fcErr"></div>';
   folha('Rachar · '+(comTit(c)||'Comanda'),h,pe+voltar); $('shB').scrollTop=rol;
 }
+function rcCard(c,i){ var e=$('cm'+i); if(e&&e.className.indexOf('ct')===0) e.outerHTML=comCard(c,i); }
 function rcVolta(){ var i=comIdx(RC.k); if(i<0) fecha(); else fechaForm(i); }
 function rcModo(m){ if(RC.modo==='itens'&&!m&&RC.pagos.length&&!confirm('Apagar os pagamentos já marcados?')) return; if(!m){ RC.pagos=[]; RC.sel={}; RC.f=[]; RC.forma=''; } RC.modo=m; $('shB').scrollTop=0; rcPinta(); }
 function rcN(d){ RC.n=Math.max(2,Math.min(30,RC.n+d)); RC.f=[]; rcPinta(); }
@@ -2334,7 +2345,7 @@ function fechaFazer(i,forma,partes,cartao){
   }
   var bOk=$('dvOk'); if(bOk){ bOk.disabled=true; bOk.textContent='Fechando…'; }
   api('/painel/atend-fechar',{mesa:c.mesa,joia:c.joia,forma:forma,tef:pj&&!partes?pj.tef:undefined,cartao:cartao||undefined,partes:partes?partes.map(function(pt){ return {f:pt.f,v:pt.v}; }):undefined}).then(function(r){
-    if(r.ok){ _ab=0; fecha(); delete POS.fech[pk]; delete RCS[comChave(c)]; pendTira();
+    if(r.ok){ _ab=0; fecha(); delete POS.fech[pk]; rcTira(comChave(c)); pendTira();
       /* conta fechada: valor grande + forma de pagamento; a tela fica até tocar em NOVO PEDIDO */
       var FP={pix:'▦ Pix',cartao:'💳 Cartão',credito:'💳 Crédito',debito:'💳 Débito',dinheiro:'💵 Dinheiro',marcar:'📒 Marcado na conta',cartao_cliente:'💳 Cliente Crédito'};
       if(forma==='misto') FP.misto='🔀 '+(partes||[]).map(function(pt){ return FP[pt.f].replace(/^\S+ /,'')+' '+brl(pt.v); }).join(' + ');
