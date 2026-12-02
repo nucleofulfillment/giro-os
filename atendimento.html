@@ -136,15 +136,17 @@ h2{margin:6px 0 10px;font-size:19px;font-weight:800}
 .cm{border:1px solid var(--b2);background:#fff;border-radius:16px;padding:13px;margin-bottom:10px}
 .cm .h{display:flex;justify-content:space-between;align-items:center;gap:8px}.cm .h b{font-size:16px}.cm .h .v{font-weight:800;font-size:17px;color:var(--pri)}
 .cm .pd{margin-top:8px}
-/* (ATEND-60) comandas em cards pequenos: tipo, número, valor e hora */
-.cmw{grid-column:1/-1;min-width:0}.cmw .sec{margin:12px 0 8px}
-.cmg{display:grid;grid-template-columns:repeat(auto-fill,minmax(124px,1fr));gap:8px}
-.ct{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;border:1px solid var(--b2);background:#fff;border-radius:14px;padding:9px 6px;cursor:pointer;color:inherit;font:inherit}
-.ct:active{transform:scale(.97)}.ct small{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mu2)}
-.ct b{font-size:28px;line-height:1.05;font-weight:900;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ct .v{font-size:14.5px;font-weight:800;color:var(--pri)}.ct em{font-style:normal;font-size:11px;font-weight:700;color:var(--mu2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* (ATEND-60) comandas em cards pequenos: número, valor e hora · (ATEND-61) mais compactos, para caber mais na tela */
+.cmw{grid-column:1/-1;min-width:0}.cmw .sec{margin:8px 0 5px;font-size:11.5px}.cmw .sec:first-child{margin-top:0}
+.cmg{display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:6px}
+.ct{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;min-height:62px;border:1px solid var(--b2);background:#fff;border-radius:11px;padding:4px 3px 5px;cursor:pointer;color:inherit;font:inherit}
+.ct:active{transform:scale(.97)}.ct small{font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--mu2);line-height:1.2}
+.ct b{font-size:22px;line-height:1.1;font-weight:900;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ct .v{font-size:12.5px;line-height:1.25;font-weight:800;color:var(--pri)}.ct em{font-style:normal;font-size:10px;line-height:1.3;font-weight:700;color:var(--mu2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ct.bal{border-color:var(--pri)}
-#rap{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 6px}#rap>div{flex:1;min-width:150px;display:flex;gap:6px;align-items:flex-end}#rap label{flex:1;min-width:0;font-size:13px;font-weight:800}#rap .inp{width:100%;margin:4px 0 0;font-size:22px;font-weight:800}#rap .bt{width:auto;margin:0;flex:none;padding:14px}
+#v-com.cards{padding-top:10px}#v-com.cards #comH{display:none}
+#rap{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px}#rap>div{flex:1;min-width:150px;display:flex;gap:6px;align-items:center}#rap label{flex:1;min-width:0;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800}#rap .inp{flex:1;width:100%;min-width:0;margin:0;padding:8px 10px;font-size:18px;font-weight:800}#rap .bt{width:auto;margin:0;flex:none;padding:10px 12px;font-size:13.5px}
+#rap #bPed{flex:1 1 220px;width:auto;margin:0!important;font-size:14px;font-weight:600}#rapErr:empty{display:none}
 .rcu{display:flex;align-items:center;gap:10px;width:100%;border:2px solid var(--b2);background:#fff;border-radius:12px;padding:10px 12px;margin:0 0 6px;font:inherit;color:inherit;text-align:left;cursor:pointer}.rcu.on{border-color:var(--pri);background:var(--s3)}.rcu i{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid var(--mu2);display:grid;place-items:center;font-style:normal;font-weight:900;font-size:14px}.rcu.on i{background:var(--pri);border-color:var(--pri);color:#fff}.rcu span{flex:1;min-width:0}.rcu b{flex:none}
 .cm.fech>*:not(.h){display:none}
 /* (239) aba Vendas: filtro de data, resumo e comprovantes */
@@ -759,10 +761,11 @@ function comRot(c){
   if(c.joia) return ['Cliente',String(c.joia),''];
   return ['Balcão',c.pedidos.length?'#'+c.pedidos[0].num:'-',''];
 }
-function comCard(c,i){
+function comCard(c,i,tipo){
   var r=comRot(c), me=comMesaEnt(c), u=c.pedidos[c.pedidos.length-1];
-  var extra=me?'mesa '+me:(c.joia&&c.nome?c.nome:(c.pedidos.length+(c.pedidos.length===1?' pedido':' pedidos'))), pg=rcPago(c), falta=pg?'<em style="color:#16A34A;font-weight:900">falta '+brl((Math.round(c.total*100)-pg)/100)+'</em>':'';
-  return '<button type="button" class="ct '+r[2]+'" id="cm'+i+'" onclick="comDet('+i+')"><small>'+r[0]+'</small><b>'+esc(r[1])+'</b><span class="v">'+brl(c.total)+'</span><em>'+esc(extra)+(u?' · '+hrBR(u.criado):'')+'</em>'+falta+'</button>';
+  var extra=me?'mesa '+me:(c.joia&&c.nome?c.nome:(u?hrBR(u.criado):'')), pg=rcPago(c), falta=pg?'<em style="color:#16A34A;font-weight:900">falta '+brl((Math.round(c.total*100)-pg)/100)+'</em>':'';
+  if(tipo===undefined) tipo=!ehBalM(c.mesa)&&(!c.mesa||ehSMM(c.mesa));
+  return '<button type="button" class="ct '+r[2]+'" id="cm'+i+'" onclick="comDet('+i+')" title="'+esc(r[0]+' '+r[1])+'">'+(tipo?'<small>'+r[0]+'</small>':'')+'<b>'+esc(r[1])+'</b><span class="v">'+brl(c.total)+'</span><em'+(me?' style="color:var(--tx,#1C1C1E);font-weight:900"':'')+'>'+esc(extra)+'</em>'+falta+'</button>';
 }
 function comGrupos(){
   var g=[['Mesas',[]],['Comandas do buffet',[]],['Outras contas',[]]];
@@ -777,7 +780,7 @@ function comDet(i){
     +'<div class="cm" style="border:0;padding:0;margin:0">'+comPedidos(c,i)+'</div>'
     +(c.servico>0?'<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--mu2)"><span>Serviço do garçom</span><b>'+brl(c.servico)+'</b></div>':'');
   var b=function(a,n){ return '<button class="bt s" type="button" style="flex:1;width:auto;margin:0;padding:11px 4px" onclick="comAcao('+q+',\''+a+'\')">'+n+'</button>'; };
-  folha(comTit(c)||comRot(c).slice(0,2).join(' '),h,'<button class="bt g" type="button" style="margin:0 0 8px" onclick="comAcao('+q+',\'fechar\')">Fechar conta · '+brl(c.total)+'</button><div style="display:flex;gap:8px">'+b('pedido','+ Pedido')+b('trocar','Trocar mesa')+(bfCfg()?b('buffet','Buffet'):'')+'</div>');
+  folha(comTit(c)||comRot(c).slice(0,2).join(' '),h,'<button class="bt g" type="button" style="margin:0 0 8px" onclick="comAcao('+q+',\'fechar\')">Fechar conta · '+brl(c.total)+'</button><div style="display:flex;gap:8px">'+b('pedido','+ Pedido')+(ehBalM(c.mesa)?'':b('trocar','Trocar mesa'))+(bfCfg()?b('buffet','Buffet'):'')+'</div>');
 }
 function comAcao(k,a){
   var i=comIdx(k); fecha(); if(i<0){ toast('Essa conta não está mais aberta.'); return; }
@@ -799,7 +802,7 @@ function rapAbre(tp){
     if(!l.length){ er.textContent=tp==='c'?'A comanda '+n+' não está aberta. Confira o número (ela pode já ter sido paga).':'A mesa '+v+' não tem conta aberta.'; return; }
     e.value=''; e.blur();
     if(l.length===1) comDet(COMS.indexOf(l[0]));
-    else folha('Mesa '+v+' · '+l.length+' contas','<p style="margin:4px 0 10px;color:var(--mu2);font-weight:700">Toque na conta para conferir e cobrar.</p><div class="cmg">'+l.map(function(x){ return comCard(x,COMS.indexOf(x)).replace(' id="cm'+COMS.indexOf(x)+'"',''); }).join('')+'</div>','');
+    else folha('Mesa '+v+' · '+l.length+' contas','<p style="margin:4px 0 10px;color:var(--mu2);font-weight:700">Toque na conta para conferir e cobrar.</p><div class="cmg">'+l.map(function(x){ return comCard(x,COMS.indexOf(x),true).replace(' id="cm'+COMS.indexOf(x)+'"',''); }).join('')+'</div>','');
   });
 }
 /* ── (ATEND-60) RACHAR A CONTA: por igual entre as pessoas, ou cada um paga os seus itens. O fechamento vai como pagamento dividido ── */
@@ -2272,7 +2275,7 @@ function comPinta(d){
       if(pagos.length) h+='<div class="sec" style="margin:0 0 8px">Para entregar · '+pagos.length+'</div>';
       if(loteOn()&&pagos.length) h+=loteTopo();
     }
-    var emCards=!PRAIA&&!novoV; $('rap').classList.toggle('hide',!emCards); if(!emCards) $('rapErr').textContent='';
+    var emCards=!PRAIA&&!novoV; $('rap').classList.toggle('hide',!emCards); $('v-com').classList.toggle('cards',emCards&&!cobraHora()); var bp0=$('bPed'); if(emCards&&bp0.parentNode!==$('rap')) $('rap').appendChild(bp0); else if(!emCards&&bp0.parentNode===$('rap')) $('lCom').parentNode.insertBefore(bp0,$('lCom')); if(!emCards) $('rapErr').textContent='';
     COMS.forEach(function(c,i){
       if(c.pago){ if(!novoV||COMV==='ped') h+=entregaCard(c,i); return; }
       if(emCards||(novoV&&COMV!=='contas')) return;
