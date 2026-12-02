@@ -58,7 +58,7 @@
     lancar_custo:{t:'Lançar uma conta',k:'custo despesa conta lancamento lancar saida boleto',p:[{pg:'financeiro',a:'#pg-financeiro span[onclick="abrirNovoLancamento()"]',tx:'Toque em + Novo lançamento.',c:1},{a:'#lc-valor',tx:'Preencha o valor. Escolha também o tipo, a categoria e o vencimento.'},{a:'#sh-lancamento .btn.pri',tx:'Toque em Salvar quando terminar.',s:1,o:1}]},
     ponto_coleta:{t:'Pontos de coleta',k:'ponto coleta base endereco saida loja',p:[{pg:'config',a:CFG('abrirPonto'),tx:'Toque em Pontos de coleta.',c:1},{a:'#sh-ponto',tx:'Cadastre as bases. A principal é a saída das rotas e o centro do mapa.'}]},
     trocar_senha:{t:'Trocar a senha',k:'senha trocar mudar esqueci',p:[{a:'.tb-av',tx:'Toque no seu avatar.',c:1},{a:'#menu-av-l button[onclick*="abrirTrocarSenhaPainel"]',tx:'Toque em Trocar senha.',c:1},{a:'#ts-nova',tx:'Digite a senha nova, com pelo menos 8 caracteres, e confirme.'}]},
-    impressoras:{t:'Instalar a impressora',k:'impressora imprimir impressao cozinha instalador etiqueta',p:[{pg:'config',a:CFG('impAbrir'),tx:'Toque em Impressoras.',c:1},{a:'#cd-imp-corpo',tx:'No computador do restaurante, baixe o instalador. Ele já vem configurado para a sua loja.'}]}
+    impressoras:{t:'Instalar a impressora',k:'impressora imprimir impressao cozinha instalador etiqueta',p:[{pg:'config',a:CFG('impAbrir'),tx:'Toque em Impressoras.',c:1},{a:'#cd-imp-corpo',tx:'No computador do restaurante, baixe o instalador e abra uma vez. Depois escolha as impressoras na tela LiveFood Impressora, que fica com um ícone na área de trabalho.'}]}
   };
   var API=function(){ return DELTADIS_API+'/painel/live-ajuda'; };
   /* (171) guia de recurso fora do plano não abre: vira sugestão de upgrade */
