@@ -377,7 +377,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
 </div>
 
 <div id="app" class="hide">
-  <div id="top" data-versao="ATEND-63"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
+  <div id="top" data-versao="ATEND-64"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
   <div id="chip" class="hide"><div class="t"><b id="chipT"></b><small id="chipS"></small></div><button id="nfcChip" class="hide" onclick="nfcChipToggle()" title="Gravar o pedido no cartão NFC do cliente">💳 Cartão NFC: desligado</button><button onclick="trocaComanda()">Trocar</button></div>
 
   <!-- PEDIDO -->
@@ -758,7 +758,15 @@ function balPerguntaMesa(){
   else h+='<input class="inp big" id="balM" inputmode="numeric" maxlength="8" autocomplete="off" enterkeyhint="go" placeholder="Número da mesa" onkeydown="if(event.key===\'Enter\'){ event.preventDefault(); balMesa(this.value); }"><button class="bt" type="button" onclick="balMesa($(\'balM\').value)">Vincular a mesa</button>';
   folha('Comanda '+n+' · qual a mesa?',h,'<button class="bt s" type="button" style="margin:0" onclick="fecha()">Seguir sem mesa</button>');
 }
-function balMesa(m){ m=String(m||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,''); if(!m) return; COM.entMesa=m; fecha(); mostraComanda(); }
+function balMesa(m){ m=String(m||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,''); if(!m) return; COM.entMesa=m; fecha(); mostraComanda(); balSalvaMesa(COM.mesa,m); }
+/* (ATEND-64) grava a mesa da comanda do buffet no servidor (Worker 389), mantendo o número impresso */
+function balSalvaMesa(bal,m){
+  return api('/painel/atend-comanda-mesa',{mesa:bal,para:m}).then(function(r){
+    if(r&&r.ok){ _ab=0; COMSIG=''; if(ABA==='com') carregaCom(); else comBusca(); toast('Comanda '+String(bal).slice(3)+' na mesa '+r.para); return r; }
+    if(r&&r._h===401){ mostraLogin('Entre de novo.'); return r; }
+    toast(r&&(r._h===404||r.erro==='rota_nao_encontrada'||r.erro==='rota nao encontrada')?'Publique o Worker 389 para gravar a mesa.':(r&&r.mensagem)||'Não consegui gravar a mesa. Tente de novo.'); return r;
+  });
+}
 /* ── (ATEND-60) COMANDAS EM CARDS: cada conta é um card pequeno; tocar abre os itens e as ações ── */
 function comChave(c){ return String(c.chave||(c.joia?'J'+c.joia:'M'+c.mesa)); }
 function comIdx(k){ for(var i=0;i<COMS.length;i++) if(!COMS[i].pago&&comChave(COMS[i])===k) return i; return -1; }
@@ -790,7 +798,7 @@ function comDet(i){
     +(c.servico>0?'<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--mu2)"><span>Serviço do garçom</span><b>'+brl(c.servico)+'</b></div>':'');
   var b=function(a,n){ return '<button class="bt s" type="button" style="flex:1;width:auto;margin:0;padding:11px 4px" onclick="comAcao('+q+',\''+a+'\')">'+n+'</button>'; };
   /* (ATEND-63) no celular: + Pedido em cima e Fechar conta embaixo, perto do polegar */
-  var cel=window.innerWidth<900, fch='<button class="bt g" type="button" style="margin:'+(cel?'8px 0 0':'0 0 8px')+'" onclick="comAcao('+q+',\'fechar\')">Fechar conta · '+brl(c.total)+'</button>', acs='<div style="display:flex;gap:8px">'+b('pedido','+ Pedido')+(ehBalM(c.mesa)?'':b('trocar','Trocar mesa'))+(bfCfg()?b('buffet','Buffet'):'')+'</div>';
+  var cel=window.innerWidth<900, fch='<button class="bt g" type="button" style="margin:'+(cel?'8px 0 0':'0 0 8px')+'" onclick="comAcao('+q+',\'fechar\')">Fechar conta · '+brl(c.total)+'</button>', acs='<div style="display:flex;gap:8px">'+b('trocar','Trocar mesa')+b('pedido','+ Pedido')+(bfCfg()?b('buffet','Buffet'):'')+'</div>';
   folha(comTit(c)||comRot(c).slice(0,2).join(' '),h,cel?acs+fch:fch+acs);
 }
 function comAcao(k,a){
@@ -2316,9 +2324,9 @@ function achaPed(){
 var TROCA=null;
 function trocaForm(i){
   var c=COMS[i]; if(!c) return; TROCA={i:i};
-  var tit=comTit(c)||(c.joia?'Cliente '+esc(c.joia):''), topo='<div style="font-size:14.5px;margin:4px 0 10px"><b>'+tit+'</b>'+(c.nome&&!ehBalM(c.mesa)&&c.joia?' · '+esc(c.nome):'')+' · '+brl(c.total)+'</div>';
+  var tit=comTit(c)||(c.joia?'Cliente '+esc(c.joia):''), mAt=ehBalM(c.mesa)?comMesaEnt(c):c.mesa, topo='<div style="font-size:14.5px;margin:4px 0 10px"><b>'+tit+'</b>'+(c.nome&&!ehBalM(c.mesa)&&c.joia?' · '+esc(c.nome):'')+' · '+brl(c.total)+'</div>';
   var trPinta=function(ms){ var h=topo+'<div id="trErr" class="er"></div>';
-    if(ms.length) h+='<div class="mlg"><span><i style="background:var(--pri)"></i>Livre</span><span><i style="background:#16A34A"></i>Comanda aberta</span></div><div class="mz">'+ms.map(function(m){ var at=String(m.num)===String(c.mesa); return '<button class="mb'+(m.oc?' oc':'')+'"'+(at?' disabled style="opacity:.35"':'')+' onclick="trocaFaz(\''+esc(m.num)+'\')">'+esc(m.num)+'</button>'; }).join('')+'</div>';
+    if(ms.length) h+='<div class="mlg"><span><i style="background:var(--pri)"></i>Livre</span><span><i style="background:#16A34A"></i>Comanda aberta</span></div><div class="mz">'+ms.map(function(m){ var at=String(m.num)===String(mAt); return '<button class="mb'+(m.oc?' oc':'')+'"'+(at?' disabled style="opacity:.35"':'')+' onclick="trocaFaz(\''+esc(m.num)+'\')">'+esc(m.num)+'</button>'; }).join('')+'</div>';
     else h+='<label class="l">Número da mesa nova</label><input class="inp big" id="trIn" inputmode="numeric" maxlength="8" autocomplete="off"><button class="bt" onclick="trocaFaz($(\'trIn\').value)">Trocar</button>';
     $('shB').innerHTML=h; };
   var trL=mzLista(); folha('Trocar de mesa',topo+'<div style="padding:14px;color:var(--mu2)">Carregando…</div>',''); if(trL.length) trPinta(trL);
@@ -2329,6 +2337,7 @@ function trocaForm(i){
 }
 function trocaFaz(para,juntar){
   if(!TROCA) return; var c=COMS[TROCA.i]; if(!c) return; var n=String(para||'').trim().toUpperCase(), e=$('trErr'); if(!n){ if(e) e.textContent='Escolha a mesa nova.'; return; } if(e) e.textContent='';
+  if(ehBalM(c.mesa)){ var bal=c.mesa; fecha(); balSalvaMesa(bal,n); return; }
   api('/painel/atend-transferir',{mesa:c.mesa,joia:c.joia,para:n,juntar:!!juntar}).then(function(r){
     if(r._h===401){ mostraLogin('Entre de novo.'); return; }
     if(r.erro==='ocupada'){ if(confirm('A mesa '+n+' já tem comanda aberta. Juntar as duas na mesma conta?')) trocaFaz(n,true); return; }
