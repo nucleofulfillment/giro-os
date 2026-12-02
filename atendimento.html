@@ -377,7 +377,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
 </div>
 
 <div id="app" class="hide">
-  <div id="top" data-versao="ATEND-61"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
+  <div id="top" data-versao="ATEND-62"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
   <div id="chip" class="hide"><div class="t"><b id="chipT"></b><small id="chipS"></small></div><button id="nfcChip" class="hide" onclick="nfcChipToggle()" title="Gravar o pedido no cartão NFC do cliente">💳 Cartão NFC: desligado</button><button onclick="trocaComanda()">Trocar</button></div>
 
   <!-- PEDIDO -->
@@ -747,9 +747,18 @@ function balVincula(){
     if(!d||!d.ok){ er.textContent=(d&&d.mensagem)||'Sem conexão. Tente de novo.'; return; }
     comPinta(d); var c=balAcha(n);
     if(!c){ er.textContent='A comanda '+n+' não está aberta. Confira o número (ela pode já ter sido paga). Sem comanda, deixe o campo vazio e use a mesa.'; return; }
-    $('iBal').value=''; $('iBal').blur(); $('iMesa').value=''; ativaComanda(c); COM.entMesa=mesa||comMesaEnt(c); mostraComanda();
+    $('iBal').value=''; $('iBal').blur(); $('iMesa').value=''; ativaComanda(c,mesa);
   });
 }
+/* (ATEND-62) "em qual mesa?": aparece sozinho quando a comanda ainda não tem mesa; no topo do pedido dá para trocar */
+function balPerguntaMesa(){
+  if(!ehBalM(COM.mesa)) return; var l=mzLista(), n=String(COM.mesa).slice(3);
+  var h='<p style="margin:4px 0 10px;font-weight:700;color:var(--mu2)">Escolha a mesa onde o cliente está. O caixa vai achar a comanda pela mesa.</p>';
+  if(l.length) h+='<div class="mz">'+l.map(function(m){ return '<button type="button" class="mb'+(m.oc?' oc':'')+'" onclick="balMesa(\''+esc(m.num)+'\')">'+esc(m.num)+'</button>'; }).join('')+'</div>';
+  else h+='<input class="inp big" id="balM" inputmode="numeric" maxlength="8" autocomplete="off" enterkeyhint="go" placeholder="Número da mesa" onkeydown="if(event.key===\'Enter\'){ event.preventDefault(); balMesa(this.value); }"><button class="bt" type="button" onclick="balMesa($(\'balM\').value)">Vincular a mesa</button>';
+  folha('Comanda '+n+' · qual a mesa?',h,'<button class="bt s" type="button" style="margin:0" onclick="fecha()">Seguir sem mesa</button>');
+}
+function balMesa(m){ m=String(m||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,''); if(!m) return; COM.entMesa=m; fecha(); mostraComanda(); }
 /* ── (ATEND-60) COMANDAS EM CARDS: cada conta é um card pequeno; tocar abre os itens e as ações ── */
 function comChave(c){ return String(c.chave||(c.joia?'J'+c.joia:'M'+c.mesa)); }
 function comIdx(k){ for(var i=0;i<COMS.length;i++) if(!COMS[i].pago&&comChave(COMS[i])===k) return i; return -1; }
@@ -952,12 +961,12 @@ function abreComanda(){
   });
 }
 function mostraComanda(){
-  var t=[]; if(COM.sm) t.push('Sem mesa'); else if(ehSMM(COM.mesa)) t.push(smTit(COM.mesa)); else if(ehBalM(COM.mesa)) t.push('Comanda '+String(COM.mesa).slice(3)+(COM.entMesa?' · Mesa '+esc(COM.entMesa):'')); else if(COM.avulso) t.push('Balcão'); else if(COM.mesa) t.push((COM.modo==='balcao'?'Balcão ':'Mesa ')+esc(COM.mesa)); if(COM.joia) t.push(pill(COM.joia));
+  var t=[]; if(COM.sm) t.push('Sem mesa'); else if(ehSMM(COM.mesa)) t.push(smTit(COM.mesa)); else if(ehBalM(COM.mesa)) t.push('Comanda '+String(COM.mesa).slice(3)+' · <button type="button" onclick="balPerguntaMesa()" style="border:0;background:var(--pri);color:#fff;border-radius:8px;padding:3px 10px;font:inherit;font-weight:800;cursor:pointer">'+(COM.entMesa?'Mesa '+esc(COM.entMesa)+' ✎':'Vincular mesa')+'</button>'); else if(COM.avulso) t.push('Balcão'); else if(COM.mesa) t.push((COM.modo==='balcao'?'Balcão ':'Mesa ')+esc(COM.mesa)); if(COM.joia) t.push(pill(COM.joia));
   try{ nfcChipPinta(); }catch(e){} $('chipT').innerHTML=t.join(' · '); $('chipS').textContent=COM.sm||ehSMM(COM.mesa)?'Sem cliente':(COM.nome||'Comanda aberta'); $('chip').classList.remove('hide');
 }
 function trocaComanda(){ if(CART.length&&!confirm('Há itens no pedido que ainda não foram enviados. Trocar de comanda mesmo assim?')) return; zeraComanda(); }
 function zeraComanda(){ CHAMAR=''; COPOS=null; NFCG=null; try{ nfcChipPinta(); }catch(e){}   /* (250) */ _ab=0; AUTOJ=''; AUTOM=''; carregaAbertas(); if(D&&D.perfil==='atendente') COM.modo='balcao'; else if(!GEST) COM.modo='mesa'; else if(COM.modoAntes) COM.modo=COM.modoAntes;   /* (386) abrir comanda da balança não deixa o garçom preso no modo Balcão */ COM={mesa:'',joia:'',nome:'',modo:COM.modo,dev:0,bloq:false,liberar:false}; modo(COM.modo); CART=[]; $('chip').classList.add('hide'); $('iMesa').value=''; $('iJoia').value=''; if($('iBal')) $('iBal').value=''; $('joiaInfo').innerHTML=''; $('sugs').innerHTML=''; $('idErr').textContent=''; limpaBusca(); ['p-cats','p-prods'].forEach(function(i){ $(i).classList.add('hide'); }); $('p-ident').classList.remove('hide'); cartBar(); window.scrollTo(0,0); if(JOIA_ABC) joiaTeclado(true); foco('#iJoia'); }   /* (228) começa pelo cliente */
-function ativaComanda(c){ var ant=COM.modoAntes||COM.modo; COM={modoAntes:ant,mesa:c.mesa||'',joia:c.joia||'',nome:c.nome||'',modo:(c.joia&&!c.mesa)||ehBalM(c.mesa)?'balcao':'mesa',dev:0,bloq:false,liberar:false}; modo(COM.modo); CART=[]; mostraComanda(); $('p-ident').classList.add('hide'); aba('ped'); verCats(); }
+function ativaComanda(c,mesaEnt){ var ant=COM.modoAntes||COM.modo; COM={modoAntes:ant,mesa:c.mesa||'',joia:c.joia||'',nome:c.nome||'',modo:(c.joia&&!c.mesa)||ehBalM(c.mesa)?'balcao':'mesa',dev:0,bloq:false,liberar:false}; modo(COM.modo); CART=[]; mostraComanda(); $('p-ident').classList.add('hide'); aba('ped'); verCats(); if(ehBalM(c.mesa)){ COM.entMesa=mesaEnt||comMesaEnt(c); mostraComanda(); if(!COM.entMesa) balPerguntaMesa(); } }
 /* ── cardápio: categorias em cards ── */
 function fotoProd(p){ return p.foto?API+'/food/foto/'+encodeURIComponent(CLI)+'/'+encodeURIComponent(p.id):''; }
 function grupos(){
