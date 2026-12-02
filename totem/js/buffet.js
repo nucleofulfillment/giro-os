@@ -160,9 +160,6 @@
 
   // frase curta do peso e do valor (frase longa demora a terminar e é cortada pela próxima)
   const frasePeso = (liq) => 'Deu ' + pesoFalado(liq) + '. ' + (noLivre(liq) ? 'Passou do buffet livre, você paga o livre: ' : '') + valorFalado(valorDe(liq)) + '.';
-  // frase depois de escolher o botão (o peso já foi dito)
-  const fraseModo = (m, liq) => m.nome + ': ' + valorFalado(valorDe(liq, m)) + '.' + (C.bebida ? ' Deseja uma bebida?' : ' Retire a sua comanda e bom apetite!');
-
   // ----- comemoração do final: o Live animado e o confete dos outros módulos (site/js/live-mascote.js e live-app.js) -----
   let festa = null;
   const esperaMs = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -216,13 +213,13 @@
   })();
 
   // ----- estado -----
-  const E = { fase: 'ligar', kg: 0, estavel: false, online: false, msgBal: '', fixo: 0, beb: {}, env: '', desde: 0, mexeu: 0, semPrato: 0, contagem: 0, resp: null, simKg: null };
+  const E = { fase: 'ligar', kg: 0, estavel: false, online: false, msgBal: '', fixo: 0, beb: {}, env: '', desde: 0, mexeu: 0, semPrato: 0, contagem: 0, resp: null, simKg: null, sel: '' };
   // (385) a regra de cobrança: o botão escolhido (ou o principal); sem botões, uma regra só com o preço do quilo e o buffet livre
   const modos = () => (MODOS.length ? MODOS : [{ id: '', nome: 'Buffet por quilo', tipo: livre() > 0 ? 'teto' : 'kg', preco: AGORA.preco, valor: livre(), acimaG: 0, g: prato().g, principal: 1 }]);
   const modo = () => { const l = modos(); return l.find((m) => m.id === E.modo) || l.find((m) => m.principal) || l[0]; };
   const liquido = (kg, m) => Math.max(0, r3(kg - (m || modo()).g / 1000));
   const fixou = (liq, m) => { m = m || modo(); return m.tipo === 'fixo' || (m.tipo === 'teto' && m.valor > 0 && r2(liq * m.preco) > m.valor) || (m.tipo === 'acima' && Math.round(liq * 1000) > m.acimaG); };
-  const regra = (m) => (m.tipo === 'fixo' ? 'valor fixo' : real(m.preco) + ' o quilo' + (m.tipo === 'teto' ? ', no máximo ' + real(m.valor) : m.tipo === 'acima' ? '; acima de ' + m.acimaG + ' g, ' + real(m.valor) : ''));
+  const regra = (m) => (m.tipo === 'fixo' ? real(m.valor) + ' fixo' : real(m.preco) + ' o quilo' + (m.tipo === 'teto' ? ', no máximo ' + real(m.valor) : m.tipo === 'acima' ? '; acima de ' + m.acimaG + ' g, ' + real(m.valor) : ''));
   const nomeLinha = (liq) => (MODOS.length ? modo().nome : noLivre(liq) ? 'Buffet livre' : 'Buffet por quilo');
   const descLinha = (liq) => (fixou(liq) ? kgTxt(liq) + (noLivre(liq) ? ' kg - passou do livre, vale o livre' : ' kg - valor fixo') : kgTxt(liq) + ' kg x ' + real(modo().preco) + '/kg');
   // BUFFET LIVRE (opcional): valor do livre que vale agora (o da faixa de horário, senão o padrão da loja). Passou dele, vale ele.
@@ -233,15 +230,15 @@
   function fase(f) {
     E.fase = f; E.desde = Date.now(); E.mexeu = Date.now(); E.contagem = 0;
     window.Totem.estado.modo = f === 'espera' ? 'standby' : 'conversa';
-    const cena = { espera: 'c-espera', pesando: 'c-peso', pergunta: 'c-peso', modo: 'c-modo', bebida: 'c-beb', enviando: f === 'enviando' && $('#c-beb').classList.contains('on') ? 'c-beb' : 'c-peso', fim: 'c-fim', retire: 'c-fim', pix: 'c-pix', pago: 'c-pix' }[f];
+    const cena = { espera: 'c-espera', pesando: 'c-peso', pergunta: 'c-peso', bebida: 'c-beb', enviando: f === 'enviando' && $('#c-beb').classList.contains('on') ? 'c-beb' : 'c-peso', fim: 'c-fim', retire: 'c-fim', pix: 'c-pix', pago: 'c-pix' }[f];
     document.querySelectorAll('.cena').forEach((c) => c.classList.toggle('on', c.id === cena));
     $('#tela').classList.toggle('em-beb', cena === 'c-beb');   // na lista de bebidas a logo da loja sai, para as categorias subirem
     if (f !== 'fim' && f !== 'pago') paraFesta();
     $('#ligar').hidden = f !== 'ligar';
     // a pergunta da bebida guarda o lugar dela durante a pesagem (invisível), para o peso não pular quando os botões aparecem
     $('#pergunta').classList.toggle('fora', !C.bebida); $('#pergunta').classList.toggle('espera', f !== 'pergunta');
-    if (f === 'espera') { E.modo = ''; E.beb = {}; E.fixo = 0; E.resp = null; E.env = ''; $('#erro').hidden = true; }
-    if (f === 'pesando') { E.modo = ''; mostraPeso = 0; alvoPeso = 0; ultAvanco = performance.now(); E.falouKg = null; }   // cada pesagem começa do zero
+    if (f === 'espera') { E.mexeu = Date.now(); E.modo = ''; E.beb = {}; E.fixo = 0; E.resp = null; E.env = ''; $('#erro').hidden = true; }
+    if (f === 'pesando') { E.modo = E.sel; mostraPeso = 0; alvoPeso = 0; ultAvanco = performance.now(); E.falouKg = null; }   // cada pesagem começa do zero
     pinta();
     if (cena === 'c-peso') roda();
   }
@@ -276,28 +273,26 @@
       $('#estado-t').textContent = E.fase === 'enviando' ? 'Registrando a sua comanda…' : ok ? 'Peso registrado' : (liq * 1000 < C.minG ? 'Prato vazio? Sirva-se e coloque de novo' : 'Pesando…');
       $('#conta-reg').textContent = E.contagem ? 'Sem bebida: imprimindo a comanda em ' + E.contagem + '…' : '';
     }
-    if (E.fase === 'modo') pintaModos();
+    if (E.fase === 'espera') pintaModos();
     if (E.fase === 'bebida' || (E.fase === 'enviando' && $('#c-beb').classList.contains('on'))) pintaBebidas();
   }
-  // (385) os botões são remontados só quando algo muda (peso ou regra), para o toque não se perder
+  // botões na tela de espera: o operador toca antes de pesar; vale para a próxima pesagem e volta para o principal
+  const voltaSeg = () => Math.max(10, ESPERA_MODO);
   function pintaModos() {
-    const l = modos(), n = l.length, marca = JSON.stringify([E.fixo, l]);
-    if (marca !== modosFeitos) {
+    const l = modos(), n = l.length, tem = n > 1;
+    const sel = l.find((m) => m.id === E.sel) || l.find((m) => m.principal) || l[0];
+    $('#modos').hidden = !tem; $('#c-espera').classList.toggle('com-modos', tem);
+    const marca = JSON.stringify([sel.id, l]);
+    if (tem && marca !== modosFeitos) {   // remontados só quando algo muda, para o toque não se perder
       modosFeitos = marca;
-      const col = n <= 3 ? n : n === 4 ? 2 : n <= 6 ? 3 : n <= 12 ? 4 : 6;
-      $('#modos').style.gridTemplateColumns = 'repeat(' + col + ', minmax(0, 1fr))';
-      $('#modos').innerHTML = l.map((m) => { const liq = liquido(E.fixo, m), pode = liq * 1000 >= C.minG; return `<button type="button" data-modo="${esc(m.id)}"${m.principal ? ' class="pri"' : ''}${pode ? '' : ' disabled'}><b>${esc(m.nome)}</b><strong>${pode ? real(valorDe(liq, m)) : '—'}</strong><small>${esc(regra(m))}</small></button>`; }).join('');
+      $('#modos').innerHTML = l.map((m) => `<button type="button" data-sel="${esc(m.id)}"${m.id === sel.id ? ' class="pri" aria-pressed="true"' : ''}><b>${esc(m.nome)}</b><small>${esc(regra(m))}</small></button>`).join('');
     }
-    const pri = l.find((m) => m.principal) || l[0];
-    $('#modo-peso').textContent = 'peso na balança ' + kgTxt(E.fixo) + ' kg';
-    $('#modo-conta').textContent = 'Sem toque, ' + pri.nome + ' entra sozinho em ' + Math.max(0, E.contagem || ESPERA_MODO) + ' s';
+    $('#esp-sub').textContent = tem && E.sel ? sel.nome + ' selecionado: coloque na balança. Volta em ' + (E.contagem || voltaSeg()) + ' s' : 'O peso e o valor aparecem na hora';
   }
-  function escolhe(id) {
-    if (E.fase !== 'modo') return;
-    E.modo = id; E.mexeu = Date.now(); E.contagem = 0;
-    const m = modo(), liq = liquido(E.fixo);
-    calaFala(); fala(fraseModo(m, liq));
-    if (C.bebida) fase('pergunta'); else concluir();
+  function seleciona(id) {
+    if (E.fase !== 'espera') return;
+    const m = modos().find((x) => x.id === id); if (!m) return;
+    E.sel = m.principal ? '' : m.id; E.mexeu = Date.now(); E.contagem = 0; pinta();
   }
   // a grade é montada uma vez (só refaz se o cardápio mudar); a cada leitura da balança só os números mudam, para não piscar nem perder a rolagem
   let gradeFeita = '', comandaFeita = '';
@@ -444,7 +439,9 @@
       case 'espera':
         // depois de uma pesagem a tela volta sozinha para o início; se o prato ainda está na balança, só aceita outro depois que ele sair
         if (E.travado) { if (fora || !E.online) E.travado = false; }
-        else if (tem) fase('pesando');
+        else if (tem) { fase('pesando'); break; }
+        // botão tocado e ninguém pesou: volta sozinho para o principal
+        if (E.sel) { if (tem) E.mexeu = agora; E.contagem = Math.max(0, voltaSeg() - Math.floor((agora - E.mexeu) / 1000)); if (!E.contagem) E.sel = ''; }
         break;
       case 'pesando':
         if (fora) { fase('espera'); break; }
@@ -452,7 +449,7 @@
         // mais ou menos junto com os números terminando de correr, em vez de 2 s depois
         if (tem && estaveis >= 1 && liquido(E.kg) * 1000 >= C.minG && E.falouKg !== E.kg) {
           E.falouKg = E.kg;
-          fala(modos().length > 1 ? 'Deu ' + pesoFalado(liquido(E.kg)) + '. Toque na sua opção.' : frasePeso(liquido(E.kg)) + (C.bebida ? ' Deseja uma bebida?' : ' Retire a sua comanda e bom apetite!'));
+          fala(frasePeso(liquido(E.kg)) + (C.bebida ? ' Deseja uma bebida?' : ' Retire a sua comanda e bom apetite!'));
         }
         // "estavel" do programa já são 3 leituras iguais seguidas; o 1,1 s dá tempo de ver os números correndo
         if (tem && estaveis >= 1 && agora - E.desde >= 1100 && liquido(E.kg) * 1000 >= C.minG) {
@@ -460,16 +457,10 @@
           // com a pergunta da bebida, o Live fala o peso e pergunta; sem ela, a comanda já sai, então o peso é dito junto com o "retire a comanda"
           // (duas frases seguidas se atropelam: a segunda corta a primeira)
           // (a frase deste peso já foi pedida logo acima, no primeiro instante parado)
-          if (modos().length > 1) { fase('modo'); E.contagem = ESPERA_MODO; } else if (C.bebida) fase('pergunta'); else concluir();
+          E.sel = '';   // a escolha valeu para esta pesagem
+          if (C.bebida) fase('pergunta'); else concluir();
         }
         break;
-      case 'modo': {
-        if (fora) { calaFala(); fase('espera'); break; }   // tirou o prato sem escolher: nada é registrado
-        if (tem && estaveis >= 2 && Math.abs(E.kg - E.fixo) >= 0.005 && liquido(E.kg) * 1000 >= C.minG) { E.fixo = E.kg; E.mexeu = agora; }
-        E.contagem = Math.max(0, ESPERA_MODO - Math.floor((agora - E.mexeu) / 1000));
-        if (!E.contagem && tem && estaveis >= 1) { escolhe((modos().find((m) => m.principal) || modos()[0]).id); return; }
-        break;
-      }
       case 'pergunta': case 'bebida':
         // o cliente pôs mais comida (ou tirou) com o prato ainda na balança: vale o peso novo
         if (tem && estaveis >= 2 && Math.abs(E.kg - E.fixo) >= 0.005 && liquido(E.kg) * 1000 >= C.minG) { E.fixo = E.kg; E.mexeu = agora; E.contagem = 0; }
@@ -563,7 +554,7 @@
       document.querySelectorAll('#beb-cats button').forEach((x) => x.classList.toggle('on', x === b));
       E.mexeu = Date.now(); return;
     }
-    if (b.dataset.modo !== undefined) return void escolhe(b.dataset.modo);
+    if (b.dataset.sel !== undefined) return void seleciona(b.dataset.sel);
     if (b.dataset.add) return void soma(b.dataset.add, 1);
     if (b.dataset.menos) return void soma(b.dataset.menos, -1);
     if (b.dataset.t) return void tecla(b.dataset.t);
