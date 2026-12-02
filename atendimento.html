@@ -384,6 +384,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
         <div class="er" id="idErr"></div>
         <button class="bt big" onclick="abreComanda()">Continuar para o cardápio</button><button class="bt s bp-bt bpOn hide" type="button" onclick="bpCam()">▮▯▮▮ Bipar produto</button><button class="bt s hide" id="nfbBtn" type="button" onclick="nfbAbreComanda()" style="margin-top:10px">💳 Comanda do cartão (fechar conta)</button></div>
       </div>
+      <div id="balBx" class="hide"><div class="card" style="margin-top:12px;display:block"><label class="l big" for="iBal">Comanda da balança (número impresso)</label><input class="inp big" id="iBal" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" enterkeyhint="go" placeholder="Ex.: 35" onkeydown="if(event.key==='Enter'){ event.preventDefault(); balAbre(); }"><div class="er" id="balErr"></div><button class="bt s" type="button" style="margin:8px 0 0" onclick="balAbre()">Abrir comanda</button></div></div>
     </div>
 
     <div id="p-cats" class="hide"><input class="inp" id="bProd" placeholder="🔎 Buscar produto pelo nome…" oninput="buscaProd()" onkeydown="bKey(event)" autocomplete="off"><button class="bt s bp-bt bpOn hide" type="button" style="margin:8px 0 2px" onclick="bpCam()">▮▯▮▮ Bipar produto</button><button class="bt s hide" id="bfBt" type="button" style="margin:8px 0 2px" onclick="bfAbrir()">Buffet · digitar valor</button><div id="lBusca" class="hide"></div><div id="cwrap"><h2>Categorias</h2><div class="grid" id="gCats"></div></div></div>
@@ -532,7 +533,7 @@ function atualizaDados(d){
   if(mudouCard){ try{ pintaCats(); if($('bProd')&&$('bProd').value) buscaProd(); }catch(e){} }
   if(mudouMesas) try{ mostraMapaBtn(); }catch(e){}
   praiaAplica(d);
-  if(mudouCfg){ try{ abaComNome(); bpBotoes(); if(!(COM.mesa||COM.joia||COM.avulso)) modo(COM.modo); }catch(e){} }
+  if(mudouCfg){ try{ abaComNome(); bpBotoes(); balBxPinta(); if(!(COM.mesa||COM.joia||COM.avulso)) modo(COM.modo); }catch(e){} }
 }
 function montaApp(d){
     carregaAbertas();
@@ -544,7 +545,7 @@ function montaApp(d){
     if(!GEST){ $('sgB').classList.add('hide'); COM.modo='mesa'; }
     /* (242) acesso Atendimento (perfil atendente): é o caixa do balcão, então só o card Balcão */
     if(d.perfil==='atendente'){ $('sgM').classList.add('hide'); $('sgB').classList.remove('hide'); COM.modo='balcao'; }
-    aba('ped'); pintaCats(); mostraMapaBtn(); mzBusca(); chamInicia(); bpBotoes(); modo(COM.modo); nfcMesaInicia(); pyInfo(); setTimeout(pendMostra,600);
+    aba('ped'); pintaCats(); mostraMapaBtn(); mzBusca(); chamInicia(); bpBotoes(); balBxPinta(); modo(COM.modo); nfcMesaInicia(); pyInfo(); setTimeout(pendMostra,600);
     try{ var qm=new URLSearchParams(location.search).get('mesa'); if(qm&&d.perfil!=='atendente'&&!COM.mesa&&!$('iMesa').value){ modo('mesa'); $('iMesa').value=String(qm).replace(/[^A-Za-z0-9]/g,'').slice(0,8).toUpperCase(); } }catch(e){}
 }
 /* ── abas ── */
@@ -710,11 +711,36 @@ function modo(m){ COM.modo=m; try{ nfcChipPinta(); }catch(e){} mostraMapaBtn(); 
 /* (153) balcão sem cliente: ligado no painel, em Configurações clientes */
 function balLivre(){ return !!(D&&D.cfg&&(D.cfg.balcao_livre||D.cfg.balcao_nfc)); }
 function ehBalM(m){ return /^BAL\d+$/.test(String(m||'')); }
+/* (386) COMANDA DA BALANÇA: o número impresso na comanda abre a conta direto desta tela. O garçom lança mais itens; no balcão, fecha a conta. */
+function balBxPinta(){ var b=$('balBx'); if(b) b.classList.toggle('hide',!(D&&D.cfg&&D.cfg.balanca)); }
+var BALB=0, BALC=null;
+function balAbre(){
+  var e=$('iBal'), er=$('balErr'), n=parseInt(String(e.value||'').replace(/\D/g,''),10); er.textContent='';
+  if(!n){ er.textContent='Digite o número da comanda.'; e.focus(); return; }
+  if(CART.length&&!confirm('Há itens no pedido que ainda não foram enviados. Abrir outra comanda mesmo assim?')) return;
+  if(BALB) return; BALB=1; er.textContent='Procurando…';
+  comBusca().then(function(d){
+    BALB=0; er.textContent='';
+    if(d&&d._h===401){ mostraLogin('Entre de novo.'); return; }
+    if(!d||!d.ok){ er.textContent=(d&&d.mensagem)||'Sem conexão. Tente de novo.'; return; }
+    comPinta(d);
+    BALC=COMS.filter(function(c){ return !c.pago&&c.pedidos.some(function(p){ return Number(p.num)===n; }); })[0]||null;
+    if(!BALC){ er.textContent='A comanda '+n+' não está aberta. Confira o número (ela pode já ter sido paga).'; return; }
+    e.value=''; e.blur(); balFolha();
+  });
+}
+function balFolha(){
+  var c=BALC; if(!c) return;
+  var h='<div style="font-size:30px;font-weight:900;color:var(--pri);margin:4px 0 8px">'+brl(c.total)+'</div>'+c.pedidos.map(function(p){ return '<div style="border-top:1px solid #E5E7EB;padding:7px 0"><b>#'+plab(p)+'</b>'+(p.atend?' · '+esc(p.atend):'')+String(p.itens||'').split('; ').map(function(t){ return '<div class="pi">'+esc(t)+'</div>'; }).join('')+'</div>'; }).join('');
+  folha(comTit(c)||'Comanda',h,'<button class="bt" type="button" style="margin:0" onclick="balLanca()">➕ Lançar itens</button><button class="bt g" type="button" style="margin:8px 0 0" onclick="balCobra()">Fechar conta</button>');
+}
+function balLanca(){ if(!BALC) return; fecha(); ativaComanda(BALC); }
+function balCobra(){ var i=COMS.indexOf(BALC); fecha(); if(i<0){ toast('A lista mudou. Abra a comanda de novo.'); return; } fechaForm(i); }
 /* (238) garçom sem mesa e sem cliente (quem está em pé ou é visitante): ligado no painel, em Configurações clientes. A comanda fica como "Sem mesa #<número>" (mesa SM<número>) */
 function garLivre(){ return !!(D&&D.cfg&&(D.cfg.garcom_livre||D.cfg.balcao_nfc)); }   /* (321) com o Balcão com cartão NFC, o garçom também pega o cartão sem mesa e sem cliente */
 function ehSMM(m){ return /^SM\d+$/.test(String(m||'')); }
 function smTit(m){ return 'Sem mesa #'+String(m).slice(2); }
-function comTit(c){ return c.cartao&&ehSMM(c.mesa)?'Cartão ····'+esc(String(c.cartao).slice(-4)):ehBalM(c.mesa)?'Cliente Balcão':ehSMM(c.mesa)?smTit(c.mesa):(c.mesa?'Mesa '+esc(c.mesa):''); }
+function comTit(c){ return c.cartao&&ehSMM(c.mesa)?'Cartão ····'+esc(String(c.cartao).slice(-4)):ehBalM(c.mesa)?'Comanda '+String(c.mesa).slice(3):ehSMM(c.mesa)?smTit(c.mesa):(c.mesa?'Mesa '+esc(c.mesa):''); }
 var SUGS=[], _dj=0, CLIS=null;
 function digJoia(){
   clearTimeout(_dj); COM.nome=''; COM.bloq=false; COM.liberar=false; $('joiaInfo').innerHTML=''; var q=$('iJoia').value.trim(); if(!q){ $('sugs').innerHTML=''; AUTOJ=''; linkJoia(''); return; }
@@ -777,11 +803,11 @@ function abreComanda(){
   });
 }
 function mostraComanda(){
-  var t=[]; if(COM.sm) t.push('Sem mesa'); else if(ehSMM(COM.mesa)) t.push(smTit(COM.mesa)); else if(COM.avulso||ehBalM(COM.mesa)) t.push('Balcão'); else if(COM.mesa) t.push((COM.modo==='balcao'?'Balcão ':'Mesa ')+esc(COM.mesa)); if(COM.joia) t.push(pill(COM.joia));
+  var t=[]; if(COM.sm) t.push('Sem mesa'); else if(ehSMM(COM.mesa)) t.push(smTit(COM.mesa)); else if(ehBalM(COM.mesa)) t.push('Comanda '+String(COM.mesa).slice(3)); else if(COM.avulso) t.push('Balcão'); else if(COM.mesa) t.push((COM.modo==='balcao'?'Balcão ':'Mesa ')+esc(COM.mesa)); if(COM.joia) t.push(pill(COM.joia));
   try{ nfcChipPinta(); }catch(e){} $('chipT').innerHTML=t.join(' · '); $('chipS').textContent=COM.sm||ehSMM(COM.mesa)?'Sem cliente':(COM.nome||'Comanda aberta'); $('chip').classList.remove('hide');
 }
 function trocaComanda(){ if(CART.length&&!confirm('Há itens no pedido que ainda não foram enviados. Trocar de comanda mesmo assim?')) return; zeraComanda(); }
-function zeraComanda(){ CHAMAR=''; COPOS=null; NFCG=null; try{ nfcChipPinta(); }catch(e){}   /* (250) */ _ab=0; AUTOJ=''; AUTOM=''; carregaAbertas(); COM={mesa:'',joia:'',nome:'',modo:COM.modo,dev:0,bloq:false,liberar:false}; modo(COM.modo); CART=[]; $('chip').classList.add('hide'); $('iMesa').value=''; $('iJoia').value=''; $('joiaInfo').innerHTML=''; $('sugs').innerHTML=''; $('idErr').textContent=''; limpaBusca(); ['p-cats','p-prods'].forEach(function(i){ $(i).classList.add('hide'); }); $('p-ident').classList.remove('hide'); cartBar(); window.scrollTo(0,0); if(JOIA_ABC) joiaTeclado(true); foco('#iJoia'); }   /* (228) começa pelo cliente */
+function zeraComanda(){ CHAMAR=''; COPOS=null; NFCG=null; try{ nfcChipPinta(); }catch(e){}   /* (250) */ _ab=0; AUTOJ=''; AUTOM=''; carregaAbertas(); if(D&&D.perfil==='atendente') COM.modo='balcao'; else if(!GEST) COM.modo='mesa';   /* (386) abrir comanda da balança não deixa o garçom preso no modo Balcão */ COM={mesa:'',joia:'',nome:'',modo:COM.modo,dev:0,bloq:false,liberar:false}; modo(COM.modo); CART=[]; $('chip').classList.add('hide'); $('iMesa').value=''; $('iJoia').value=''; $('joiaInfo').innerHTML=''; $('sugs').innerHTML=''; $('idErr').textContent=''; limpaBusca(); ['p-cats','p-prods'].forEach(function(i){ $(i).classList.add('hide'); }); $('p-ident').classList.remove('hide'); cartBar(); window.scrollTo(0,0); if(JOIA_ABC) joiaTeclado(true); foco('#iJoia'); }   /* (228) começa pelo cliente */
 function ativaComanda(c){ COM={mesa:c.mesa||'',joia:c.joia||'',nome:c.nome||'',modo:(c.joia&&!c.mesa)||ehBalM(c.mesa)?'balcao':'mesa',dev:0,bloq:false,liberar:false}; modo(COM.modo); CART=[]; mostraComanda(); $('p-ident').classList.add('hide'); aba('ped'); verCats(); }
 /* ── cardápio: categorias em cards ── */
 function fotoProd(p){ return p.foto?API+'/food/foto/'+encodeURIComponent(CLI)+'/'+encodeURIComponent(p.id):''; }
@@ -1179,9 +1205,9 @@ function abreCarrinho(){
   if(PRAIA) h+='<div id="pFotoBx"></div><label class="l">📍 Observação do local (opcional)</label><input class="inp" id="pRef" maxlength="140" placeholder="Ex.: guarda-sol azul, 2ª fileira" value="'+esc(GEO.ref||'')+'" oninput="GEO.ref=this.value">';
   if(chamarAtivo()) h+='<label class="l">Nome para chamar (opcional)</label><input class="inp" id="pNome" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Ex.: Ana, boné azul" value="'+esc(CHAMAR)+'" oninput="CHAMAR=this.value">';
   h+='<label class="l">Observação do pedido (cozinha)</label><input class="inp" id="pObs" maxlength="300">'+(PRAIA?'<div id="pGps" style="margin-top:12px">'+praiaGpsTxt()+'</div>':'')+'<div class="er" id="pErr"></div>';
-  var totC=Math.round((cartTot()+srvVal(cartTot()))*100)/100, hj=cobraHora();
+  var totC=Math.round((cartTot()+srvVal(cartTot()))*100)/100, hj=cobraHora()&&!ehBalM(COM.mesa);   /* (386) na comanda da balança o item entra na conta: o cliente paga tudo no balcão */
   var smP2=PRAIA&&COM.sm, pd=PRAIA&&hj&&(!COM.avulso||COM.sm);   /* entrega na praia: primeiro gera o pedido, cobra depois na comanda */
-  folha('Pedido · '+(COM.sm?'Sem mesa':ehSMM(COM.mesa)?smTit(COM.mesa):COM.avulso||ehBalM(COM.mesa)?'Cliente Balcão':[(COM.mesa?(COM.modo==='balcao'?'Balcão ':'Mesa ')+COM.mesa:''),COM.joia].filter(Boolean).join(' · ')),h,'<button class="bt" id="pBt" style="margin:0" onclick="'+(nfcGrav()?'copoOk(nfcGravar)':hj&&!pd?'copoOk('+(nfcOn()&&nfcOk()?'fcCartaoNfc':'fcEscolher')+')':'copoOk(enviaPedido)')+'">'+(nfcGrav()?'Gravar no cartão':hj&&!pd?(nfcOn()&&nfcOk()?'Gravar no cartão':'Fechar comanda'):(COM.avulso&&!smP2?'Finalizar pedido':'Enviar para a cozinha'))+' · '+brl(totC)+'</button>'+(pd?'<button class="bt g" style="margin:8px 0 0;width:100%" onclick="copoOk(fcEscolher)">Cobrar agora</button>':'')+(PRAIA&&(!COM.avulso||COM.sm)?'<button class="bt s" style="margin:8px 0 0;width:100%" onclick="fotoLocalTirar(\'cart\')">📷 Foto do local</button>':'')); foco('#pBt'); fotoLocalBx();
+  folha('Pedido · '+(COM.sm?'Sem mesa':ehSMM(COM.mesa)?smTit(COM.mesa):ehBalM(COM.mesa)?'Comanda '+String(COM.mesa).slice(3):COM.avulso?'Cliente Balcão':[(COM.mesa?(COM.modo==='balcao'?'Balcão ':'Mesa ')+COM.mesa:''),COM.joia].filter(Boolean).join(' · ')),h,'<button class="bt" id="pBt" style="margin:0" onclick="'+(nfcGrav()?'copoOk(nfcGravar)':hj&&!pd?'copoOk('+(nfcOn()&&nfcOk()?'fcCartaoNfc':'fcEscolher')+')':'copoOk(enviaPedido)')+'">'+(nfcGrav()?'Gravar no cartão':hj&&!pd?(nfcOn()&&nfcOk()?'Gravar no cartão':'Fechar comanda'):(COM.avulso&&!smP2?'Finalizar pedido':'Enviar para a cozinha'))+' · '+brl(totC)+'</button>'+(pd?'<button class="bt g" style="margin:8px 0 0;width:100%" onclick="copoOk(fcEscolher)">Cobrar agora</button>':'')+(PRAIA&&(!COM.avulso||COM.sm)?'<button class="bt s" style="margin:8px 0 0;width:100%" onclick="fotoLocalTirar(\'cart\')">📷 Foto do local</button>':'')); foco('#pBt'); fotoLocalBx();
 }
 /* ── (228) COBRAR NA HORA (opção da loja, no painel em Configurações clientes): o garçom fecha a comanda, escolhe a forma de pagamento,
    mostra o resumo para o cliente e só depois do pagamento aprovado o pedido vai para a cozinha. Cancelar não cria pedido nenhum. ── */
@@ -2155,7 +2181,7 @@ function fechaForm(i){
   if(D.cfg.dividir) h+='<button type="button" class="pgop" onclick="fechaDividir('+i+')"><span class="ic">🔀</span><span class="n"><b>Dividir o pagamento</b><small>Parte no cartão, parte no Pix ou em dinheiro</small></span><span class="ch">›</span></button>';
   if(c.joia&&marcarOk()) h+=fechaOpc(i,'marcar','📒','Marcar (pendurar)','Fica na conta do cliente para cobrar no fechamento');
   if(ccpLigado()) h+='<button type="button" class="pgop" onclick="ccpAbrir(function(k){ fechaForm('+i+'); fechaFazer('+i+',\'cartao_cliente\',null,k.uid); },function(){ fechaForm('+i+'); },COMS['+i+'].total)"><span class="ic">💳</span><span class="n"><b>Cliente Crédito</b><small>Aproxime o cartão do cliente</small></span><span class="ch">›</span></button>';   /* (276) */
-  h+='<div class="er" id="fcErr"></div>'; folha('Fechar conta',h,c.avulso?'<button class="bt s" style="margin:0" onclick="fecha()">Cobrar depois (fica em Comandas)</button>':'');
+  h+='<div class="er" id="fcErr"></div>'; folha('Fechar conta',h,c.avulso?'<button class="bt s" style="margin:0" onclick="fecha()">Cobrar depois (fica em Comandas)</button>':ehBalM(c.mesa)?'<button class="bt s" style="margin:0" onclick="fecha();ativaComanda(COMS['+i+'])">➕ Lançar mais itens nesta comanda</button>':'');
 }
 function fechaDividir(i){ var c=COMS[i]; if(!c) return; dvAbrir(c.total,'Dividir o pagamento · '+(comTit(c)||'Comanda'),function(ps){ fechaFazer(i,'misto',ps); },function(){ fechaForm(i); },c._partes); }
 function fechaFazer(i,forma,partes,cartao){

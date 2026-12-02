@@ -4384,6 +4384,7 @@ function ir(p){
   if(p==='mensagens') msgAbrirTela(); else clearInterval(MSG.timer);
   if(p==='cte') cteAbrirTela();
   if(p==='mapeamento' && typeof mpBuscar==='function'){ MP_ENQ=true; try{ mpAbertura(); }catch(e){} setTimeout(mpBuscar,30); }
+  if(p==='pedidos'){ setTimeout(pdAgora,0); }
   if(p==='pedidos'){ if(PD_DATA_KEEP){ PD_DATA_KEEP=false; } else { var hjP=hojeISO(), aP=el('pd-data-ini'), bP=el('pd-data-fim'); if(aP) aP.value=hjP; if(bP) bP.value=hjP; try{ pintarPedidos(); }catch(eP){} } }   /* a tela de Pedidos sempre abre no dia de hoje */
   window.scrollTo(0,0);
 }
@@ -9321,7 +9322,19 @@ try{ MS.vistoC=JSON.parse(localStorage.getItem('giro_ms_vistoC')||'{}')||{}; }ca
 function msBeep(){ try{ var a=new (window.AudioContext||window.webkitAudioContext)(), o=a.createOscillator(), g=a.createGain(); o.connect(g); g.connect(a.destination); o.frequency.value=880; g.gain.value=.15; o.start(); setTimeout(function(){ o.frequency.value=1175; },170); setTimeout(function(){ o.stop(); a.close(); },400); }catch(e){} }
 function msPedirTx(p){ return p==='garcom'?'garçom na mesa':p==='caixa'?'vai ao caixa':p==='dinheiro'?'dinheiro':'cartão'; }
 function msBadge(){ var n=MS.cha.length+MS.con.filter(function(x){ return x.pedir; }).length+MS.ped.filter(function(x){ return !x.fase; }).length, b=el('ms-bd'); if(!b) return; b.style.display=n?'inline-block':'none'; b.textContent=n; }
+/* (386) a última lista fica guardada no aparelho: ao abrir o painel ela aparece na hora, e a nova chega por trás */
+function msGuardada(){
+  if(MS.leu||MS.init||!REAL||!DD_TOKEN) return; MS.leu=1;
+  try{ var g=JSON.parse(localStorage.getItem('giro_ms_ult')||'null'); if(!g||g.k!==DD_TOKEN.slice(-16)||Date.now()-g.t>6*3600000) return;
+    MS.ped=g.ped||[]; MS.con=g.con||[]; MS.feito=g.feito||[]; MS.serv=g.serv||[]; msBadge(); if(PAG==='pedidos') pintarPedidos(); }catch(e){}
+}
+function msGuarda(){ try{ localStorage.setItem('giro_ms_ult',JSON.stringify({k:DD_TOKEN.slice(-16),t:Date.now(),ped:MS.ped,con:MS.con,feito:MS.feito,serv:MS.serv})); }catch(e){} }
+/* (386) entrou em Pedidos ou voltou para a aba: busca já, sem esperar o próximo ciclo */
+function pdAgora(){ try{ msPoll(); foodSincronizar(); }catch(e){} }
+document.addEventListener('visibilitychange',function(){ if(!document.hidden) pdAgora(); });
+setInterval(function(){ try{ if(PAG==='pedidos') msPoll(); }catch(e){} },4000);
 function msPoll(){
+  msGuardada();
   if(!REAL||!DD_TOKEN||document.hidden||MS.busy) return; MS.busy=1;
   fetch(DELTADIS_API+'/painel/food-mesa',{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){
     MS.busy=0; if(!d||!d.ok) return; var av=[], ag=d.agora||Date.now(), vc={};
@@ -9334,7 +9347,7 @@ function msPoll(){
     MS.ped=d.pedidos||[]; MS.cha=d.chamados||[]; MS.con=d.contas||[]; MS.feito=d.feitos||[]; MS.serv=d.servidos||[]; MS.init=1;   /* (240) feitos: pedidos de mesa concluídos hoje (pagos e servidos) */
     if(av.length){ aviso(av.join(' · ')); msBeep(); }
     msBadge(); if(MS.aberto) msPintar();
-    var sg=JSON.stringify([MS.ped.map(function(x){ return x.id+x.fase+x.status; }),MS.con,MS.feito.length,MS.feito[0]&&MS.feito[0].id,MS.serv.length]); if(sg!==MS.sig){ MS.sig=sg; try{ if(typeof PAG!=='undefined'&&PAG==='pedidos') pintarPedidos(); if(typeof PAG!=='undefined'&&PAG==='dashboard') pintarDashboard(); }catch(e){} }
+    var sg=JSON.stringify([MS.ped.map(function(x){ return x.id+x.fase+x.status; }),MS.con,MS.feito.length,MS.feito[0]&&MS.feito[0].id,MS.serv.length]); if(sg!==MS.sig){ MS.sig=sg; msGuarda(); try{ if(typeof PAG!=='undefined'&&PAG==='pedidos') pintarPedidos(); if(typeof PAG!=='undefined'&&PAG==='dashboard') pintarDashboard(); }catch(e){} }
     try{ dbLiberar(); }catch(e){}
   }).catch(function(){ MS.busy=0; });
 }
