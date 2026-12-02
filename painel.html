@@ -682,6 +682,7 @@ a{color:inherit}
   .sheet{top:50%;left:50%;transform:translate(-50%,-50%);width:520px;max-height:82vh;border-radius:18px;border:1px solid var(--border)}
   .sheet.wide{width:640px}
   .sheet.xwide{width:760px}
+  #sh-import.nfw{width:900px;max-width:96vw}   /* Notas das vendas: mais larga, para os botões de lote caberem numa linha */
   #sh-fin-lista,#sh-extrato-asaas{width:1040px;max-width:96vw}
 }
 #fl-corpo td{white-space:nowrap}
@@ -4387,7 +4388,7 @@ function ir(p){
   window.scrollTo(0,0);
 }
 var PD_DATA_KEEP=false;
-function abrir(id){el('ovl').classList.add('on'); el(id).classList.add('on');}
+function abrir(id){ if(id==='sh-import') el(id).classList.remove('nfw'); el('ovl').classList.add('on'); el(id).classList.add('on');}   /* a largura extra vale só para Notas das vendas, que a liga de novo ao abrir */
 function fecharTudo(){
   PD_ABERTO='';
   el('ovl').classList.remove('on');
@@ -10954,7 +10955,7 @@ function nfEmpresaCadastrar(){
 var NF_INI='', NF_FIM='', NF_FIL={forma:'',nota:''}, NF_SEL={}, NF_LOTE=null, NF_PROD=0, NF_MSG='', NF_MAIS=0;
 function nfNotasAbrir(ini,fim,manter){
   if(ini===undefined){ ini=NF_INI; fim=NF_FIM; } if(fim===undefined||fim<ini) fim=ini;
-  el('sh-import').querySelector('h3').textContent='Notas das vendas'; abrir('sh-import');
+  el('sh-import').querySelector('h3').textContent='Notas das vendas'; abrir('sh-import'); el('sh-import').classList.add('nfw');
   if(!manter){ el('cd-imp-corpo').innerHTML='<div style="font-size:13px;color:var(--muted)">Carregando…</div>'; NF_MSG=''; }
   fetch(DELTADIS_API+'/painel/nfce/pedidos'+(ini?'?dia='+encodeURIComponent(ini)+'&ini='+encodeURIComponent(ini)+'&fim='+encodeURIComponent(fim||ini):''),{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||'erro'); NF_INI=d.ini||d.dia; NF_FIM=d.fim||d.dia; NF_DIA=NF_INI; NF_PROD=d.producao?1:0; NF_MAIS=d.mais?1:0; NF_LISTA=d.pedidos||[]; if(!manter){ NF_SEL={}; NF_SELA={}; } nfNotasPinta();
