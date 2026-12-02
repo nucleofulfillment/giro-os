@@ -10350,6 +10350,16 @@ function bzPintar(){
       +'<button type="button" class="bz-x" title="Tirar esta faixa" onclick="bzFxTira('+i+')">✕</button></div>'; }).join(''):'<div style="font-size:12.5px;color:var(--muted);padding:8px 0">Nenhuma faixa: vale sempre o preço padrão.</div>')
     +'</div><button class="btn sec sm" style="margin-top:8px" onclick="bzFxNova()">+ Nova faixa</button>'
     +'<p class="bz-dica">Exemplo: almoço de segunda a sexta num preço, sábado em outro, jantar em outro. A tela usa sozinha a faixa do momento; fora das faixas vale o preço padrão. O campo livre de cada faixa é opcional: em branco, vale o valor do buffet livre lá de cima.</p></div>';
+  /* (385) botões da balança (modalidades) */
+  h+='<div class="card" style="margin-bottom:16px"><h3><span class="lft">Botões da balança (modalidades)</span></h3>'
+    +'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label class="wa-sw"><input type="checkbox" id="bz-usam"'+(c.usaModos?' checked':'')+' onchange="bzUsaModos()"><span class="wa-bl"></span></label><span style="font-weight:700">Usar botões de modalidade na tela da balança</span></div>';
+  if(c.usaModos){
+    h+='<div id="bz-modos">'+(c.modos||[]).map(function(m){ return bzModoHtml(m,c.modoPrincipal); }).join('')+'</div>'
+      +'<div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:10px"><button class="btn sec sm" onclick="bzModoNovo()">+ Novo botão</button>'
+      +'<span style="display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)">sem toque, o botão principal entra sozinho em <input class="inp" id="bz-espera" inputmode="numeric" value="'+(c.esperaSeg||10)+'" style="width:64px" oninput="bzMudou()"> segundos</span></div>'
+      +'<p class="bz-dica">Com dois ou mais botões ativos, o cliente põe o prato e toca em um deles; cada botão mostra o valor daquele prato. Com um só, a comanda sai direto. Arraste pelo ⠿ para mudar a ordem. Com os botões ligados, valem os preços daqui, e não os do cartão Preço do quilo.</p>';
+  } else h+='<p class="bz-dica">Desligado, a balança cobra pelo cartão Preço do quilo. Ligue para criar botões como Normal, Marmita ou Só carne, cada um com a sua regra.</p>';
+  h+='</div>';
   /* pratos */
   h+='<div class="card" style="margin-bottom:16px"><h3><span class="lft">Pratos (peso que a balança desconta)</span></h3><div id="bz-pratos">'
     +(c.pratos.length?c.pratos.map(function(p,i){ return '<div class="bz-ln bz-pr"><label style="display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:700" title="Prato em uso agora"><input type="radio" name="bz-ativo-pr" class="bz-pa"'+(p.n===c.prato?' checked':'')+' onchange="bzMudou()"> em uso</label>'
@@ -10381,6 +10391,80 @@ function bzPintar(){
     +'<p class="bz-dica">Vídeo MP4 de até 90 MB, sem som, que fica passando atrás da tela. Sem vídeo a tela usa o fundo padrão.</p></div>';
   el('bz-corpo').innerHTML=h;
 }
+/* (385) um botão da balança no painel */
+var BZ_TIPOS={kg:'Por quilo',fixo:'Valor fixo (qualquer peso)',teto:'Por quilo com teto (livre)',acima:'Valor fixo acima de um peso'};
+function bzCampo(rot,html){ return '<label style="display:flex;flex-direction:column;gap:2px"><span class="bz-rot">'+rot+'</span>'+html+'</label>'; }
+function bzDin(cls,v,ph){ return '<input class="inp '+cls+'" inputmode="decimal" placeholder="'+ph+'" value="'+bzFmt(v)+'" style="width:104px" oninput="bzMudou()">'; }
+function bzModoHtml(m,princ){
+  var tp=m.tipo||'kg', temKg=tp!=='fixo', temVal=tp!=='kg', rotVal=tp==='teto'?'Teto (R$)':'Valor fixo (R$)', propria=m.tara>=0;
+  var h='<div class="bz-modo" data-id="'+esc(m.id)+'" style="border:1px solid var(--b2,#E8E8EB);border-radius:12px;padding:12px;margin-top:12px">'
+    +'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span title="Arraste para mudar a ordem" onpointerdown="bzArrasta(event)" style="cursor:grab;touch-action:none;user-select:none;font-size:18px;padding:0 6px">⠿</span>'
+    +'<input class="inp bz-mn" maxlength="30" placeholder="Nome do botão (ex.: Marmita)" value="'+esc(m.nome)+'" style="flex:1;min-width:160px" oninput="bzMudou()">'
+    +'<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:700"><input type="checkbox" class="bz-ma"'+(m.ativo!==0?' checked':'')+' onchange="bzMudou()"> ativo</label>'
+    +'<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:700" title="Entra sozinho quando o cliente não toca"><input type="radio" name="bz-princ" class="bz-mp"'+(m.id===princ?' checked':'')+' onchange="bzMudou()"> principal</label>'
+    +'<button type="button" class="bz-x" title="Tirar este botão" onclick="bzModoTira(this)">✕</button></div>'
+    +'<div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-top:10px">'
+    +bzCampo('Como cobra','<select class="inp bz-mt" onchange="bzModoRefaz()">'+Object.keys(BZ_TIPOS).map(function(k){ return '<option value="'+k+'"'+(k===tp?' selected':'')+'>'+BZ_TIPOS[k]+'</option>'; }).join('')+'</select>')
+    +'<span style="display:'+(temKg?'contents':'none')+'">'+bzCampo('Quilo (R$)',bzDin('bz-mpr',m.preco,'99,90'))+'</span>'
+    +'<span style="display:'+(tp==='acima'?'contents':'none')+'">'+bzCampo('Acima de (gramas)','<input class="inp bz-mg" inputmode="numeric" placeholder="700" value="'+(m.acimaG||'')+'" style="width:104px" oninput="bzMudou()">')+'</span>'
+    +'<span style="display:'+(temVal?'contents':'none')+'">'+bzCampo(rotVal,bzDin('bz-mv',m.valor,'56,00'))+'</span>'
+    +bzCampo('Peso descontado','<select class="inp bz-mtt" onchange="bzModoRefaz()"><option value="prato"'+(propria?'':' selected')+'>prato em uso</option><option value="outro"'+(propria?' selected':'')+'>outro (embalagem)</option></select>')
+    +'<span style="display:'+(propria?'contents':'none')+'">'+bzCampo('Gramas','<input class="inp bz-mtg" inputmode="numeric" value="'+(propria?m.tara:0)+'" style="width:84px" oninput="bzMudou()">')+'</span></div>'
+    +'<div class="bz-mfx">'+(m.faixas||[]).map(function(f){ return '<div class="bz-ln bz-mf"><span style="display:flex;gap:4px">'+BZ_DIAS.map(function(l,d){ return '<button type="button" class="bz-dia'+(f.dias.indexOf(d)>=0?' on':'')+'" data-d="'+d+'" title="'+BZ_DIASN[d]+'" onclick="this.classList.toggle(\'on\');bzMudou()">'+l+'</button>'; }).join('')+'</span>'
+      +'<span style="display:flex;gap:6px;align-items:center;font-size:12.5px;color:var(--muted)">das <input class="inp bz-de" type="time" value="'+esc(f.de||'')+'" style="width:112px" oninput="bzMudou()"> às <input class="inp bz-ate" type="time" value="'+esc(f.ate||'')+'" style="width:112px" oninput="bzMudou()"></span>'
+      +'<span style="display:'+(temKg?'flex':'none')+';gap:6px;align-items:center;font-size:12.5px;color:var(--muted)">quilo R$ '+bzDin('bz-fp',f.preco,'o padrão')+'</span>'
+      +'<span style="display:'+(temVal?'flex':'none')+';gap:6px;align-items:center;font-size:12.5px;color:var(--muted)">'+(tp==='teto'?'teto':'fixo')+' R$ '+bzDin('bz-fl',f.valor,'o padrão')+'</span>'
+      +'<button type="button" class="bz-x" title="Tirar" onclick="bzModoFxTira(this)">✕</button></div>'; }).join('')+'</div>'
+    +'<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn sec sm" onclick="bzModoFx(this,[0,6])">+ Preço de fim de semana</button><button type="button" class="btn sec sm" onclick="bzModoFx(this,[1,2,3,4,5])">+ Outro dia ou horário</button></div>'
+    +'<div style="font-size:11.5px;color:var(--muted);margin-top:6px">Horário em branco vale o dia inteiro.</div></div>';
+  return h;
+}
+function bzModoId(){ return 'm'+Date.now().toString(36)+Math.floor(Math.random()*1000); }
+function bzUsaModos(){
+  var liga=el('bz-usam').checked; bzLe(); var c=BZ.c; c.usaModos=liga?1:0;
+  if(liga&&!(c.modos&&c.modos.length)){ var id=bzModoId(); c.modos=[{id:id,nome:'Normal',ativo:1,tipo:c.max>0?'teto':'kg',preco:c.precoKg,valor:c.max,acimaG:0,tara:-1,faixas:c.faixas.map(function(f){ return {dias:f.dias.slice(),de:f.de,ate:f.ate,preco:f.preco,valor:f.livre}; })}]; c.modoPrincipal=id; }
+  bzPintar(); bzBarra();
+}
+function bzModoNovo(){ bzLe(); var id=bzModoId(); BZ.c.modos.push({id:id,nome:'',ativo:1,tipo:'kg',preco:0,valor:0,acimaG:0,tara:-1,faixas:[]}); if(!BZ.c.modoPrincipal) BZ.c.modoPrincipal=id; bzPintar(); bzBarra(); var r=document.querySelectorAll('#bz-modos .bz-mn'); if(r.length) r[r.length-1].focus(); }
+function bzModoPos(x){ var b=x.closest('.bz-modo'); return Array.prototype.indexOf.call(b.parentNode.children,b); }
+function bzModoTira(x){ var i=bzModoPos(x); bzLe(); var m=BZ.c.modos.splice(i,1)[0]; if(m&&m.id===BZ.c.modoPrincipal) BZ.c.modoPrincipal=BZ.c.modos[0]?BZ.c.modos[0].id:''; bzPintar(); bzBarra(); }
+function bzModoFx(x,dias){ var i=bzModoPos(x); bzLe(); BZ.c.modos[i].faixas.push({dias:dias,de:'',ate:'',preco:0,valor:0}); bzPintar(); bzBarra(); }
+function bzModoFxTira(x){ var i=bzModoPos(x), ln=x.closest('.bz-mf'), j=Array.prototype.indexOf.call(ln.parentNode.children,ln); bzLe(); BZ.c.modos[i].faixas.splice(j,1); bzPintar(); bzBarra(); }
+function bzModoRefaz(){ bzLe(); bzPintar(); bzBarra(); }
+function bzArrasta(ev){
+  var b=ev.target.closest('.bz-modo'), p=b.parentNode; ev.preventDefault(); b.style.opacity='.6';
+  function mexe(e){ var o=Array.prototype.slice.call(p.children).filter(function(x){ return x!==b; }), antes=null; for(var i=0;i<o.length;i++){ var r=o[i].getBoundingClientRect(); if(e.clientY<r.top+r.height/2){ antes=o[i]; break; } } if(antes!==b.nextElementSibling) p.insertBefore(b,antes); }
+  function solta(){ document.removeEventListener('pointermove',mexe); document.removeEventListener('pointerup',solta); document.removeEventListener('pointercancel',solta); b.style.opacity=''; bzMudou(); }
+  document.addEventListener('pointermove',mexe); document.addEventListener('pointerup',solta); document.addEventListener('pointercancel',solta);
+}
+function bzLeModos(c){
+  var q=function(s,r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); };
+  if(!c.modos) c.modos=[];
+  if(el('bz-espera')) c.esperaSeg=Math.max(3,Math.min(60,parseInt(el('bz-espera').value,10)||10));
+  if(!el('bz-modos')) return;
+  var princ='';
+  c.modos=q('#bz-modos .bz-modo').map(function(r){
+    var v=function(s){ return r.querySelector(s); }, id=r.getAttribute('data-id'), ant=c.modos.filter(function(m){ return m.id===id; })[0]||{};
+    if(v('.bz-mp').checked) princ=id;
+    /* campo que o tipo esconde mantém o que estava digitado */
+    return { id:id, nome:v('.bz-mn').value.trim(), ativo:v('.bz-ma').checked?1:0, tipo:v('.bz-mt').value, preco:bzNum(v('.bz-mpr').value), valor:bzNum(v('.bz-mv').value), acimaG:Math.max(0,Math.round(bzNum(v('.bz-mg').value))),
+      tara:v('.bz-mtt').value==='outro'?Math.max(0,Math.round(bzNum(v('.bz-mtg').value))):-1,
+      faixas:q('.bz-mf',r).map(function(l){ return { dias:q('.bz-dia.on',l).map(function(b){ return +b.getAttribute('data-d'); }), de:l.querySelector('.bz-de').value, ate:l.querySelector('.bz-ate').value, preco:bzNum(l.querySelector('.bz-fp').value), valor:bzNum(l.querySelector('.bz-fl').value) }; }) };
+  });
+  c.modoPrincipal=princ||(c.modos[0]?c.modos[0].id:'');
+}
+function bzModosFalta(c){
+  if(!c.usaModos) return '';
+  if(!c.modos.some(function(m){ return m.ativo; })) return 'Deixe pelo menos um botão ativo.';
+  for(var i=0;i<c.modos.length;i++){ var m=c.modos[i], n=esc(m.nome||'sem nome');
+    if(!m.nome) return 'Dê um nome a cada botão.';
+    if(m.tipo!=='fixo'&&!(m.preco>0)) return 'Botão '+n+': informe o preço do quilo.';
+    if(m.tipo!=='kg'&&!(m.valor>0)) return 'Botão '+n+': informe o valor.';
+    if(m.tipo==='acima'&&!(m.acimaG>0)) return 'Botão '+n+': informe acima de quantos gramas vale o fixo.';
+    if(m.faixas.some(function(f){ return !f.dias.length||(!f.de)!==(!f.ate)||(f.de&&f.de===f.ate)||!((m.tipo!=='fixo'&&f.preco>0)||(m.tipo!=='kg'&&f.valor>0)); })) return 'Botão '+n+': complete os dias e o preço diferente (horário: os dois campos ou nenhum).';
+  }
+  return '';
+}
 /* lê os campos da tela para BZ.c (sempre no mesmo formato, para comparar com o que está salvo) */
 function bzLe(){
   var c=BZ.c, q=function(s,r){ return Array.prototype.slice.call((r||document).querySelectorAll(s)); }; if(!c||!el('bz-ativo')) return;
@@ -10391,6 +10475,7 @@ function bzLe(){
   c.bebida=el('bz-bebida').checked?1:0; c.bebCats=q('.bz-cat').filter(function(x){ return x.checked; }).map(function(x){ return x.value; });
   c.frase=el('bz-frase').value.trim(); c.voz=el('bz-voz').checked?1:0;
   c.senha=el('bz-senha').value.replace(/\D/g,'').slice(0,8); c.pagTela=el('bz-pagtela').checked?1:0; c.pagQr=el('bz-pagqr').checked?1:0;   /* (312) */
+  c.usaModos=el('bz-usam').checked?1:0; bzLeModos(c);   /* (385) */
 }
 function bzBarra(){ var b=el('bz-barra'); if(b) b.style.display=(BZ.c&&JSON.stringify(BZ.c)!==BZ.salvo)?'flex':'none'; }
 function bzMudou(){ bzLe(); bzBarra(); }
@@ -10429,12 +10514,14 @@ function bzVideo(inp){
 function bzVideoTira(){ bzLe(); BZ.c.video=''; bzPintar(); bzBarra(); }
 function bzSalvar(){
   bzLe(); var c=BZ.c;
-  if(c.ativo&&!(c.precoKg>0)){ aviso('Informe o preço padrão do quilo.'); return; }
+  if(c.ativo&&!c.usaModos&&!(c.precoKg>0)){ aviso('Informe o preço padrão do quilo.'); return; }
+  var faltaM=bzModosFalta(c); if(faltaM){ aviso(faltaM); return; }
   if(c.faixas.some(function(f){ return !f.dias.length||!f.de||!f.ate||f.de===f.ate||!(f.preco>0); })){ aviso('Complete as faixas: dias, horário e preço.'); return; }
   if(c.pratos.some(function(p){ return !p.n||!p.nome; })){ aviso('Dê número e nome a cada prato.'); return; }
   if(c.pratos.some(function(p,i){ return c.pratos.some(function(o,j){ return j!==i&&o.n===p.n; }); })){ aviso('Dois pratos estão com o mesmo número.'); return; }
   mzApi('/painel/balanca-config',c).then(function(d){
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não salvou');
+    if(c.usaModos&&d.bal&&d.bal.modos===undefined) throw new Error('O servidor ainda não guarda os botões da balança. Publique o Worker 385 e salve de novo.');
     var velho=d.bal&&d.bal.pagTela===undefined;   /* servidor anterior ao 312 não guarda a senha nem as opções de pagamento */
     BZ.c=d.bal; BZ.agora=d.agora; bzPintar(); bzLe(); BZ.salvo=JSON.stringify(BZ.c); bzBarra(); aviso(velho?'Salvo, menos a senha e o pagamento: publique o Worker 312.':'Balança salva');
   }).catch(function(e){ aviso(esc(e.message||'Não salvou')); });
