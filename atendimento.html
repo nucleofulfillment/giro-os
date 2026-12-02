@@ -400,7 +400,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
 </div>
 
 <div id="app" class="hide">
-  <div id="top" data-versao="ATEND-70"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
+  <div id="top" data-versao="ATEND-71"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
   <div id="chip" class="hide"><div class="t"><b id="chipT"></b><small id="chipS"></small></div><button id="nfcChip" class="hide" onclick="nfcChipToggle()" title="Gravar o pedido no cartão NFC do cliente">💳 Cartão NFC: desligado</button><button onclick="trocaComanda()">Trocar</button></div>
 
   <!-- PEDIDO -->
@@ -1537,23 +1537,71 @@ function taxaBusca(){
     var e=$('txB'); if(tk!==TX.tok||!e) return;
     if(d._h===401){ fecha(); mostraLogin('Entre de novo.'); return; }
     if(!d.ok){ e.innerHTML='<p class="er">'+esc(d._h===404||d.erro==='rota_nao_encontrada'||d.erro==='rota nao encontrada'?'Publique o Worker 369 para ver a taxa de serviço.':(d.mensagem||'Não consegui carregar.'))+'</p>'; return; }
-    e.innerHTML=taxaHtml(d);
+    TX.r=d; e.innerHTML=taxaHtml(d);
   });
 }
+/* ATEND-71: formas de pagamento, itens vendidos e PDF. Com o Worker antigo (sem itens), mostra o resto */
+function taxaOnde(p){ return p.ap?'AP '+p.ap+(p.torre?' · Torre '+p.torre:''):(ehBalM(p.mesa)?'Cliente Balcão':ehSMM(p.mesa)?smTit(p.mesa):(p.mesa?'Mesa '+p.mesa:(p.nome||''))); }
+function taxaPag(p){ return vdForma({forma:p.pagto,partes:p.partes})||'Outros'; }
+function taxaFormas(d){
+  var m=(d.resumo||{}).formas;
+  if(!m){ m={}; (d.pedidos||[]).forEach(function(p){ var f=p.pagto||'outros', x=m[f]||(m[f]={n:0,total:0}); x.n++; x.total=Math.round((x.total+(p.total||0))*100)/100; }); }
+  return Object.keys(m).sort(function(a,b){ return m[b].total-m[a].total; }).map(function(f){ return {nome:VD_FP[f]||(f==='outros'?'Outros':f),n:m[f].n,total:m[f].total}; });
+}
+function taxaItens(d){
+  var m={}, o=[];
+  (d.pedidos||[]).forEach(function(p){ (p.l||[]).forEach(function(l){ var k=l.nome, x=m[k]; if(!x){ x=m[k]={nome:k,qty:0,total:0}; o.push(x); } x.qty+=l.qty; x.total=Math.round((x.total+(l.unit||0)*l.qty)*100)/100; }); });
+  return o.sort(function(a,b){ return b.qty-a.qty||b.total-a.total; });
+}
+function taxaTotal(r){ return r.total!=null?r.total:Math.round(((r.base||0)+(r.servico||0))*100)/100; }
 function taxaHtml(d){
   var r=d.resumo||{}, per=d.ini===d.fim?diaTxt(d.ini):diaTxt(d.ini)+' a '+diaTxt(d.fim), varios=d.ini!==d.fim, dia='';
   var lin=function(a,b,st){ return '<div style="display:flex;justify-content:space-between;font-size:14px;padding:3px 0;'+(st||'')+'"><span>'+a+'</span><b>'+b+'</b></div>'; };
   var h='<div style="border:2px solid #16A34A;border-radius:14px;padding:12px 14px;margin-bottom:12px"><div style="font-size:12.5px;font-weight:800;color:var(--mu2)">TAXA DE SERVIÇO · '+per+'</div><div style="font-size:30px;font-weight:900;color:#16A34A;margin:2px 0 6px">'+brl(r.servico)+'</div>'
-    +lin('Pedidos que pagaram a taxa',(r.com||0)+' de '+(r.n||0))+lin('Pedidos sem a taxa',String(r.sem||0))+lin('Vendido nos pedidos com taxa',brl(r.baseCom),'color:var(--mu2)')+lin('Vendido no total (sem a taxa)',brl(r.base),'color:var(--mu2)')+'</div>';
+    +lin('Pedidos que pagaram a taxa',(r.com||0)+' de '+(r.n||0))+lin('Pedidos sem a taxa',String(r.sem||0))+lin('Vendido nos pedidos com taxa',brl(r.baseCom),'color:var(--mu2)')+lin('Vendido no total (sem a taxa)',brl(r.base),'color:var(--mu2)')+lin('Total das contas (com a taxa)',brl(taxaTotal(r)),'border-top:1px solid var(--b2);margin-top:4px;padding-top:7px;font-weight:800')+'<div style="font-size:12px;color:var(--mu2);margin-top:4px">Mesas e apartamentos. Balcão não entra aqui.</div></div>';
   if(!(d.pedidos||[]).length) return h+'<p style="color:var(--mu2)">Nenhum pedido pago nesse período.</p>';
-  h+='<div style="font-size:12.5px;font-weight:800;color:var(--mu2);margin:0 0 4px">PEDIDO A PEDIDO</div>';
+  var tit=function(t){ return '<div style="font-size:12.5px;font-weight:800;color:var(--mu2);margin:14px 0 4px">'+t+'</div>'; };
+  var cx=function(c){ return '<div style="border:1px solid var(--b2);border-radius:12px;padding:6px 12px">'+c+'</div>'; };
+  h+='<button type="button" class="bt" id="txPdfBt" style="width:100%;margin:0;padding:14px" onclick="taxaPdf()">Baixar PDF</button>';
+  h+=tit('FORMAS DE PAGAMENTO')+cx(taxaFormas(d).map(function(f){ return lin(esc(f.nome)+' <small style="color:var(--mu2)">('+f.n+')</small>',brl(f.total)); }).join(''));
+  var its=taxaItens(d);
+  if(its.length) h+=tit('ITENS VENDIDOS')+cx(its.map(function(i){ return lin(i.qty+'x '+esc(i.nome),brl(i.total),'gap:10px'); }).join(''));
+  h+=tit('PEDIDO A PEDIDO');
   d.pedidos.forEach(function(p){
     var dd=dtBR(p.criado); if(varios&&dd!==dia){ dia=dd; h+='<div style="font-size:12.5px;font-weight:800;margin:10px 0 2px">'+esc(dd)+'</div>'; }
-    var onde=p.ap?'AP '+esc(p.ap)+(p.torre?' · Torre '+esc(p.torre):''):(ehBalM(p.mesa)?'Cliente Balcão':ehSMM(p.mesa)?smTit(p.mesa):(p.mesa?'Mesa '+esc(p.mesa):esc(p.nome||'')));
-    h+='<div style="display:flex;align-items:center;padding:8px 0;border-top:1px solid var(--b2)"><div style="flex:1;min-width:0"><b>#'+esc(p.num)+'</b> <span style="font-size:13px">'+onde+'</span><div style="font-size:12px;color:var(--mu2)">'+hrBR(p.criado)+' · pedido '+brl(p.base)+(p.atend?' · '+esc(p.atend):'')+'</div></div>'
-      +'<b style="flex:none;font-size:15px;color:'+(p.servico>0?'#16A34A':'var(--mu2)')+'">'+(p.servico>0?brl(p.servico):'sem taxa')+'</b></div>';
+    h+='<div style="padding:8px 0;border-top:1px solid var(--b2)"><div style="display:flex;align-items:center"><div style="flex:1;min-width:0"><b>#'+esc(plab(p))+'</b> <span style="font-size:13px">'+esc(taxaOnde(p))+'</span><div style="font-size:12px;color:var(--mu2)">'+hrBR(p.criado)+' · pedido '+brl(p.base)+(p.atend?' · '+esc(p.atend):'')+'</div></div>'
+      +'<b style="flex:none;font-size:15px;color:'+(p.servico>0?'#16A34A':'var(--mu2)')+'">'+(p.servico>0?brl(p.servico):'sem taxa')+'</b></div>'
+      +(p.l||[]).map(function(l){ return '<div style="display:flex;justify-content:space-between;font-size:13px;padding:2px 0"><span style="min-width:0;margin-right:10px">'+esc(vdItem(l))+'</span><span style="flex:none">'+brl((l.unit||0)*l.qty)+'</span></div>'; }).join('')
+      +(p.obs?'<div style="font-size:12.5px;color:var(--mu2)">Obs.: '+esc(p.obs)+'</div>':'')
+      +'<div style="display:flex;justify-content:space-between;font-size:12.5px;margin-top:3px"><span style="color:var(--mu2);margin-right:10px">'+esc(taxaPag(p))+'</span><b style="flex:none">total '+brl(p.total)+'</b></div></div>';
   });
   return h+(d.mais?'<p style="color:var(--mu2);font-size:12.5px">Mostrando os 2.000 pedidos mais recentes do período.</p>':'');
+}
+function taxaPdf(){
+  var d=TX.r; if(!d||!(d.pedidos||[]).length) return; var b=$('txPdfBt'); if(b){ b.disabled=true; b.textContent='Gerando PDF…'; }
+  var volta=function(){ var x=$('txPdfBt'); if(x){ x.disabled=false; x.textContent='Baixar PDF'; } };
+  vdJsPdf().then(function(){
+    var r=d.resumo||{}, doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'}), per=d.ini===d.fim?diaTxt(d.ini):diaTxt(d.ini)+' a '+diaTxt(d.fim);
+    var cor=[255,90,0]; try{ var c=getComputedStyle(document.documentElement).getPropertyValue('--pri').trim(); if(/^#[0-9a-f]{6}$/i.test(c)) cor=[parseInt(c.substr(1,2),16),parseInt(c.substr(3,2),16),parseInt(c.substr(5,2),16)]; }catch(e){}
+    var base={theme:'striped',headStyles:{fillColor:cor},styles:{fontSize:9,cellPadding:1.8,valign:'top'},margin:{left:14,right:14}};
+    var tab=function(o){ var k, t={}; for(k in base) t[k]=base[k]; for(k in o) t[k]=o[k]; if(!t.startY) t.startY=doc.lastAutoTable.finalY+7; doc.autoTable(t); };
+    doc.setFont('helvetica','bold'); doc.setFontSize(17); doc.text(vdTxt(D.empresa||'Atendimento'),14,18);
+    doc.setFontSize(12); doc.text(vdTxt('Relatório da taxa de serviço'),14,26);
+    doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(90);
+    doc.text(vdTxt('Período: '+per+' · Mesas e apartamentos'),14,33); doc.text('Gerado em '+new Date().toLocaleString('pt-BR'),14,38); doc.setTextColor(0);
+    tab({startY:43,theme:'grid',head:[['Resumo','Valor']],body:[['Taxa de serviço',vdTxt(brl(r.servico))],['Pedidos que pagaram a taxa',(r.com||0)+' de '+(r.n||0)],['Pedidos sem a taxa',String(r.sem||0)],['Vendido nos pedidos com taxa',vdTxt(brl(r.baseCom))],['Vendido no total (sem a taxa)',vdTxt(brl(r.base))],['Total das contas (com a taxa)',vdTxt(brl(taxaTotal(r)))]],columnStyles:{1:{halign:'right'}}});
+    tab({theme:'grid',head:[['Forma de pagamento','Pedidos','Valor']],body:taxaFormas(d).map(function(f){ return [vdTxt(f.nome),String(f.n),vdTxt(brl(f.total))]; }),columnStyles:{1:{halign:'center'},2:{halign:'right'}}});
+    var its=taxaItens(d);
+    if(its.length) tab({head:[['Item vendido','Quantidade','Valor']],body:its.map(function(i){ return [vdTxt(i.nome),String(i.qty),vdTxt(brl(i.total))]; }),columnStyles:{1:{halign:'center'},2:{halign:'right'}}});
+    tab({head:[['Pedido','Data','Local','Itens','Pagamento','Taxa','Total']],body:d.pedidos.slice().reverse().map(function(p){ return ['#'+plab(p),new Date(p.criado).toLocaleDateString('pt-BR')+' '+hrBR(p.criado)+(p.atend?'\n'+vdTxt(p.atend):''),vdTxt(taxaOnde(p)),(p.l||[]).map(function(l){ return vdTxt(vdItem(l)); }).join('\n')+(p.obs?'\nObs.: '+vdTxt(p.obs):''),vdTxt(taxaPag(p)),vdTxt(brl(p.servico)),vdTxt(brl(p.total))]; }),
+      styles:{fontSize:8,cellPadding:1.5,valign:'top'},columnStyles:{0:{cellWidth:14},1:{cellWidth:22},2:{cellWidth:22},4:{cellWidth:25},5:{cellWidth:18,halign:'right'},6:{cellWidth:20,halign:'right'}}});
+    var nome='taxa-de-servico-'+d.ini+(d.fim!==d.ini?'_'+d.fim:'')+'.pdf';
+    var blob=doc.output('blob'), f=null; try{ f=new File([blob],nome,{type:'application/pdf'}); }catch(e){}
+    volta(); TX.nome=nome;
+    var toque=window.matchMedia&&window.matchMedia('(pointer:coarse)').matches;   /* no celular abre o compartilhar (salvar ou mandar no WhatsApp); no computador baixa direto */
+    if(toque&&f&&navigator.canShare&&navigator.canShare({files:[f]})){ navigator.share({files:[f],title:'Relatório da taxa de serviço',text:'Taxa de serviço '+per}).catch(function(){}); return; }
+    doc.save(nome); toast('PDF baixado: '+nome);
+  }).catch(function(){ volta(); toast('Não consegui gerar o PDF. Confira a internet e tente de novo.'); });
 }
 function fcEscolher(){
   if(FC.tef){ toast('O pagamento já foi aprovado na maquininha. Toque em Enviar o pedido.'); return; }
