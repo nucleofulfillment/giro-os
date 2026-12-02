@@ -802,14 +802,24 @@ function pintaCats(){
    O atendente pesa na balança da casa, digita o valor e ele entra na comanda da mesa como uma linha do produto do buffet. O servidor só aceita o valor digitado nesse produto. ── */
 function bfCfg(){ var b=D&&D.cfg&&D.cfg.buffet; return (b&&b.p)?b:null; }
 function bfNum(v){ var n=parseFloat(String(v==null?'':v).replace(/[^0-9.,]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.')); return isFinite(n)?Math.round(n*100)/100:0; }
-function bfAbrir(){
-  var b=bfCfg(); if(!b) return;
-  folha(b.nome,'<label class="l">Valor (R$)</label><input class="inp" id="bfV" inputmode="decimal" autocomplete="off" placeholder="0,00" style="font-size:26px;font-weight:800;text-align:center" onkeydown="if(event.key===\'Enter\')bfAdd()"><label class="l">Observação (opcional)</label><input class="inp" id="bfO" maxlength="60" autocomplete="off" placeholder="Ex.: 0,485 kg" onkeydown="if(event.key===\'Enter\')bfAdd()"><div class="er" id="bfE"></div>','<button class="bt" style="margin:0" onclick="bfAdd()">Adicionar ao pedido</button>');
+/* (383) BFC = comanda do card em que o buffet é lançado direto (botão Buffet em Comandas). Vazio = entra no pedido que está sendo montado */
+var BFC=null;
+function bfAbrir(c){
+  var b=bfCfg(); if(!b) return; BFC=(c&&typeof c==='object')?c:null;
+  folha(b.nome+(BFC?' · '+String(comTit(BFC)||'').replace(/<[^>]+>/g,''):''),'<label class="l">Valor (R$)</label><input class="inp" id="bfV" inputmode="decimal" autocomplete="off" placeholder="0,00" style="font-size:26px;font-weight:800;text-align:center" onkeydown="if(event.key===\'Enter\')bfAdd()"><label class="l">Observação (opcional)</label><input class="inp" id="bfO" maxlength="60" autocomplete="off" placeholder="Ex.: 0,485 kg" onkeydown="if(event.key===\'Enter\')bfAdd()"><div class="er" id="bfE"></div>','<button class="bt" id="bfBtn" style="margin:0" onclick="bfAdd()">'+(BFC?'Lançar na comanda':'Adicionar ao pedido')+'</button>');
   setTimeout(function(){ var i=$('bfV'); if(i){ try{ i.focus(); }catch(e){} } },80);
 }
 function bfAdd(){
   var b=bfCfg(), i=$('bfV'); if(!b||!i) return; var v=bfNum(i.value);
   if(!(v>0)||v>5000){ $('bfE').textContent='Digite o valor do buffet.'; return; }
+  if(BFC){   /* lançado pelo card da comanda: vai direto para a conta dela, sem montar pedido */
+    var c=BFC, bt=$('bfBtn'), ob=String($('bfO').value||'').trim(); if(bt){ if(bt.disabled) return; bt.disabled=true; bt.textContent='Lançando…'; } $('bfE').textContent='';
+    api('/painel/atend-pedido',comEnvio({modo:((c.joia&&!c.mesa)||ehBalM(c.mesa))?'balcao':'mesa',mesa:c.mesa||'',joia:c.joia||'',obs:'',itens:[{p:b.p,tam:'',sab:[],borda:'',adds:[],obs:ob,qty:1,vl:v}]})).then(function(r){
+      if(r&&r.ok){ envioOk(); BFC=null; fecha(); toast(b.nome+' de '+brl(v)+' lançado na comanda'); carregaCom(); return; }
+      if(bt){ bt.disabled=false; bt.textContent='Lançar na comanda'; } var e=$('bfE'); if(e) e.textContent=(r&&r.mensagem)||'Não consegui lançar. Tente de novo.';
+    });
+    return;
+  }
   CART.push({p:b.p,nome:b.nome,tam:'',sab:[],borda:'',adds:[],obs:String($('bfO').value||'').trim(),qty:1,unit:v,vl:v});
   try{ navigator.vibrate&&navigator.vibrate(20); }catch(e){}
   fecha(); cartBar();
@@ -2097,8 +2107,10 @@ function comPinta(d){
       var lin=loteOn()||novoV, kc='c'+(c.chave||i), abC=!lin||!!LOTE.ab[kc];
       h+='<div class="cm'+(abC?'':' fech')+'" id="cm'+i+'"><div class="h"'+(lin?' style="cursor:pointer" onclick="comAbre('+i+')"':'')+'><div><b>'+t+'</b>'+(lin?'<div style="font-size:12px;color:var(--mu2)">Conta aberta · '+c.pedidos.length+(c.pedidos.length===1?' pedido':' pedidos')+' '+(abC?'▾':'▸')+'</div>':'')+(c.nome&&c.nome!==comTit(c)?'<div style="font-size:12.5px;color:var(--mu2)">'+esc(c.nome)+'</div>':'')+'</div><span class="v">'+brl(c.total)+'</span></div>'+(c.pedidos.length&&c.pedidos[0].sub?'<div style="font-size:12px;font-weight:800;color:var(--mu2);margin-top:6px">PEDIDO #'+c.pedidos[0].num+'</div>':'')+'<div class="pd">'+c.pedidos.map(function(p,k){ return '<div class="pr"><div class="ph"><span><b>#'+plab(p)+'</b> · '+new Date(p.criado).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+(p.atend?' · '+esc(p.atend):'')+'</span><button onclick="reimp('+i+','+k+')" title="Imprimir">🖨</button></div>'+(p.partes&&p.partes.length?partesHtml(i,k):String(p.itens||'').split('; ').map(function(t){ return '<div class="pi">'+esc(t)+'</div>'; }).join(''))+'</div>'; }).join('')+'</div>'
         +(c.servico>0?'<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--mu2);margin-top:6px"><span>Serviço do garçom</span><b>'+brl(c.servico)+'</b></div>':'')
-        +locHtml(c,i)+'<div class="ac"><button class="bt s" onclick="ativaComanda(COMS['+i+'])"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Pedido</button>'
+        +locHtml(c,i)+'<div class="ac">'   /* (383) ordem dos botões: Trocar mesa · Buffet (se a loja ligou) · Pedido */
         +(PRAIA?'<button class="bt s" onclick="mudaLugar('+i+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>Mudar lugar</button>'+((c.geo||(c.foto&&c.foto.k))?'<button class="bt s" onclick="entAbreC(COMS['+i+'])"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Localizar</button>':''):'<button class="bt s" onclick="trocaForm('+i+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>Trocar mesa</button>')
+        +(bfCfg()?'<button class="bt s" onclick="bfAbrir(COMS['+i+'])"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v16M6 20h12M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z"/></svg>Buffet</button>':'')
+        +'<button class="bt s" onclick="ativaComanda(COMS['+i+'])"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Pedido</button>'
         +'</div><div class="ac1"><button class="bt g" onclick="fechaForm('+i+')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h3"/></svg>Fechar conta</button></div></div>';
     });
     var bpd=$('bPed'); if(bpd) bpd.style.display=novoV?'none':'';   /* na tela nova a busca é o campo abaixo dos botões */
