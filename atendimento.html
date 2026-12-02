@@ -386,7 +386,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
       </div>
     </div>
 
-    <div id="p-cats" class="hide"><input class="inp" id="bProd" placeholder="🔎 Buscar produto pelo nome…" oninput="buscaProd()" onkeydown="bKey(event)" autocomplete="off"><button class="bt s bp-bt bpOn hide" type="button" style="margin:8px 0 2px" onclick="bpCam()">▮▯▮▮ Bipar produto</button><div id="lBusca" class="hide"></div><div id="cwrap"><h2>Categorias</h2><div class="grid" id="gCats"></div></div></div>
+    <div id="p-cats" class="hide"><input class="inp" id="bProd" placeholder="🔎 Buscar produto pelo nome…" oninput="buscaProd()" onkeydown="bKey(event)" autocomplete="off"><button class="bt s bp-bt bpOn hide" type="button" style="margin:8px 0 2px" onclick="bpCam()">▮▯▮▮ Bipar produto</button><button class="bt s hide" id="bfBt" type="button" style="margin:8px 0 2px" onclick="bfAbrir()">Buffet · digitar valor</button><div id="lBusca" class="hide"></div><div id="cwrap"><h2>Categorias</h2><div class="grid" id="gCats"></div></div></div>
     <div id="p-prods" class="hide"><button class="voltar" onclick="verCats()">‹ Categorias</button><h2 id="tCat"></h2><div id="lProds"></div></div>
   </div>
 
@@ -796,6 +796,23 @@ function pintaCats(){
     h+='<button class="cat'+(u?'':' sf')+'" '+(u?'style="background-image:url(\''+u+'\')"':'')+' onclick="verCat(\''+esc(g.id)+'\')"><span>'+esc(g.nome)+'</span></button>';
   });
   $('gCats').innerHTML=h||'<p>Nenhum produto cadastrado.</p>';
+  var bf=bfCfg(), bb=$('bfBt'); if(bb){ bb.classList.toggle('hide',!bf); if(bf) bb.textContent='⚖ '+bf.nome+' · digitar valor'; }
+}
+/* ── (382) BUFFET COM VALOR DIGITADO (opção da loja, no painel em Configurações clientes): para quem ainda não usa a balança do LiveFood.
+   O atendente pesa na balança da casa, digita o valor e ele entra na comanda da mesa como uma linha do produto do buffet. O servidor só aceita o valor digitado nesse produto. ── */
+function bfCfg(){ var b=D&&D.cfg&&D.cfg.buffet; return (b&&b.p)?b:null; }
+function bfNum(v){ var n=parseFloat(String(v==null?'':v).replace(/[^0-9.,]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.')); return isFinite(n)?Math.round(n*100)/100:0; }
+function bfAbrir(){
+  var b=bfCfg(); if(!b) return;
+  folha(b.nome,'<label class="l">Valor (R$)</label><input class="inp" id="bfV" inputmode="decimal" autocomplete="off" placeholder="0,00" style="font-size:26px;font-weight:800;text-align:center" onkeydown="if(event.key===\'Enter\')bfAdd()"><label class="l">Observação (opcional)</label><input class="inp" id="bfO" maxlength="60" autocomplete="off" placeholder="Ex.: 0,485 kg" onkeydown="if(event.key===\'Enter\')bfAdd()"><div class="er" id="bfE"></div>','<button class="bt" style="margin:0" onclick="bfAdd()">Adicionar ao pedido</button>');
+  setTimeout(function(){ var i=$('bfV'); if(i){ try{ i.focus(); }catch(e){} } },80);
+}
+function bfAdd(){
+  var b=bfCfg(), i=$('bfV'); if(!b||!i) return; var v=bfNum(i.value);
+  if(!(v>0)||v>5000){ $('bfE').textContent='Digite o valor do buffet.'; return; }
+  CART.push({p:b.p,nome:b.nome,tam:'',sab:[],borda:'',adds:[],obs:String($('bfO').value||'').trim(),qty:1,unit:v,vl:v});
+  try{ navigator.vibrate&&navigator.vibrate(20); }catch(e){}
+  fecha(); cartBar();
 }
 /* ── teclado (computador): Enter encadeia busca → item → Adicionar → Ver pedido → Enviar ── */
 var DESK=false; try{ DESK=matchMedia('(hover:hover) and (pointer:fine)').matches; }catch(e){}
@@ -1119,7 +1136,7 @@ function nfcGravar(){
 }
 function nfcEnvia(uid){
   var m=$('nfbMsg'); if(m) m.textContent='Gravando o pedido…';
-  api('/painel/atend-pedido',comEnvio({modo:COM.modo,nfc:uid,obs:FC.obs,copos:FC.copos||undefined,itens:CART.map(function(i){ return {p:i.p,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty}; })})).then(function(r){
+  api('/painel/atend-pedido',comEnvio({modo:COM.modo,nfc:uid,obs:FC.obs,copos:FC.copos||undefined,itens:CART.map(function(i){ return {p:i.p,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty,vl:i.vl}; })})).then(function(r){
     if(r.ok){
       envioOk();
       var ped={num:r.num,sub:r.sub||0,mesa:r.mesa||'',joia:'',nome:'Cartão ····'+uid.slice(-4),atend:D.usuario,chamar:chamarAtivo()?CHAMAR.trim():'',criado:Date.now(),obs:FC.obs,modo:COM.modo,copos:FC.copos,l:CART.map(function(i){ return {p:i.p,nome:i.nome,qty:i.qty,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs}; })};
@@ -1351,7 +1368,7 @@ var ENVIO={id:'',sig:''};
 function comEnvio(corpo){ if(chamarAtivo()&&CHAMAR.trim()) corpo.chamar=CHAMAR.trim(); var c={},k; for(k in corpo) if(k!=='liberar'&&k!=='geo') c[k]=corpo[k]; var sig=JSON.stringify(c); if(sig!==ENVIO.sig){ ENVIO.sig=sig; ENVIO.id=Date.now().toString(36)+Math.random().toString(36).slice(2,10); } corpo.env=ENVIO.id; return corpo; }
 function envioOk(){ ENVIO.id=''; ENVIO.sig=''; }
 var SEM_REDE='Sem rede agora. Quando a rede voltar, toque de novo: se o pedido já tinha chegado, ele não duplica.';
-function fcCorpo(){ return comEnvio({geo:FC.geo||praiaGeo(),modo:COM.modo,mesa:COM.mesa,joia:COM.joia,obs:FC.obs,liberar:COM.liberar,pagar:FC.forma,tef:FC.tef||undefined,cartao:FC.forma==='cartao_cliente'?FC.cartao:undefined,partes:FC.forma==='misto'?(FC.partes||[]).map(function(pt){ return {f:pt.f,v:pt.v}; }):undefined,copos:FC.copos||undefined,itens:CART.map(function(i){ return {p:i.p,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty}; })}); }
+function fcCorpo(){ return comEnvio({geo:FC.geo||praiaGeo(),modo:COM.modo,mesa:COM.mesa,joia:COM.joia,obs:FC.obs,liberar:COM.liberar,pagar:FC.forma,tef:FC.tef||undefined,cartao:FC.forma==='cartao_cliente'?FC.cartao:undefined,partes:FC.forma==='misto'?(FC.partes||[]).map(function(pt){ return {f:pt.f,v:pt.v}; }):undefined,copos:FC.copos||undefined,itens:CART.map(function(i){ return {p:i.p,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty,vl:i.vl}; })}); }
 function fcPed(){ return {num:0,sub:0,mesa:COM.mesa||'',joia:COM.joia,nome:COM.nome,atend:D.usuario,chamar:chamarAtivo()?CHAMAR.trim():'',criado:Date.now(),obs:FC.obs,modo:COM.modo,copos:FC.copos,l:CART.map(function(i){ return {p:i.p,nome:i.nome,qty:i.qty,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs}; })}; }
 function fcConfirma(){
   var b=$('rzOk'); if(!b||b.disabled) return;
@@ -1380,7 +1397,7 @@ function fcConfirma(){
 function tiraItem(k){ CART.splice(k,1); if(!CART.length){ fecha(); cartBar(); } else { abreCarrinho(); cartBar(); } }
 function enviaPedido(){
   var b=$('pBt'); b.disabled=true; b.textContent='Enviando…'; $('pErr').textContent=''; var cpE=coposVal();   /* (250) copos */
-  api('/painel/atend-pedido',comEnvio({geo:praiaGeo(),modo:COM.modo,mesa:COM.mesa,joia:COM.joia,obs:($('pObs')||{value:''}).value,liberar:COM.liberar,copos:cpE||undefined,itens:CART.map(function(i){ return {p:i.p,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty}; })})).then(function(r){
+  api('/painel/atend-pedido',comEnvio({geo:praiaGeo(),modo:COM.modo,mesa:COM.mesa,joia:COM.joia,obs:($('pObs')||{value:''}).value,liberar:COM.liberar,copos:cpE||undefined,itens:CART.map(function(i){ return {p:i.p,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty,vl:i.vl}; })})).then(function(r){
     if(r.ok){ lpBaixa(r.num); envioOk(); setTimeout(comBusca,600); if(PRAIA&&(FOTOL.img||(GEO.ref||'').trim())) api('/painel/atend-local-foto',{joia:COM.joia,mesa:(r.mesa||COM.mesa),img:FOTOL.img||undefined,obs:(GEO.ref||'').trim()}); FOTOL.img=''; GEO.ref=''; var ped={num:r.num,sub:r.sub||0,mesa:COM.mesa,joia:COM.joia,nome:COM.nome,atend:D.usuario,chamar:chamarAtivo()?CHAMAR.trim():'',criado:Date.now(),obs:($('pObs')||{value:''}).value,modo:COM.modo,copos:cpE,l:CART.map(function(i){ return {p:i.p,nome:i.nome,qty:i.qty,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs}; })}; var avulsoP=COM.avulso, smP=COM.sm; CART=[]; COPOS=null; fecha(); cartBar();
       /* venda do balcão sem cliente: já pergunta como o cliente pagou (ou fica em Comandas, se cobrar depois) · (238) garçom sem mesa e sem cliente: igual, com a taxa do garçom */
       if(avulsoP&&smP&&PRAIA){ toast('Pedido #'+plab(r)+' enviado para a cozinha'); zeraComanda(); if(impOn()) imprimeAuto(ped); return; }
