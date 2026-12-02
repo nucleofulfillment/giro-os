@@ -377,7 +377,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
 </div>
 
 <div id="app" class="hide">
-  <div id="top" data-versao="ATEND-62"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
+  <div id="top" data-versao="ATEND-63"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
   <div id="chip" class="hide"><div class="t"><b id="chipT"></b><small id="chipS"></small></div><button id="nfcChip" class="hide" onclick="nfcChipToggle()" title="Gravar o pedido no cartão NFC do cliente">💳 Cartão NFC: desligado</button><button onclick="trocaComanda()">Trocar</button></div>
 
   <!-- PEDIDO -->
@@ -789,7 +789,9 @@ function comDet(i){
     +'<div class="cm" style="border:0;padding:0;margin:0">'+comPedidos(c,i)+'</div>'
     +(c.servico>0?'<div style="display:flex;justify-content:space-between;font-size:13px;color:var(--mu2)"><span>Serviço do garçom</span><b>'+brl(c.servico)+'</b></div>':'');
   var b=function(a,n){ return '<button class="bt s" type="button" style="flex:1;width:auto;margin:0;padding:11px 4px" onclick="comAcao('+q+',\''+a+'\')">'+n+'</button>'; };
-  folha(comTit(c)||comRot(c).slice(0,2).join(' '),h,'<button class="bt g" type="button" style="margin:0 0 8px" onclick="comAcao('+q+',\'fechar\')">Fechar conta · '+brl(c.total)+'</button><div style="display:flex;gap:8px">'+b('pedido','+ Pedido')+(ehBalM(c.mesa)?'':b('trocar','Trocar mesa'))+(bfCfg()?b('buffet','Buffet'):'')+'</div>');
+  /* (ATEND-63) no celular: + Pedido em cima e Fechar conta embaixo, perto do polegar */
+  var cel=window.innerWidth<900, fch='<button class="bt g" type="button" style="margin:'+(cel?'8px 0 0':'0 0 8px')+'" onclick="comAcao('+q+',\'fechar\')">Fechar conta · '+brl(c.total)+'</button>', acs='<div style="display:flex;gap:8px">'+b('pedido','+ Pedido')+(ehBalM(c.mesa)?'':b('trocar','Trocar mesa'))+(bfCfg()?b('buffet','Buffet'):'')+'</div>';
+  folha(comTit(c)||comRot(c).slice(0,2).join(' '),h,cel?acs+fch:fch+acs);
 }
 function comAcao(k,a){
   var i=comIdx(k); fecha(); if(i<0){ toast('Essa conta não está mais aberta.'); return; }
@@ -984,7 +986,7 @@ function pintaCats(){
 }
 /* ── (382) BUFFET COM VALOR DIGITADO (opção da loja, no painel em Configurações clientes): para quem ainda não usa a balança do LiveFood.
    O atendente pesa na balança da casa, digita o valor e ele entra na comanda da mesa como uma linha do produto do buffet. O servidor só aceita o valor digitado nesse produto. ── */
-function bfCfg(){ var b=D&&D.cfg&&D.cfg.buffet; return (b&&b.p)?b:null; }
+function bfCfg(){ var b=D&&D.cfg&&D.cfg.buffet; return (b&&b.p&&!D.cfg.balanca)?b:null; }   /* (ATEND-63) com a balanca funcionando, o buffet digitado fica oculto */
 function bfNum(v){ var n=parseFloat(String(v==null?'':v).replace(/[^0-9.,]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.')); return isFinite(n)?Math.round(n*100)/100:0; }
 /* (383) BFC = comanda do card em que o buffet é lançado direto (botão Buffet em Comandas). Vazio = entra no pedido que está sendo montado */
 var BFC=null;
