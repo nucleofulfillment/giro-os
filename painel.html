@@ -10957,7 +10957,7 @@ function nfNotasAbrir(ini,fim,manter){
   el('sh-import').querySelector('h3').textContent='Notas das vendas'; abrir('sh-import');
   if(!manter){ el('cd-imp-corpo').innerHTML='<div style="font-size:13px;color:var(--muted)">Carregando…</div>'; NF_MSG=''; }
   fetch(DELTADIS_API+'/painel/nfce/pedidos'+(ini?'?dia='+encodeURIComponent(ini)+'&ini='+encodeURIComponent(ini)+'&fim='+encodeURIComponent(fim||ini):''),{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){
-    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'erro'); NF_INI=d.ini||d.dia; NF_FIM=d.fim||d.dia; NF_DIA=NF_INI; NF_PROD=d.producao?1:0; NF_MAIS=d.mais?1:0; NF_LISTA=d.pedidos||[]; if(!manter) NF_SEL={}; nfNotasPinta();
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'erro'); NF_INI=d.ini||d.dia; NF_FIM=d.fim||d.dia; NF_DIA=NF_INI; NF_PROD=d.producao?1:0; NF_MAIS=d.mais?1:0; NF_LISTA=d.pedidos||[]; if(!manter){ NF_SEL={}; NF_SELA={}; } nfNotasPinta();
   }).catch(function(e){ el('cd-imp-corpo').innerHTML='<div style="margin-bottom:12px"><button class="btn sec sm" type="button" onclick="nfAbrir()">‹ Voltar</button> <button class="btn sec sm" type="button" onclick="nfNotasAbrir(hojeISO(),hojeISO())">Ver hoje</button></div><div style="color:#f87171;font-size:13px">'+esc(e.message||'Não consegui abrir.')+'</div>'; });
 }
 function nfPodeEmitir(p){ return !p.nf||p.nf.status==='REJEITADO'||p.nf.status==='FALHOU'; }
@@ -10989,10 +10989,69 @@ function nfLoteEmitir(){
   };
   prox();
 }
+/* ── (383) NOTAS AUTORIZADAS EM LOTE: seleção própria (não se mistura com a de emitir) para imprimir os cupons ou baixar os XML num arquivo .zip ── */
+var NF_SELA={};
+function nfAut(p){ return !!(p&&p.nf&&p.nf.status==='CONCLUIDO'); }
+function nfSelATodas(lig){ NF_SELA={}; if(lig) NF_LISTA.forEach(function(p){ if(nfVisivel(p)&&nfAut(p)) NF_SELA[p.id]=1; }); nfNotasPinta(); }
+function nfSelAFila(){ return NF_LISTA.filter(function(p){ return NF_SELA[p.id]&&nfVisivel(p)&&nfAut(p); }); }
+function nfSelAConta(){ var n=nfSelAFila().length, a=el('nf-la-i'), b=el('nf-la-x'); if(a){ a.disabled=!n||!!NF_LOTE; a.textContent=n?'Imprimir '+n+(n===1?' cupom':' cupons'):'Imprimir as marcadas'; } if(b){ b.disabled=!n||!!NF_LOTE; b.textContent=n?'Baixar '+n+' XML':'Baixar XML das marcadas'; } return n; }
+function nfLoteFim(L,frase,extra){
+  NF_MSG='<span style="color:#15803d;font-weight:700">'+L.ok+' '+frase+(L.parar&&L.i<L.n?' (parado em '+L.i+' de '+L.n+')':'')+'.</span>'+(extra?'<br>'+extra:'')+(L.erros.length?'<br><span style="color:#b91c1c">'+L.erros.length+(L.erros.length===1?' não foi':' não foram')+': '+L.erros.slice(0,6).map(esc).join(' · ')+(L.erros.length>6?' …':'')+'</span>':'');
+  NF_LOTE=null; NF_SELA={}; nfNotasPinta();
+}
+function nfLoteAnda(L,p,verbo){ var m=el('nf-lote-m'); if(m) m.innerHTML=verbo+' '+L.i+' de '+L.n+' (pedido '+esc(String(p.num))+')… <button class="btn sec sm" type="button" onclick="if(NF_LOTE)NF_LOTE.parar=true">Parar</button>'; }
+/* imprime os cupons marcados, um por vez */
+function nfLoteImprimir(){
+  var fila=nfSelAFila(); if(!fila.length||NF_LOTE) return;
+  if(!window.confirm('Imprimir '+fila.length+(fila.length===1?' cupom':' cupons')+' na impressora da loja?')) return;
+  var L=NF_LOTE={i:0,n:fila.length,ok:0,erros:[],parar:false,semProg:0}; NF_MSG=''; nfNotasPinta();
+  var prox=function(){
+    if(NF_LOTE!==L) return;
+    if(L.parar||L.i>=fila.length){ nfLoteFim(L,L.ok===1?'cupom enviado para a impressora':'cupons enviados para a impressora',L.semProg?'<span style="color:#92400e">O programa de impressão da loja parece desligado: os cupons ficam na fila e saem quando ele for ligado.</span>':''); return; }
+    var p=fila[L.i]; L.i++; nfLoteAnda(L,p,'Imprimindo');
+    fetch(DELTADIS_API+'/painel/nfce/imprimir',{method:'POST',headers:cdHdr(),body:JSON.stringify({pedido:p.id})}).then(function(r){return r.json();}).then(function(d){
+      if(d&&d.ok){ L.ok++; if(!d.programa) L.semProg=1; } else L.erros.push('Pedido '+p.num+': '+((d&&d.mensagem)||'não imprimiu'));
+    }).catch(function(e){ L.erros.push('Pedido '+p.num+': '+(e.message||'sem resposta')); }).then(function(){ setTimeout(prox,350); });
+  };
+  prox();
+}
+/* arquivo .zip sem compressão, montado no navegador (os XML são pequenos) */
+var NF_CRC=null;
+function nfCrc32(u){ var t=NF_CRC, c, n, k; if(!t){ t=NF_CRC=[]; for(n=0;n<256;n++){ c=n; for(k=0;k<8;k++) c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1); t[n]=c>>>0; } } c=0xFFFFFFFF; for(n=0;n<u.length;n++) c=t[(c^u[n])&0xFF]^(c>>>8); return (c^0xFFFFFFFF)>>>0; }
+function nfZip(arqs){
+  var enc=new TextEncoder(), partes=[], central=[], pos=0, tc=0;
+  var cab=function(n){ var b=new Uint8Array(n); return {b:b,v:new DataView(b.buffer)}; };
+  arqs.forEach(function(a){
+    var nome=enc.encode(a.nome), dados=a.dados, crc=nfCrc32(dados), l=cab(30), c=cab(46);
+    l.v.setUint32(0,0x04034b50,true); l.v.setUint16(4,20,true); l.v.setUint16(6,0x0800,true); l.v.setUint16(8,0,true); l.v.setUint16(10,0,true); l.v.setUint16(12,0x21,true); l.v.setUint32(14,crc,true); l.v.setUint32(18,dados.length,true); l.v.setUint32(22,dados.length,true); l.v.setUint16(26,nome.length,true); l.v.setUint16(28,0,true);
+    c.v.setUint32(0,0x02014b50,true); c.v.setUint16(4,20,true); c.v.setUint16(6,20,true); c.v.setUint16(8,0x0800,true); c.v.setUint16(10,0,true); c.v.setUint16(12,0,true); c.v.setUint16(14,0x21,true); c.v.setUint32(16,crc,true); c.v.setUint32(20,dados.length,true); c.v.setUint32(24,dados.length,true); c.v.setUint16(28,nome.length,true); c.v.setUint32(42,pos,true);
+    partes.push(l.b,nome,dados); central.push(c.b,nome); pos+=30+nome.length+dados.length; tc+=46+nome.length;
+  });
+  var f=cab(22); f.v.setUint32(0,0x06054b50,true); f.v.setUint16(8,arqs.length,true); f.v.setUint16(10,arqs.length,true); f.v.setUint32(12,tc,true); f.v.setUint32(16,pos,true);
+  return new Blob(partes.concat(central,[f.b]),{type:'application/zip'});
+}
+function nfXmlNome(p,usados){ var n=p.nf||{}, ch=String(n.chave||'').replace(/\D/g,''), b=ch.length===44?ch:('NFCe-'+String(n.numero||'sem-numero').replace(/[^0-9A-Za-z-]/g,'')+'-pedido-'+String(p.num).replace(/[^0-9A-Za-z-]/g,'')+(p.sub?'-'+p.sub:'')), nome=b+'.xml', k=2; while(usados[nome]){ nome=b+'-'+k+'.xml'; k++; } usados[nome]=1; return nome; }
+/* baixa os XML das notas marcadas e entrega um .zip só */
+function nfLoteXml(){
+  var fila=nfSelAFila(); if(!fila.length||NF_LOTE) return;
+  var L=NF_LOTE={i:0,n:fila.length,ok:0,erros:[],parar:false}, arqs=[], usados={}; NF_MSG=''; nfNotasPinta();
+  var prox=function(){
+    if(NF_LOTE!==L) return;
+    if(L.parar||L.i>=fila.length){
+      if(arqs.length){ var u=URL.createObjectURL(nfZip(arqs)), a=document.createElement('a'); a.href=u; a.download='notas-xml-'+NF_INI+(NF_FIM!==NF_INI?'-a-'+NF_FIM:'')+'.zip'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(u); },60000); }
+      nfLoteFim(L,L.ok===1?'XML baixado':'XML baixados',arqs.length?'Arquivo <b>notas-xml-'+esc(NF_INI)+(NF_FIM!==NF_INI?'-a-'+esc(NF_FIM):'')+'.zip</b> na pasta de downloads.':''); return;
+    }
+    var p=fila[L.i]; L.i++; nfLoteAnda(L,p,'Baixando');
+    fetch(DELTADIS_API+'/painel/nfce/arquivo?tipo=xml&pedido='+encodeURIComponent(p.id),{headers:cdHdr()}).then(function(r){ if(!r.ok) return r.json().then(function(d){ throw new Error((d&&d.mensagem)||'não baixou'); },function(){ throw new Error('não baixou'); }); return r.arrayBuffer(); }).then(function(b){
+      arqs.push({nome:nfXmlNome(p,usados),dados:new Uint8Array(b)}); L.ok++;
+    }).catch(function(e){ L.erros.push('Pedido '+p.num+': '+(e.message||'sem resposta')); }).then(function(){ setTimeout(prox,150); });
+  };
+  prox();
+}
 var NF_ST_TXT={ENVIANDO:['Enviando','#b45309'],FALHOU:['Não enviada','#b91c1c'],ENVIADA:['Em processamento','#b45309'],CONCLUIDO:['Autorizada','#15803d'],REJEITADO:['Recusada','#b91c1c'],DENEGADO:['Negada','#b91c1c'],CANCELANDO:['Cancelando','#b45309'],CANCELADO:['Cancelada','#6b7280']};
 var NF_FORMA_TXT={pix:'Pix',pix_local:'Pix',dinheiro:'Dinheiro',credito:'Crédito',debito:'Débito',cartao:'Cartão',maquina:'Maquininha',link:'Link',misto:'Dividido',conta:'Na conta',cartao_cliente:'Cartão do cliente'};
 function nfNotasPinta(){
-  var formas={}, vis=0, tot=0, sem=0, varios=NF_INI!==NF_FIM, lote=!!NF_LOTE; NF_LISTA.forEach(function(p){ formas[NF_FORMA_TXT[p.forma]||p.forma||'']=1; if(nfVisivel(p)){ vis++; tot+=p.total; if(nfPodeEmitir(p)) sem++; } });
+  var formas={}, vis=0, tot=0, sem=0, aut=0, varios=NF_INI!==NF_FIM, lote=!!NF_LOTE; NF_LISTA.forEach(function(p){ formas[NF_FORMA_TXT[p.forma]||p.forma||'']=1; if(nfVisivel(p)){ vis++; tot+=p.total; if(nfPodeEmitir(p)) sem++; if(nfAut(p)) aut++; } });
   var of='<option value="">Todas as formas</option>'; Object.keys(formas).sort().forEach(function(k){ if(k) of+='<option value="'+esc(k)+'"'+(NF_FIL.forma===k?' selected':'')+'>'+esc(k)+'</option>'; });
   var on=''; [['','Todas as vendas'],['sem','Sem nota'],['aut','Com nota autorizada'],['pend','Recusadas ou não enviadas'],['proc','Em processamento'],['canc','Canceladas']].forEach(function(o){ on+='<option value="'+o[0]+'"'+(NF_FIL.nota===o[0]?' selected':'')+'>'+o[1]+'</option>'; });
   var h='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn sec sm" type="button" onclick="nfAbrir()">‹ Voltar</button><input class="inp" type="date" id="nf-d-ini" value="'+esc(NF_INI)+'" onchange="nfNotasAbrir(this.value,el(\'nf-d-fim\').value<this.value?this.value:el(\'nf-d-fim\').value)" style="margin:0;width:150px"><span style="font-size:12.5px;color:var(--muted)">até</span><input class="inp" type="date" id="nf-d-fim" value="'+esc(NF_FIM)+'" onchange="nfNotasAbrir(el(\'nf-d-ini\').value>this.value?this.value:el(\'nf-d-ini\').value,this.value)" style="margin:0;width:150px"></div>';
@@ -11000,11 +11059,13 @@ function nfNotasPinta(){
   h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><select class="inp" style="margin:0;width:auto;min-width:170px" onchange="NF_FIL.forma=this.value;nfNotasPinta()">'+of+'</select><select class="inp" style="margin:0;width:auto;min-width:200px" onchange="NF_FIL.nota=this.value;nfNotasPinta()">'+on+'</select><span style="font-size:12.5px;color:var(--muted)">'+vis+(vis===1?' venda':' vendas')+' · '+moeda(tot)+' · '+sem+' sem nota</span></div>';
   if(NF_MAIS) h+='<div style="margin-top:8px;font-size:12.5px;color:#92400e">O período tem mais de 1.500 vendas: só as 1.500 mais recentes aparecem. Escolha um período menor.</div>';
   if(sem||lote) h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--s2)"><button class="btn sec sm" type="button" '+(lote?'disabled':'')+' onclick="nfSelTodas(1)">Marcar as '+sem+' sem nota</button><button class="btn sec sm" type="button" '+(lote?'disabled':'')+' onclick="nfSelTodas(0)">Desmarcar</button><button class="btn pri sm" type="button" id="nf-lote-b" onclick="nfLoteEmitir()" style="margin-left:auto">Emitir as marcadas</button></div>';
+  /* (383) notas autorizadas: marcar e imprimir os cupons ou baixar os XML em lote */
+  if(aut) h+='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--s2)"><button class="btn sec sm" type="button" '+(lote?'disabled':'')+' onclick="nfSelATodas(1)">Marcar as '+aut+(aut===1?' autorizada':' autorizadas')+'</button><button class="btn sec sm" type="button" '+(lote?'disabled':'')+' onclick="nfSelATodas(0)">Desmarcar</button><span style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec sm" type="button" id="nf-la-i" onclick="nfLoteImprimir()">Imprimir as marcadas</button><button class="btn pri sm" type="button" id="nf-la-x" onclick="nfLoteXml()">Baixar XML das marcadas</button></span></div>';
   h+='<div id="nf-lote-m" style="font-size:12.5px;line-height:1.5;margin-top:8px">'+(NF_MSG||'')+'</div>';
   if(!vis) h+='<div style="margin-top:14px;font-size:13px;color:var(--muted2)">'+(NF_LISTA.length?'Nenhuma venda com esses filtros.':'Nenhuma venda paga neste período.')+'</div>';
   NF_LISTA.forEach(function(p,i){
     if(!nfVisivel(p)) return;
-    var n=p.nf, st=n?(NF_ST_TXT[n.status]||[n.status,'#6b7280']):null, hr=new Date(p.hora), bt='', ck=nfPodeEmitir(p)?'<input type="checkbox" '+(NF_SEL[p.id]?'checked':'')+(lote?' disabled':'')+' onchange="if(this.checked)NF_SEL[\''+esc(p.id)+'\']=1;else delete NF_SEL[\''+esc(p.id)+'\'];nfSelConta()" style="width:18px;height:18px;flex:none;align-self:center" title="Marcar para emitir em lote">':'';
+    var n=p.nf, st=n?(NF_ST_TXT[n.status]||[n.status,'#6b7280']):null, hr=new Date(p.hora), bt='', ck=nfPodeEmitir(p)?'<input type="checkbox" '+(NF_SEL[p.id]?'checked':'')+(lote?' disabled':'')+' onchange="if(this.checked)NF_SEL[\''+esc(p.id)+'\']=1;else delete NF_SEL[\''+esc(p.id)+'\'];nfSelConta()" style="width:18px;height:18px;flex:none;align-self:center" title="Marcar para emitir em lote">':(nfAut(p)?'<input type="checkbox" '+(NF_SELA[p.id]?'checked':'')+(lote?' disabled':'')+' onchange="if(this.checked)NF_SELA[\''+esc(p.id)+'\']=1;else delete NF_SELA[\''+esc(p.id)+'\'];nfSelAConta()" style="width:18px;height:18px;flex:none;align-self:center" title="Marcar para imprimir ou baixar o XML em lote">':'');
     if(n&&n.status==='ENVIANDO') bt+='<button class="btn sec sm" type="button" onclick="nfNotasAbrir()">Atualizar</button>';
     else if(!n||n.status==='REJEITADO'||n.status==='FALHOU'||n.status==='CANCELADO') bt+=(n&&n.status==='CANCELADO'?'<button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'pdf\')">Ver nota</button> ':'')+'<button class="btn sec sm" type="button" onclick="nfDoc('+i+')">'+(p.doc?'Trocar CPF/CNPJ':'CPF/CNPJ na nota')+'</button> <button class="btn sec sm" type="button" onclick="nfPrevia('+i+')">Conferir</button><button class="btn pri sm" type="button" onclick="nfEmitir('+i+')">'+(n?'Emitir de novo':'Emitir nota')+'</button>';
     else if(n.status==='ENVIADA'||n.status==='CANCELANDO') bt+='<button class="btn sec sm" type="button" onclick="nfStatus('+i+')">Atualizar</button>';
@@ -11014,7 +11075,7 @@ function nfNotasPinta(){
      +((n&&n.mensagem&&n.status!=='CONCLUIDO')?'<div style="font-size:12px;color:var(--muted2);margin-top:6px;line-height:1.4">'+esc(n.mensagem)+'</div>':'')+'<div id="nf-l-'+i+'" style="font-size:12.5px;line-height:1.45"></div></div>';
   });
   var scn=el('sh-import').querySelector('.sh-bd'), tpn=scn?scn.scrollTop:0;
-  el('cd-imp-corpo').innerHTML=h; nfSelConta(); if(scn) scn.scrollTop=tpn;
+  el('cd-imp-corpo').innerHTML=h; nfSelConta(); nfSelAConta(); if(scn) scn.scrollTop=tpn;
   if(NF_FIL.foco){ NF_FIL.foco=0; var bq=el('nf-busca'); if(bq){ bq.focus(); try{ bq.setSelectionRange(bq.value.length,bq.value.length); }catch(e){} } }
 }
 /* (381) CPF ou CNPJ do cliente na nota */
