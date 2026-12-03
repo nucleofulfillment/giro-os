@@ -9407,11 +9407,12 @@ function clAbrir(j){
   var s=CL.lista.filter(function(x){ return String(x.joia)===String(j); })[0]; if(!s) return;
   el('sh-cli').querySelector('h3').textContent='Cliente '+s.joia+' · '+s.nome;
   var st=s.bloqueado?'<div style="background:#fdecec;color:#b91c1c;border-radius:10px;padding:9px 12px;font-weight:700;margin-bottom:12px">⛔ Bloqueado por cobrança vencida · deve '+moeda(s.devendo)+'</div>':(s.devendo>0?'<div style="background:#fff4db;color:#92580a;border-radius:10px;padding:9px 12px;font-weight:700;margin-bottom:12px">Deve '+moeda(s.devendo)+'</div>':'');
-  el('cl-corpo').innerHTML=st+clForm(s,false)+'<div style="font-weight:800;margin:20px 0 8px">💳 Cartão do cliente</div><div id="cl-cart"></div><div style="font-weight:800;margin:20px 0 8px">Pedidos do cliente</div><div id="cl-hist" style="color:var(--muted);font-size:13px">Carregando…</div>';
+  el('cl-corpo').innerHTML=st+clForm(s,false)+'<div style="font-weight:800;margin:20px 0 8px">💳 Cartão do cliente</div><div id="cl-cart"></div><div style="font-weight:800;margin:20px 0 8px">Pedidos do cliente</div><div id="cl-pdf"></div><div id="cl-hist" style="color:var(--muted);font-size:13px">Carregando…</div>';
   abrir('sh-cli'); ccCarregar(j);
   clApi('/painel/atend-cliente?joia='+encodeURIComponent(j)).then(function(d){
     var b=el('cl-hist'); if(!b) return; if(!d||!d.ok){ b.textContent=(d&&d.mensagem)||'Sem histórico.'; return; }
-    var ps=d.pedidos||[]; if(!ps.length){ b.textContent='Nenhum pedido ainda.'; return; }
+    var ps=d.pedidos||[]; if(window.cliPdfPronto) cliPdfPronto(d);   /* relatório em PDF (cliente-pdf.js) */
+    if(!ps.length){ b.textContent='Nenhum pedido ainda.'; return; }
     var nm={aberto:['Em aberto','#f59e0b'],pendurado:['Pendurado','#8b5cf6'],cobranca:['Em cobrança','#ef4444'],pago:['Pago','#16a34a']};
     b.innerHTML=ps.map(function(p){ var sit=nm[p.situacao]||['—','#999'], dt=new Date(p.criado);
       var it=(p.l||[]).map(function(l){ return '<div>'+l.qty+'x '+esc(l.nome)+(l.tam?' ('+esc(l.tam)+')':'')+'</div>'; }).join('')+(p.servico>0?'<div style="color:var(--muted)">Serviço do garçom: '+moeda(p.servico)+'</div>':'');
@@ -12773,6 +12774,7 @@ function cfSeqGrava(id){
 </script>
 
 <script src="live-ajuda.js?v=239"></script>
+<script src="cliente-pdf.js?v=1"></script>
 <script src="bipador.js?v=1"></script>
 <script src="lojas.js"></script>
 <script src="espaco.js"></script>
