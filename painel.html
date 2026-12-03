@@ -5650,7 +5650,11 @@ function pintarPedidos(){
   /* o dia do pedido é o da hora em que ele foi feito (hp); "dia" sozinho podia ser o dia em que o painel recebeu o pedido */
   function passaDia(dia){ if(!dia) return !dIni && !dFim; if(dIni && dia<dIni) return false; if(dFim && dia>dFim) return false; return true; }
   function passaData(p2){ var hp=Number(p2.hp)||0; return passaDia(hp>0?ymdLocal(new Date(hp)):p2.dia); }
-  function passaMs(m){ if(!m.f&&!m.copia) return true; var tm=msTempo(m.x); return passaDia(tm?ymdLocal(new Date(tm)):''); }   /* mesa já encerrada entra pelo dia do pedido; conta ainda aberta aparece sempre */
+  /* pedido de mesa pago ou marcado na conta entra pelo dia em que foi feito, mesmo que ainda esteja "Novo" (ninguém marca o preparo);
+     só a conta ainda aberta fica fora da regra, e ela é de agora: aparece quando o período inclui hoje */
+  var msHoje=(!dIni||dIni<=hojeISO())&&(!dFim||dFim>=hojeISO());
+  function passaX(x){ if(x.status!=='pago'&&x.status!=='marcado') return msHoje; var tm=msTempo(x); return passaDia(tm?ymdLocal(new Date(tm)):''); }
+  function passaMs(m){ return passaX(m.x); }
 
   var stAll=REAL?['todos','coletado','em rota','devolvido','entregue','cancelado']:['todos','aguardando','em rota','tratativa','entregue'],i,j,cont={};
   for(i=0;i<stAll.length;i++) cont[stAll[i]]=0;
@@ -5679,14 +5683,13 @@ function pintarPedidos(){
   fSel.value=fAtual; if(fSel.value!==fAtual) fSel.value='';
   var mFiltro=mSel.value, oFiltro=oSel.value, fFiltro=fSel.value;
 
-  /* (240) Todos também mostra os pedidos de MESA em andamento (contas abertas e pedidos ainda não prontos), quando o período inclui hoje.
+  /* (240) Todos também mostra os pedidos de MESA (contas abertas, quando o período inclui hoje, e pagos/marcados do período).
      Os de mesa já pagos não entram de novo: eles já vêm para esta lista como "Entregue" (origem Mesa) pelo foodImportar */
-  var msHoje=(!dIni||dIni<=hojeISO())&&(!dFim||dFim>=hojeISO());
   var pills='';
-  for(i=0;i<stAll.length;i++){ var qtdP=cont[stAll[i]]; if(stAll[i]==='todos'&&msHoje&&typeof MS!=='undefined'&&MS.ped) qtdP+=msTodos().filter(function(m){ return !m.copia&&passaMs(m); }).length;
+  for(i=0;i<stAll.length;i++){ var qtdP=cont[stAll[i]]; if(stAll[i]==='todos'&&typeof MS!=='undefined'&&MS.ped) qtdP+=msTodos().filter(function(m){ return !m.copia&&passaMs(m); }).length;
     pills+='<span class="pill'+(FILTRO_PD===stAll[i]?' on':'')+'" style="position:relative;overflow:visible" onclick="filtrarPedidos(\''+stAll[i]+'\')">'+(stAll[i]==='todos'?'Todos':stAll[i]==='coletado'?'Na fila':stAll[i]==='cancelado'?'Cancelados':stAll[i][0].toUpperCase()+stAll[i].slice(1))+'<span style="position:absolute;top:-7px;right:-7px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:'+(qtdP>0?'var(--roxo)':'var(--border2)')+';color:'+(qtdP>0?'#fff':'var(--muted2)')+';font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1;box-shadow:0 0 0 2px var(--s1)">'+qtdP+'</span></span>';
   }
-  var qMs=0; if(typeof MS!=='undefined'&&MS.ped){ var ccMs={}; (MS.con||[]).forEach(function(k){ ccMs[k.mesa]=1; }); qMs=(MS.con||[]).length+MS.ped.filter(function(x){ return !msDentroConta(x,ccMs); }).length; }
+  var qMs=0; if(typeof MS!=='undefined'&&MS.ped){ var ccMs={}; (MS.con||[]).forEach(function(k){ ccMs[k.mesa]=1; }); qMs=(msHoje?(MS.con||[]).length:0)+MS.ped.filter(function(x){ return !msDentroConta(x,ccMs)&&passaX(x); }).length; }
   pills+='<span class="pill'+(FILTRO_PD==='mesas'?' on':'')+'" style="position:relative;overflow:visible" onclick="filtrarPedidos(\'mesas\')">MESAS<span style="position:absolute;top:-7px;right:-7px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;background:'+(qMs>0?'var(--roxo)':'var(--border2)')+';color:'+(qMs>0?'#fff':'var(--muted2)')+';font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1">'+qMs+'</span></span>';
   el('pd-pills').innerHTML=pills;
   mbFiltroPd();
@@ -5711,7 +5714,7 @@ function pintarPedidos(){
   }
   /* o pedido mais novo entra no topo (pedido do usuário 09/11); urgentes continuam em cima; entregues/devolvidos por último, também do mais novo ao mais antigo */
   /* em "Todos" é uma lista só: um pedido por linha, do mais novo ao mais antigo, mesa junto com o resto */
-  var unir=FILTRO_PD==='todos'&&msHoje&&!tf&&!mFiltro&&!oFiltro&&!fFiltro&&!ocFiltro;
+  var unir=FILTRO_PD==='todos'&&!tf&&!mFiltro&&!oFiltro&&!fFiltro&&!ocFiltro;
   achados.sort(function(a,b){
     if(FILTRO_PD==='todos') return ((pdHoraMs(b.p)||0)-(pdHoraMs(a.p)||0))||(b.i-a.i);
     var fa=PD_FIM[a.p.st]?1:0, fb=PD_FIM[b.p.st]?1:0; if(fa!==fb) return fa-fb;
@@ -5740,7 +5743,7 @@ function pintarPedidos(){
   if(unir) h=msAvisoFechar()+h;   /* quem pediu a conta fica no topo */
   if(FILTRO_PD==='cancelado') h+=cancHtml(busca);
   if(!h) h='<tr><td colspan="9"><div class="empty">Nenhum pedido encontrado'+(tf?' para esta transportadora':'')+'</div></td></tr>';
-  if(FILTRO_PD==='mesas') h=msPedidosHtml(busca);
+  if(FILTRO_PD==='mesas') h=msPedidosHtml(busca,false,passaX,msHoje);
   try{ el('pd-corpo').parentNode.classList.toggle('tb-ms',FILTRO_PD==='mesas'); }catch(e){}
   el('pd-corpo').innerHTML=h;
 }
@@ -5798,8 +5801,9 @@ function msAvisoFechar(){
   return l.map(function(k){ return '<tr class="ms-conta"><td colspan="6"><b>'+msLocal(k.mesa)+'</b> quer fechar a conta · '+msPedirTx(k.pedir)+'</td><td>'+moeda(k.pago?Math.max(0,Math.round((k.total-k.pago)*100)/100):k.total)+'</td><td colspan="2" style="white-space:nowrap"><button class="btn pri sm" type="button" onclick="msFechaMesa(\''+esc(k.mesa)+'\')">Recebi · fechar mesa</button></td></tr>'; }).join('');
 }
 /* (077) pedidos das MESAS aparecem em Pedidos, no filtro MESAS (lista própria; não mistura com a fila do motoboy) */
-function msPedidosHtml(busca,partes){
+function msPedidosHtml(busca,partes,passa,hoje){
   var h='', ped=((typeof MS!=='undefined'&&MS.ped)||[]).concat((typeof MS!=='undefined'&&MS.serv)||[]), con=(typeof MS!=='undefined'&&MS.con)||[], feito=(typeof MS!=='undefined'&&MS.feito)||[];
+  if(passa){ ped=ped.filter(passa); feito=feito.filter(passa); if(!hoje) con=[]; }   /* o filtro de datas vale também aqui */
   var comConta={}; con.forEach(function(k){ comConta[k.mesa]=1; });
   con.forEach(function(k){ var dela=ped.filter(function(x){ return msDentroConta(x,comConta); }).filter(function(x){ return x.mesa===k.mesa; }); if(busca&&((msBal(k.mesa)?'cliente balcão':'mesa '+k.mesa)+' conta '+dela.map(function(x){ return x.num+' '+x.itens; }).join(' ')).toLowerCase().indexOf(busca)<0) return;
     h+='<tr class="ms-conta"><td><b>'+msLocal(k.mesa)+'</b><br><span style="color:var(--muted);font-size:11.5px">conta aberta · '+k.n+(k.n>1?' pedidos':' pedido')+'</span>'+msRachaHtml(k.pessoas)+'</td><td>—</td><td>'+msOrigem(k.mesa)+'</td><td>—</td><td>—</td><td><div class="ms-selos">'+(k.pessoas&&k.pessoas.length?'<span style="font-size:11.5px;font-weight:800;color:#fff;background:#2563eb;border-radius:10px;padding:2px 9px">'+(k.pessoas.length>1?'Rachada entre '+k.pessoas.length:'Parte paga')+'</span>':'')+(k.pedir?'<span style="font-size:11.5px;font-weight:800;color:#fff;background:#ef4444;border-radius:10px;padding:2px 9px">Quer fechar · '+msPedirTx(k.pedir)+'</span>':(k.pix?'<span style="font-size:12px;color:var(--muted)">Pix em andamento</span>':((k.pessoas&&k.pessoas.length)?'':'<span style="font-size:12px;color:var(--muted)">Consumindo</span>')))+'</div></td><td>'+moeda(k.total)+'</td><td>'+(k.pago?'Falta receber '+moeda(Math.max(0,Math.round((k.total-k.pago)*100)/100)):'Conta aberta')+'</td><td style="white-space:nowrap"><button class="btn pri sm" type="button" onclick="msFechaMesa(\''+esc(k.mesa)+'\')">'+(k.pago?'Recebi o restante · fechar':'Recebi · fechar mesa')+'</button></td></tr>'+dela.map(msPedLinha).join(''); });
@@ -5810,8 +5814,8 @@ function msPedidosHtml(busca,partes){
  if(partes&&x.status==='pago') return; h+=linha(x,false); });   /* em Todos, o pago já aparece pela cópia "Entregue" */
   var hf=''; novo1(feito).forEach(function(x){ if(achou(x)) hf+=linha(x,true); });
   if(partes) return {ativos:h, feitos:hf};
-  if(hf) h+='<tr class="ms-sec"><td colspan="9">Concluídos hoje · pagos e servidos</td></tr>'+hf;
-  return h||'<tr><td colspan="9"><div class="empty">Nenhum pedido de mesa hoje</div></td></tr>';
+  if(hf) h+='<tr class="ms-sec"><td colspan="9">Concluídos · pagos e servidos</td></tr>'+hf;
+  return h||'<tr><td colspan="9"><div class="empty">Nenhum pedido de mesa no período</div></td></tr>';
 }
 /* as cores de tempo andam sozinhas: repinta a lista a cada minuto quando ela está aberta */
 setInterval(function(){ try{ if(typeof PAG!=='undefined' && PAG==='pedidos' && !document.querySelector('.sheet.on')) pintarPedidos(); }catch(e){} }, 60000);
