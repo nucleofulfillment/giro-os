@@ -19,9 +19,10 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 1;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 2;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
+const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
 const SITE = process.env.LF_SITE || 'https://livefood.tec.br/impressao/';
 const PORTA = Number(process.env.LF_PORTA) || 17865;
 const SUFIXO = process.env.LF_PIPE ? '-' + process.env.LF_PIPE : '';
@@ -665,6 +666,22 @@ function balServidor() {
     const cab = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type', 'Access-Control-Allow-Private-Network': 'true', Vary: 'Origin' };
     if (o && origemOk(o)) cab['Access-Control-Allow-Origin'] = o;
     const fim = (d, st) => { res.writeHead(st || 200, cab); res.end(JSON.stringify(d)); };
+    if (u.pathname.indexOf('/balcao/') === 0) {
+      const meu = ['127.0.0.1:' + PORTA, 'localhost:' + PORTA];
+      if (!origemOk(o) || meu.indexOf(String(req.headers.host || '').toLowerCase()) < 0) return fim({ ok: false, mensagem: 'origem não permitida' }, 403);
+      if (req.method === 'OPTIONS') { res.writeHead(204, cab); return res.end(); }
+      if (u.pathname === '/balcao/estado') return fim(estadoBalcao());
+      if (u.pathname === '/balcao/imprimir' && req.method === 'POST' && /^application\/json/i.test(String(req.headers['content-type'] || ''))) return corpoJson(req, 100000).then(async b => {
+        const cfg = lerCfg();
+        if (!configurado(cfg)) return fim({ ok: false, mensagem: 'Falta escolher a impressora no LiveFood Impressora.' });
+        if (String(b.cli || '') !== cfg.cli) return fim({ ok: false, mensagem: 'Este computador imprime para outra loja.' });
+        const r = receberLocal(b, cfg); if (!r.ok) return fim(r);
+        await Promise.race([imprimirLocais(), dorme(7000)]);
+        const falta = locais.fila.some(x => x.id.indexOf(String(b.env) + '-') === 0);
+        fim({ ok: true, impresso: !falta, ja: r.ja || 0 });
+      }).catch(e => { log('Balcão: ' + e.message); try { fim({ ok: false, mensagem: e.message }, 500); } catch (x) {} });
+      return fim({ ok: false, mensagem: 'não encontrado' }, 404);
+    }
     if (u.pathname.indexOf('/balanca/') !== 0) return rotaTela(req, res, u).catch(e => { log('Tela: ' + e.message); try { fim({ ok: false, mensagem: e.message }, 500); } catch (x) {} });
     if (!origemOk(o)) return fim({ ok: false, mensagem: 'origem não permitida' }, 403);
     if (req.method === 'OPTIONS') { res.writeHead(204, cab); return res.end(); }
@@ -702,6 +719,67 @@ function saude(dest, ok, erro) {
   s.quando = Date.now(); if (ok) { s.ok = true; s.falhas = 0; s.erro = ''; } else { s.falhas++; s.erro = erro || ''; }
   return s;
 }
+/* uma impressora recebe um papel de cada vez, venha ele da internet ou do balcão deste computador */
+const vez = new Map();
+function naImpressora(dest, fn) { const p = (vez.get(dest) || Promise.resolve()).then(fn, fn); vez.set(dest, p.catch(() => {})); return p; }
+
+/* ══ BALCÃO SEM INTERNET ══
+   O Atendimento aberto neste computador manda o pedido direto para cá (127.0.0.1) quando a internet cai. O que ainda não saiu no papel
+   fica guardado em disco. O número do envio (env) vai junto na próxima busca da fila, para o sistema não imprimir o mesmo pedido outra vez. */
+const LOCAIS_FILE = path.join(__dirname, 'locais.json');
+const locais = Object.assign({ fila: [], envs: [] }, lerJson(LOCAIS_FILE) || {});
+function gravarLocais() { try { gravarArquivo(LOCAIS_FILE, JSON.stringify(locais)); } catch (e) { log('Não consegui guardar os pedidos do balcão: ' + e.message); } }
+function receberLocal(b, cfg) {
+  const env = String(b.env || ''), lab = String(b.lab || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 12);
+  if (!/^[A-Za-z0-9_-]{6,40}$/.test(env) || !lab) return { ok: false, mensagem: 'Pedido incompleto.' };
+  if (locais.envs.some(x => x.env === env)) return { ok: true, ja: 1 };
+  const t = (v, n) => String(v == null ? '' : v).slice(0, n), p = b.pedido || {}, fila = Array.isArray(b.fila) ? b.fila.slice(0, 4) : [];
+  const novos = [];
+  fila.forEach((x, i) => {
+    x = x || {}; const setor = x.setor === 'bar' ? 'bar' : (x.setor === 'caixa' ? 'caixa' : 'cozinha');
+    const l = (Array.isArray(x.l) ? x.l : []).slice(0, 40).map(y => { y = y || {}; return { nome: t(y.nome, 80), qty: Math.max(1, Math.min(99, parseInt(y.qty, 10) || 1)), tam: t(y.tam, 40), sab: (Array.isArray(y.sab) ? y.sab : []).slice(0, 6).map(s => t(s, 60)), borda: t(y.borda, 60), adds: (Array.isArray(y.adds) ? y.adds : []).slice(0, 12).map(s => t(s, 60)), obs: t(y.obs, 200) }; });
+    if (!l.length) return;
+    const py = { lab, mesa: t(p.mesa, 6), modo: t(p.modo, 12), joia: t(p.joia, 12), nome: t(p.nome, 90), atend: t(p.atend, 40), criado: Number(p.criado) || Date.now(), obs: t(p.obs, 600), empresa: t(p.empresa, 60), l };
+    if (fila.length === 1 && Number(p.total) > 0) py.total = Number(p.total);
+    if (setor === 'bar' && (x.grupo === 'pronta' || x.grupo === 'preparo')) py.grupo = x.grupo;
+    const copos = Math.max(0, Math.min(99, parseInt(x.copos, 10) || 0)); if (copos) py.copos = copos;
+    novos.push({ id: env + '-' + i, setor, lab, p: py });
+  });
+  if (!novos.length) return { ok: false, mensagem: 'Pedido sem itens.' };
+  if (locais.fila.length > 200) return { ok: false, mensagem: 'Muitos pedidos esperando a impressora.' };
+  locais.fila.push(...novos); locais.envs.push({ env, lab, quando: Date.now(), avisado: 0 }); locais.envs = locais.envs.slice(-300); gravarLocais();
+  log('Pedido ' + lab + ' recebido do balcão (sem internet).');
+  return { ok: true };
+}
+let passadaLocal = Promise.resolve();
+function imprimirLocais() { passadaLocal = passadaLocal.then(umaPassadaLocal).catch(e => log('Balcão: ' + e.message)); return passadaLocal; }
+async function umaPassadaLocal() {
+  const cfg = lerCfg(); if (!locais.fila.length || !configurado(cfg) || atualizando) return;
+  const porDestino = new Map();
+  for (const j of locais.fila) { const d = destinoDe(cfg, j.setor); if (!d) continue; if (!porDestino.has(d)) porDestino.set(d, []); porDestino.get(d).push(j); }
+  await Promise.all(Array.from(porDestino, async ([dest, jobs]) => {
+    for (const j of jobs) {
+      est.imprimindo++;
+      try {
+        await naImpressora(dest, () => enviar(dest, montar(j, cfg))); saude(dest, true);
+        locais.fila = locais.fila.filter(x => x.id !== j.id); gravarLocais();
+        est.ultimo = { quando: Date.now(), setor: j.setor, lab: j.lab };
+        log('Impresso ' + String(j.setor).toUpperCase() + ' pedido ' + j.lab + ' em ' + dest + ' (balcão)');
+      } catch (e) {
+        const s = saude(dest, false, e.message); s.falhas = Math.max(s.falhas, 2); s.ok = false;
+        log('ERRO ao imprimir ' + j.setor + ' pedido ' + j.lab + ' em ' + dest + ': ' + e.message + ' (tento de novo)');
+        break;
+      } finally { est.imprimindo--; }
+    }
+  }));
+}
+/* números de envio que o sistema ainda precisa saber que já saíram no papel (continua avisando por 2 minutos depois do primeiro aviso que chegou) */
+function enviosAAvisar() { const ag = Date.now(); return locais.envs.filter(x => ag - x.quando < 72 * 3600000 && (!x.avisado || ag - x.avisado < 120000)).slice(-40); }
+function estadoBalcao() {
+  const cfg = lerCfg() || {};
+  return { ok: true, versao: VERSAO, loja: cfg.cli || '', pronto: configurado(cfg), semNet: !!est.semNet, pendentes: locais.fila.length, setores: SETORES.map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, tem: !!d, falha: !!(h && !h.ok) }; }) };
+}
+
 function montar(j, cfg) {
   const p = j.p || {};
   if (p.tipo === 'nfce') return cupomNfce(Object.assign({}, p, { lab: j.lab }), cfg);
@@ -710,13 +788,15 @@ function montar(j, cfg) {
   return etiqueta(Object.assign({}, p, { setor: j.setor, lab: j.lab }), cfg);
 }
 async function umaRodada(cfg) {
-  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=378');   /* (250) versão: o servidor manda grupo e copos em campos próprios */
+  const avisos = enviosAAvisar();
+  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=378' + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
   if (est.semNet) { log('Conexão voltou.'); est.semNet = false; }
   if (!r.ok) {
     const m = String(r.mensagem || r._h); if (m !== est.recusa) log('Fila recusou: ' + m);
     est.recusa = r._h === 401 ? 'chave' : m; return;
   }
   est.recusa = ''; est.consulta = Date.now();
+  if (avisos.some(x => !x.avisado)) { avisos.forEach(x => { if (!x.avisado) x.avisado = Date.now(); }); gravarLocais(); }
   const baixa = [], porDestino = new Map();
   for (const j of r.jobs || []) {
     if (j.p && j.p.empresa && j.p.lab !== 'TESTE' && j.lab !== 'TESTE') est.empresa = String(j.p.empresa);
@@ -730,7 +810,7 @@ async function umaRodada(cfg) {
     for (const j of jobs) {
       est.imprimindo++;
       try {
-        await enviar(dest, montar(j, cfg)); marcarFeito(j.id); baixa.push(j.id); saude(dest, true);
+        await naImpressora(dest, () => enviar(dest, montar(j, cfg))); marcarFeito(j.id); baixa.push(j.id); saude(dest, true);
         est.ultimo = { quando: Date.now(), setor: j.setor, lab: j.lab };
         log('Impresso ' + String(j.setor).toUpperCase() + ' pedido ' + j.lab + ' em ' + dest);
       } catch (e) {
@@ -747,6 +827,7 @@ async function lacoImpressao() {
     const cfg = lerCfg();
     /* sem impressora escolhida não busca a fila: os pedidos esperam no servidor em vez de se perderem */
     if (configurado(cfg) && !atualizando) {
+      imprimirLocais();
       try { rodando = true; await umaRodada(cfg); }
       catch (e) { if (!est.semNet) { log('Sem conexão com o sistema: ' + (e.cause && e.cause.code ? e.cause.code : e.message)); est.semNet = true; } }
       finally { rodando = false; }
@@ -780,7 +861,7 @@ function situacao() {
   if (!configurado(cfg)) return { cor: 'vermelho', falta: true, titulo: 'Falta escolher a impressora', texto: 'Escolha a impressora da cozinha para os pedidos começarem a sair.', passos: [] };
   if (est.recusa === 'chave') return { cor: 'vermelho', titulo: 'A loja não aceitou este computador', texto: 'A chave de impressão não confere.', passos: ['Abra o painel > Configurações > Impressoras.', 'Baixe o instalador de novo e abra. As impressoras continuam salvas.'] };
   const ruins = SETORES.filter(s => { const x = est.saude[destinoDe(cfg, s)]; return x && !x.ok && (s !== 'fiscal' || cfg.impressoras.fiscal); });
-  if (est.semNet) return { cor: 'vermelho', titulo: 'Sem internet', texto: 'Os pedidos ficam guardados e saem quando a internet voltar.', passos: ['Veja se este computador abre outros sites.', 'Desligue o roteador, espere 30 segundos e ligue de novo.'] };
+  if (est.semNet) return { cor: 'vermelho', titulo: 'Sem internet', texto: atendCfgPc(cfg).on ? 'Os pedidos lançados no Atendimento deste computador continuam saindo. Os outros saem quando a internet voltar.' : 'Os pedidos ficam guardados e saem quando a internet voltar.', passos: ['Veja se este computador abre outros sites.', 'Desligue o roteador, espere 30 segundos e ligue de novo.'] };
   if (ruins.length) {
     const d = destinoDe(cfg, ruins[0]), t = tipoDe(d);
     return { cor: 'vermelho', titulo: 'A impressora ' + (ruins.length === SETORES.filter(s => s !== 'fiscal' || cfg.impressoras.fiscal).length ? '' : ruins.map(s => DE_QUEM[s]).join(', ').replace(/, ([^,]+)$/, ' e $1') + ' ') + 'não responde', texto: 'Os pedidos esperam e saem quando ela voltar. (' + (t === 'rede' ? 'endereço ' : '') + (t === 'usb' ? 'cabo USB' : d) + ')', passos: ['Veja se a impressora está ligada, com papel e com a tampa fechada.', t === 'rede' ? 'Confira o cabo de rede ou o Wi-Fi dela.' : 'Confira o cabo entre a impressora e este computador.', 'Se ela mudou de endereço, toque em Trocar nesse setor.'] };
@@ -794,7 +875,7 @@ function estadoTela() {
   return {
     ok: true, versao: VERSAO, loja: cfg.cli || '', empresa: est.empresa || '', situacao: situacao(),
     setores: SETORES.map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, nome: NOMES[s], destino: d, tipo: d ? tipoDe(d) : '', propria: !!imp[s], segue: imp[s] ? '' : (s === 'fiscal' && imp.caixa ? 'Caixa' : 'Cozinha'), saude: !d || !h ? '' : (h.ok ? 'ok' : 'falha') }; }),
-    ultimo: est.ultimo, busca, linhas: ultimasLinhas(8)
+    ultimo: est.ultimo, busca, atendimento: atendCfgPc(cfg), esperando: locais.fila.length, linhas: ultimasLinhas(8)
   };
 }
 function diagnostico() {
@@ -861,8 +942,8 @@ function confirmarAtualizacao() {
 }
 
 /* ══ TELA E ENDEREÇO LOCAL (só deste computador: 127.0.0.1) ══ */
-function corpoJson(req) {
-  return new Promise(r => { let c = ''; req.on('data', x => { c += x; if (c.length > 4000) req.destroy(); }); req.on('end', () => { try { r(JSON.parse(c || '{}')); } catch (e) { r({}); } }); });
+function corpoJson(req, max) {
+  return new Promise(r => { let c = ''; req.on('data', x => { c += x; if (c.length > (max || 4000)) req.destroy(); }); req.on('end', () => { try { r(JSON.parse(c || '{}')); } catch (e) { r({}); } }); });
 }
 async function rotaTela(req, res, u) {
   const meu = ['127.0.0.1:' + PORTA, 'localhost:' + PORTA], host = String(req.headers.host || '').toLowerCase(), o = req.headers.origin || '';
@@ -884,6 +965,15 @@ async function rotaTela(req, res, u) {
     fim({ ok: true }); log('Reinício pedido na tela.');
     return setTimeout(async () => { while (est.imprimindo) await dorme(300); if (!VIGIADO) { log('Sem o vigia: abra o ícone LiveFood Impressora para ligar de novo.'); } process.exit(10); }, 300);
   }
+  if (u.pathname === '/app/atendimento') {
+    if (!cfg || !cfg.chave) return fim({ ok: false, mensagem: 'Baixe o instalador no painel da loja.' });
+    const antes = cfg.atendimento; cfg.atendimento = { on: !!b.ligar, iniciar: b.iniciar !== false }; gravarCfg(cfg);
+    const r = await atalhoAtendimento();
+    if (!r.ok && b.ligar) { const c = lerCfg(); c.atendimento = antes; gravarCfg(c); return fim({ ok: false, mensagem: r.erro }); }
+    log(b.ligar ? 'Atendimento instalado neste computador' + (cfg.atendimento.iniciar ? ' (abre junto com o Windows).' : '.') : 'Atendimento retirado deste computador.');
+    return fim({ ok: true });
+  }
+  if (u.pathname === '/app/atendimento-abrir') { abrirAtendimento(); return fim({ ok: true }); }
   const setor = String(b.setor || ''); if (SETORES.indexOf(setor) < 0 || !cfg) return fim({ ok: false, mensagem: 'Baixe o instalador no painel da loja.' });
   if (u.pathname === '/app/impressora') {
     cfg.impressoras = cfg.impressoras || {};
@@ -958,12 +1048,17 @@ input{font-family:inherit;font-size:20px;padding:11px 12px;border:2px solid #D8D
 .aviso{border-radius:12px;padding:12px;margin-top:10px;font-size:14.5px;font-weight:600;line-height:1.45}
 .aviso.erro{background:#FDE8E7;color:#9B1C1C}.aviso.bom{background:#DCFCE7;color:#14532D}.aviso.atencao{background:#FEF3C7;color:#6B4A00}
 .aviso .digitar button{flex:1}
+.atend{background:#fff;border:2px solid #BBE5C8;border-radius:14px;padding:14px;margin-top:14px}
+.atend h2{margin:0 0 4px;font-size:18px}.atend p{margin:0 0 10px;font-size:14px;color:#5F5650;line-height:1.45}
+.atend label{display:flex;gap:10px;align-items:center;font-size:15px;font-weight:700;margin:0 0 12px;cursor:pointer}.atend input{flex:none;min-width:0;width:22px;height:22px;accent-color:#15803D}
+.atend .l{display:flex;gap:8px;flex-wrap:wrap}.atend .l button{flex:1}
 textarea{width:100%;height:230px;font-family:Consolas,monospace;font-size:12px;border:1px solid #D8D0C9;border-radius:10px;padding:10px;resize:vertical}
 </style></head><body>
 <main>
 <header><b>livefood</b><span>Impressora</span><small id="loja"></small></header>
 <section id="status" class="status amarelo"><div class="t"><div class="i">…</div><div><h1>Ligando…</h1></div></div></section>
 <div id="setores"></div>
+<div id="atend"></div>
 <div class="acoes">
 <button onclick="trocar('cozinha',true)">🔎 Procurar impressoras</button>
 <button onclick="reiniciar()">🔄 Reiniciar o programa</button>
@@ -1018,11 +1113,23 @@ function pintar(){
         +'<button '+(x.destino?'':'disabled')+' onclick="testar(\''+x.id+'\',this)">Imprimir teste</button><button class="pri" onclick="trocar(\''+x.id+'\')">'+(x.destino?'Trocar':'Escolher')+'</button></div>';
     }).join('');
   }
+  pintarAtend();
   $('loja').innerHTML=esc(E.empresa||(E.loja?'Loja '+E.loja:''))+'<br>versão '+E.versao;
   $('linhas').innerHTML=E.linhas.slice().reverse().map(function(l){ return '<div>'+esc(l)+'</div>'; }).join('');
   if(setor) pintarBusca();
   if(s.falta&&!abriuSozinho){ abriuSozinho=true; trocar('cozinha',true); }
 }
+var atTela='', atMsg='';
+function pintarAtend(){
+  var a=E.atendimento||{}, h;
+  if(!a.on) h='<div class="atend"><h2>🖥️ Este computador é o balcão?</h2><p>Instale o Atendimento aqui: ele ganha um ícone próprio, a tela atualiza sozinha e os pedidos lançados neste computador saem na impressora <b>mesmo sem internet</b>.</p><div class="l"><button class="ok" onclick="atend(true,true)">Instalar o Atendimento neste computador</button></div>';
+  else h='<div class="atend"><h2>🖥️ Atendimento instalado ✓</h2><p>Use o ícone verde <b>LiveFood Atendimento</b> na área de trabalho. Entre com o e-mail e a senha uma vez, com internet.</p><label><input type="checkbox" '+(a.iniciar?'checked':'')+' onchange="atend(true,this.checked)"> Abrir sozinho quando ligar o computador</label><div class="l"><button class="ok" onclick="api(\'atendimento-abrir\',{})">Abrir o Atendimento agora</button><button onclick="if(confirm(\'Tirar o ícone do Atendimento deste computador?\')) atend(false,false)">Tirar</button></div>';
+  if(E.esperando) h+='<div class="aviso atencao">'+E.esperando+' papel(is) do balcão esperando a impressora.</div>';
+  if(atMsg) h+='<div class="aviso erro">'+esc(atMsg)+'</div>';
+  h+='</div>';
+  if(h!==atTela){ atTela=h; $('atend').innerHTML=h; }
+}
+function atend(ligar,iniciar){ atMsg=''; api('atendimento',{ligar:ligar,iniciar:iniciar}).then(function(d){ if(!d.ok) atMsg=d.mensagem||'Não consegui.'; atTela=''; atualizar(); }).catch(function(){ atMsg='O programa não respondeu.'; atTela=''; }); }
 function parado(){
   ultimaTela='';
   $('status').className='status vermelho';
@@ -1228,11 +1335,11 @@ function ligarVigia() {
   if (!fs.existsSync(WSCRIPT()) || !fs.existsSync(vbs)) return direto();
   const p = cp.spawn(WSCRIPT(), ['//B', '//Nologo', vbs], { detached: true, stdio: 'ignore' }); p.on('error', direto); p.unref();
 }
-function iconeIco() {
+function iconeIco(fundo) {
   const N = 64, px = Buffer.alloc(N * N * 4);
   const ret = (x0, y0, x1, y1, r, cor) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const dx = Math.max(x0 + r - x - 0.5, 0, x + 0.5 - (x1 - r)), dy = Math.max(y0 + r - y - 0.5, 0, y + 0.5 - (y1 - r)); if (dx * dx + dy * dy > r * r) continue; px.set([cor[0], cor[1], cor[2], 255], (y * N + x) * 4); } };
   const laranja = [255, 90, 0], branco = [255, 255, 255], escuro = [60, 30, 15];
-  ret(0, 0, 64, 64, 14, laranja); ret(19, 9, 45, 24, 2, branco); ret(10, 22, 54, 45, 6, escuro); ret(18, 35, 46, 56, 2, branco); ret(23, 41, 41, 43, 0, laranja); ret(23, 47, 36, 49, 0, laranja); ret(44, 27, 49, 31, 2, [34, 197, 94]);
+  ret(0, 0, 64, 64, 14, fundo || laranja); ret(19, 9, 45, 24, 2, branco); ret(10, 22, 54, 45, 6, escuro); ret(18, 35, 46, 56, 2, branco); ret(23, 41, 41, 43, 0, laranja); ret(23, 47, 36, 49, 0, laranja); ret(44, 27, 49, 31, 2, [34, 197, 94]);
   const zlib = require('zlib'), tab = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
   const crc = b => { let c = 0xFFFFFFFF; for (const x of b) c = tab[(c ^ x) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
   const parte = (t, d) => { const c = Buffer.concat([Buffer.from(t), d]), o = Buffer.alloc(d.length + 12); o.writeUInt32BE(d.length, 0); c.copy(o, 4); o.writeUInt32BE(crc(c), d.length + 8); return o; };
@@ -1254,6 +1361,7 @@ async function criarAtalhos() {
   /* o ícone abre a janela primeiro (aparece na hora, mesmo em computador lento) e liga o programa se estiver desligado */
   gravarVbs(path.join(__dirname, 'abrir.vbs'), ['Set s = CreateObject("WScript.Shell")', 's.Run ' + vb(nav ? '"' + nav + '" "--app=' + url + '" --window-size=620,940' : '"' + CARREGANDO() + '"') + ', 1, False'].concat(ligar.slice(1)));
   const temWs = fs.existsSync(WSCRIPT());
+  if (atendCfgPc(lerCfg()).on) { try { await atalhoAtendimento(); } catch (e) { log('Atalho do Atendimento: ' + e.message); } }
   try {
     const ini = pastaIniciar(); fs.mkdirSync(ini, { recursive: true });
     ['LiveFood Impressao.bat', 'LiveFood Impressora.cmd'].forEach(f => { try { fs.unlinkSync(path.join(ini, f)); } catch (e) {} });
@@ -1274,6 +1382,37 @@ async function criarAtalhos() {
     return r.ok;
   }
   return false;
+}
+/* ── ATENDIMENTO NESTE COMPUTADOR: ícone próprio, em janela própria, e (se quiser) abrindo junto com o Windows ── */
+const atendCfgPc = c => Object.assign({ on: false, iniciar: true }, c && c.atendimento);
+function linhasAbrirAtend() {
+  const nav = navegador(), lig = ['s.CurrentDirectory = ' + vb(__dirname), 's.Run ' + vb('"' + process.execPath + '" "' + path.join(__dirname, 'vigia.js') + '"') + ', 0, False'];
+  /* liga a impressão antes (se já estiver ligada, nada acontece) e abre o Atendimento numa janela sem barra de endereço */
+  return ['Set s = CreateObject("WScript.Shell")'].concat(lig, ['s.Run ' + vb(nav ? '"' + nav + '" "--app=' + SITE_ATEND + '" --start-maximized' : '"' + SITE_ATEND + '"') + ', 1, False']);
+}
+async function atalhoAtendimento() {
+  if (!fs.existsSync(WSCRIPT())) return { ok: false, erro: 'Este Windows não deixa criar o ícone. Abra o Atendimento pelo navegador em ' + SITE_ATEND };
+  const a = atendCfgPc(lerCfg()), abre = path.join(__dirname, 'atendimento.vbs'), ico = path.join(__dirname, 'livefood-atendimento.ico');
+  const noInicio = path.join(pastaIniciar(), 'LiveFood Atendimento.vbs');
+  if (a.on) { fs.writeFileSync(ico, iconeIco([21, 128, 61])); gravarVbs(abre, linhasAbrirAtend()); }
+  try {
+    if (a.on && a.iniciar) { fs.mkdirSync(pastaIniciar(), { recursive: true }); const l = linhasAbrirAtend(); gravarVbs(noInicio, ['WScript.Sleep 6000'].concat(l)); }
+    else if (fs.existsSync(noInicio)) fs.unlinkSync(noInicio);
+  } catch (e) { return { ok: false, erro: 'Não consegui mexer na pasta Iniciar: ' + e.message }; }
+  const tmp = path.join(__dirname, 'atalho-atend.vbs');
+  const cab = ['Set s = CreateObject("WScript.Shell")', 'pasta = ' + (process.env.LF_DESKTOP ? vb(process.env.LF_DESKTOP) : 's.SpecialFolders("Desktop")'), 'alvo = pasta & "\\LiveFood Atendimento.lnk"'];
+  gravarVbs(tmp, cab.concat(a.on ? ['Set a = s.CreateShortcut(alvo)', 'a.TargetPath = ' + vb(WSCRIPT()), 'a.Arguments = ' + vb('//B //Nologo "' + abre + '"'), 'a.WorkingDirectory = ' + vb(__dirname), 'a.IconLocation = ' + vb(ico + ',0'), 'a.Description = "Atendimento do LiveFood"', 'a.Save']
+    : ['Set f = CreateObject("Scripting.FileSystemObject")', 'If f.FileExists(alvo) Then f.DeleteFile alvo']));
+  const r = await comando(path.join(sysDir(), 'cscript.exe'), ['//B', '//Nologo', tmp], 60000);
+  try { fs.unlinkSync(tmp); } catch (e) {}
+  if (!r.ok) { log('Não consegui criar o ícone do Atendimento: ' + r.erro); return { ok: false, erro: 'Não consegui criar o ícone na área de trabalho.' }; }
+  return { ok: true };
+}
+function abrirAtendimento() {
+  if (process.env.LF_SEMJANELA) return;
+  const nav = navegador();
+  const p = nav ? cp.spawn(nav, ['--app=' + SITE_ATEND, '--start-maximized'], { detached: true, stdio: 'ignore' }) : cp.spawn('cmd', ['/c', 'start', '', SITE_ATEND], { detached: true, stdio: 'ignore', windowsHide: true });
+  p.on('error', e => log('Não consegui abrir o Atendimento: ' + e.message)); p.unref();
 }
 const portaLivre = () => new Promise(r => { const s = net.createServer(); s.once('error', () => r(false)); s.listen(PORTA, '127.0.0.1', () => s.close(() => r(true))); });
 /* desliga o programa que já estava ligado (o antigo, da tela preta, ou uma versão anterior deste) para nunca imprimir em dobro */
@@ -1332,7 +1471,7 @@ async function configurar() {
   await instalar(ch.cli, ch.chave);
 }
 
-module.exports = { VERSAO, etiqueta, ticketCliente, comandaBuffet, cupomNfce, enviar, portasCom, impressorasUsb, normalizar, destinoDe, escolherPacote, assinaturaConfere, iconeIco };
+module.exports = { VERSAO, receberLocal, etiqueta, ticketCliente, comandaBuffet, cupomNfce, enviar, portasCom, impressorasUsb, normalizar, destinoDe, escolherPacote, assinaturaConfere, iconeIco };
 if (require.main === module) {
   const a = process.argv.slice(2), sair = p => p.then(() => process.exit(0)).catch(e => { log('Erro: ' + e.message); console.log('\n  Nao consegui terminar: ' + e.message); process.exit(1); });
   if (a[0] === '--servico') rodar(true);
