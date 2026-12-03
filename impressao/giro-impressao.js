@@ -674,7 +674,7 @@ function balServidor() {
       if (u.pathname === '/balcao/estado') return fim(estadoBalcao());
       if (u.pathname === '/balcao/imprimir' && req.method === 'POST' && /^application\/json/i.test(String(req.headers['content-type'] || ''))) return corpoJson(req, 100000).then(async b => {
         const cfg = lerCfg();
-        if (!configurado(cfg)) return fim({ ok: false, mensagem: 'Falta escolher a impressora no LiveFood Impressora.' });
+        if (!configurado(cfg)) return fim({ ok: false, mensagem: 'Falta escolher a impressora: toque em 🖨️ Impressoras no alto do Atendimento.' });
         if (String(b.cli || '') !== cfg.cli) return fim({ ok: false, mensagem: 'Este computador imprime para outra loja.' });
         const r = receberLocal(b, cfg); if (!r.ok) return fim(r);
         await Promise.race([imprimirLocais(), dorme(7000)]);
@@ -971,6 +971,7 @@ async function rotaTela(req, res, u) {
     const antes = cfg.atendimento; cfg.atendimento = { on: !!b.ligar, iniciar: b.iniciar !== false }; gravarCfg(cfg);
     const r = await atalhoAtendimento();
     if (!r.ok && b.ligar) { const c = lerCfg(); c.atendimento = antes; gravarCfg(c); return fim({ ok: false, mensagem: r.erro }); }
+    await atalhoImpressora(!b.ligar);
     log(b.ligar ? 'Atendimento instalado neste computador' + (cfg.atendimento.iniciar ? ' (abre junto com o Windows).' : '.') : 'Atendimento retirado deste computador.');
     return fim({ ok: true });
   }
@@ -1123,8 +1124,8 @@ function pintar(){
 var atTela='', atMsg='';
 function pintarAtend(){
   var a=E.atendimento||{}, h;
-  if(!a.on) h='<div class="atend"><h2>🖥️ Este computador é o balcão?</h2><p>Instale o Atendimento aqui: ele ganha um ícone próprio, a tela atualiza sozinha e os pedidos lançados neste computador saem na impressora <b>mesmo sem internet</b>.</p><div class="l"><button class="ok" onclick="atend(true,true)">Instalar o Atendimento neste computador</button></div>';
-  else h='<div class="atend"><h2>🖥️ Atendimento instalado ✓</h2><p>Use o ícone verde <b>LiveFood Atendimento</b> na área de trabalho. Entre com o e-mail e a senha uma vez, com internet.</p><label><input type="checkbox" '+(a.iniciar?'checked':'')+' onchange="atend(true,this.checked)"> Abrir sozinho quando ligar o computador</label><div class="l"><button class="ok" onclick="api(\'atendimento-abrir\',{})">Abrir o Atendimento agora</button><button onclick="if(confirm(\'Tirar o ícone do Atendimento deste computador?\')) atend(false,false)">Tirar</button></div>';
+  if(!a.on) h='<div class="atend"><h2>🖥️ Este computador é o balcão?</h2><p>Instale o Atendimento aqui: o computador fica com um ícone só (as impressoras abrem por dentro dele), a tela atualiza sozinha e os pedidos lançados neste computador saem na impressora <b>mesmo sem internet</b>.</p><div class="l"><button class="ok" onclick="atend(true,true)">Instalar o Atendimento neste computador</button></div>';
+  else h='<div class="atend"><h2>🖥️ Atendimento instalado ✓</h2><p>Use o ícone verde <b>LiveFood Atendimento</b> na área de trabalho. Para voltar a esta tela, toque em <b>🖨️ Impressoras</b> no alto do Atendimento. Entre com o e-mail e a senha uma vez, com internet.</p><label><input type="checkbox" '+(a.iniciar?'checked':'')+' onchange="atend(true,this.checked)"> Abrir sozinho quando ligar o computador</label><div class="l"><button class="ok" onclick="api(\'atendimento-abrir\',{})">Abrir o Atendimento agora</button><button onclick="if(confirm(\'Tirar o Atendimento deste computador? O ícone LiveFood Impressora volta para a área de trabalho.\')) atend(false,false)">Tirar</button></div>';
   if(E.esperando) h+='<div class="aviso atencao">'+E.esperando+' papel(is) do balcão esperando a impressora.</div>';
   if(atMsg) h+='<div class="aviso erro">'+esc(atMsg)+'</div>';
   h+='</div>';
@@ -1134,7 +1135,7 @@ function atend(ligar,iniciar){ atMsg=''; api('atendimento',{ligar:ligar,iniciar:
 function parado(){
   ultimaTela='';
   $('status').className='status vermelho';
-  $('status').innerHTML='<div class="t"><div class="i">!</div><div><h1>O programa está desligado</h1><p>Se você acabou de reiniciar, aguarde um instante.</p></div></div><ol><li>Feche esta janela.</li><li>Abra o ícone <b>LiveFood Impressora</b> na área de trabalho.</li><li>Se não voltar, reinicie o computador.</li></ol>';
+  $('status').innerHTML='<div class="t"><div class="i">!</div><div><h1>O programa está desligado</h1><p>Se você acabou de reiniciar, aguarde um instante.</p></div></div><ol><li>Feche esta janela.</li><li>Abra o ícone <b>LiveFood '+(E&&E.atendimento&&E.atendimento.on?'Atendimento':'Impressora')+'</b> na área de trabalho.</li><li>Se não voltar, reinicie o computador.</li></ol>';
 }
 function atualizar(){ return api('estado').then(function(d){ E=d; pintar(); }).catch(parado); }
 function laco(){ atualizar().then(function(){ setTimeout(laco,setor?900:2500); }); }
@@ -1235,7 +1236,7 @@ h1{font-size:24px;margin:0 0 10px}p{font-size:17px;line-height:1.5;color:#5F5650
 <b class="m">livefood</b><i></i>
 <h1>Ligando a impressora…</h1>
 <p>Aguarde. Em computador lento pode levar um minuto.<br>Não precisa abrir de novo.</p>
-<div id="ajuda"><b>Está demorando demais?</b><ol><li>Feche esta janela.</li><li>Reinicie o computador.</li><li>Abra o ícone <b>LiveFood Impressora</b>.</li><li>Se continuar assim, baixe o instalador no painel: Configurações &gt; Impressoras.</li></ol></div>
+<div id="ajuda"><b>Está demorando demais?</b><ol><li>Feche esta janela.</li><li>Reinicie o computador.</li><li>Abra de novo o ícone do LiveFood na área de trabalho.</li><li>Se continuar assim, baixe o instalador no painel: Configurações &gt; Aplicativos.</li></ol></div>
 </div>
 <script>
 var U='http://127.0.0.1:__PORTA__/';
@@ -1362,7 +1363,8 @@ async function criarAtalhos() {
   /* o ícone abre a janela primeiro (aparece na hora, mesmo em computador lento) e liga o programa se estiver desligado */
   gravarVbs(path.join(__dirname, 'abrir.vbs'), ['Set s = CreateObject("WScript.Shell")', 's.Run ' + vb(nav ? '"' + nav + '" "--app=' + url + '" --window-size=620,940' : '"' + CARREGANDO() + '"') + ', 1, False'].concat(ligar.slice(1)));
   const temWs = fs.existsSync(WSCRIPT());
-  if (atendCfgPc(lerCfg()).on) { try { await atalhoAtendimento(); } catch (e) { log('Atalho do Atendimento: ' + e.message); } }
+  let atendOk = false;
+  if (atendCfgPc(lerCfg()).on) { try { atendOk = (await atalhoAtendimento()).ok; } catch (e) { log('Atalho do Atendimento: ' + e.message); } }
   try {
     const ini = pastaIniciar(); fs.mkdirSync(ini, { recursive: true });
     ['LiveFood Impressao.bat', 'LiveFood Impressora.cmd'].forEach(f => { try { fs.unlinkSync(path.join(ini, f)); } catch (e) {} });
@@ -1370,19 +1372,22 @@ async function criarAtalhos() {
     else fs.writeFileSync(path.join(ini, 'LiveFood Impressora.cmd'), ['@echo off', 'chcp 65001 >nul', 'start "" /min "' + node + '" "' + vigia + '"', ''].join('\r\n'));
   } catch (e) { log('Não consegui ligar junto com o Windows: ' + e.message); }
   try { fs.unlinkSync(path.join(__dirname, 'iniciar.bat')); } catch (e) {}
-  if (temWs) {
-    const tmp = path.join(__dirname, 'atalho.vbs');
-    gravarVbs(tmp, ['Set s = CreateObject("WScript.Shell")',
-      'pasta = ' + (process.env.LF_DESKTOP ? vb(process.env.LF_DESKTOP) : 's.SpecialFolders("Desktop")'),
-      'Set a = s.CreateShortcut(pasta & "\\LiveFood Impressora.lnk")',
-      'a.TargetPath = ' + vb(WSCRIPT()), 'a.Arguments = ' + vb('//B //Nologo "' + path.join(__dirname, 'abrir.vbs') + '"'),
-      'a.WorkingDirectory = ' + vb(__dirname), 'a.IconLocation = ' + vb(ico + ',0'), 'a.Description = "Tela da impressora do LiveFood"', 'a.Save']);
-    const r = await comando(path.join(sysDir(), 'cscript.exe'), ['//B', '//Nologo', tmp], 60000);
-    try { fs.unlinkSync(tmp); } catch (e) {}
-    if (!r.ok) log('Não consegui criar o ícone na área de trabalho: ' + r.erro);
-    return r.ok;
-  }
-  return false;
+  /* se o ícone do Atendimento não saiu, o da Impressora fica: o computador nunca termina sem ícone */
+  const ic = await atalhoImpressora(!atendOk);
+  return atendOk || ic;
+}
+/* ícone da Impressora na área de trabalho. No computador do balcão ele não aparece: as impressoras abrem por dentro do Atendimento */
+async function atalhoImpressora(mostrar) {
+  if (!fs.existsSync(WSCRIPT())) return false;
+  const ico = path.join(__dirname, 'livefood-impressora.ico'), tmp = path.join(__dirname, 'atalho.vbs');
+  const cab = ['Set s = CreateObject("WScript.Shell")', 'pasta = ' + (process.env.LF_DESKTOP ? vb(process.env.LF_DESKTOP) : 's.SpecialFolders("Desktop")'), 'alvo = pasta & "\\LiveFood Impressora.lnk"'];
+  gravarVbs(tmp, cab.concat(mostrar ? ['Set a = s.CreateShortcut(alvo)', 'a.TargetPath = ' + vb(WSCRIPT()), 'a.Arguments = ' + vb('//B //Nologo "' + path.join(__dirname, 'abrir.vbs') + '"'),
+    'a.WorkingDirectory = ' + vb(__dirname), 'a.IconLocation = ' + vb(ico + ',0'), 'a.Description = "Tela da impressora do LiveFood"', 'a.Save']
+    : ['Set f = CreateObject("Scripting.FileSystemObject")', 'If f.FileExists(alvo) Then f.DeleteFile alvo']));
+  const r = await comando(path.join(sysDir(), 'cscript.exe'), ['//B', '//Nologo', tmp], 60000);
+  try { fs.unlinkSync(tmp); } catch (e) {}
+  if (!r.ok) log('Não consegui mexer no ícone da Impressora: ' + r.erro);
+  return r.ok;
 }
 /* ── ATENDIMENTO NESTE COMPUTADOR: ícone próprio, em janela própria, e (se quiser) abrindo junto com o Windows ── */
 const atendCfgPc = c => Object.assign({ on: false, iniciar: true }, c && c.atendimento);
@@ -1453,7 +1458,7 @@ async function instalar(cli, chave, app) {
     /* sem impressora escolhida ainda: a tela da impressora abre por cima, para terminar a instalação */
     if (!cfg.impressoras.cozinha) { await dorme(2500); abrirTela(); }
   } else abrirTela();
-  console.log('\n  Pronto! ' + (icone ? 'Use o icone "' + (app === 'atendimento' ? 'LiveFood Atendimento' : 'LiveFood Impressora') + '" na area de trabalho.' : 'A tela vai abrir agora.'));
+  console.log('\n  Pronto! ' + (icone ? 'Use o icone "' + (atendCfgPc(cfg).on ? 'LiveFood Atendimento' : 'LiveFood Impressora') + '" na area de trabalho.' : 'A tela vai abrir agora.'));
   await dorme(1500);
 }
 /* chamado sem opção: é o iniciar.bat da instalação antiga (ou alguém abrindo o arquivo na mão) */

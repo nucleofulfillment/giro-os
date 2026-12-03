@@ -1,5 +1,5 @@
 /* (ATEND-72) BALCÃO SEM INTERNET
-   Vale só no computador do balcão, onde o Atendimento foi instalado pelo LiveFood Impressora (o ícone abre com ?pc=1).
+   Vale só no computador do balcão, onde o Atendimento foi instalado (o ícone abre com ?pc=1).
    Celular e maquininha continuam exatamente como antes.
    • A tela abre mesmo sem internet (atend-sw.js guarda as páginas; o cardápio e as mesas já ficam guardados).
    • Pedido lançado sem internet: fica guardado neste computador com um número provisório (L1, L2...), sai na hora na impressora
@@ -19,10 +19,33 @@ var SN={falhas:0,indo:0,prog:null,acabou:null,feito:false}, api0=null;
 
 window.semNetInicio=function(){
   if(!ligado()||SN.feito) return; SN.feito=true;
-  envolve(); apoio(); progVe(); setInterval(progVe,20000); setInterval(sinc,8000); setInterval(pinta,2000);
+  botao(); envolve(); apoio(); progVe(); setInterval(progVe,20000); setInterval(sinc,8000); setInterval(pinta,2000);
   window.addEventListener('online',function(){ SN.falhas=0; pinta(); setTimeout(sinc,800); });
   window.addEventListener('offline',function(){ SN.falhas=2; pinta(); });
 };
+
+/* ── impressoras: a tela de configuração é a do próprio programa deste computador, aberta numa janelinha por cima ── */
+function botao(){
+  if($('btImp')) return;
+  var ref=$('btPos'); if(!ref) return;
+  var b=document.createElement('button'); b.id='btImp'; b.type='button'; b.title='Configurar as impressoras'; b.setAttribute('aria-label','Configurar as impressoras');
+  b.style.cssText='flex:none;position:relative;font-size:14px;font-weight:800;padding:6px 10px;white-space:nowrap';
+  b.innerHTML='🖨️<span class="sn-rot"> Impressoras</span><i id="btImpP" style="display:none;position:absolute;top:-3px;right:-3px;width:11px;height:11px;border-radius:50%;background:#F59E0B;border:2px solid #fff"></i>';
+  b.onclick=impressoras;
+  var s=document.createElement('style'); s.textContent='@media (max-width:760px){#btImp .sn-rot{display:none}}'; document.head.appendChild(s);
+  ref.parentNode.insertBefore(b,ref);
+}
+function abreTela(){
+  var w=window.open('http://127.0.0.1:'+PORTA+'/','lfImpressoras','width=640,height=900');
+  if(w){ try{ w.focus(); }catch(e){} } else toast('O navegador bloqueou a janela das impressoras. Permita pop-ups deste site.');
+  setTimeout(progVe,4000);
+}
+function impressoras(){
+  if(SN.prog!==false){ abreTela(); return; }
+  folha('Impressão desligada','<p style="font-size:15px;line-height:1.5">Não achei o programa de impressão ligado neste computador. <b>Feche o Atendimento e abra de novo pelo ícone verde</b> na área de trabalho. Se não resolver, reinicie o computador.</p>','<button class="bt" style="margin:0 0 8px" onclick="fecha();semNetImpressoras()">Tentar abrir mesmo assim</button><button class="bt s" style="margin:0" onclick="fecha()">Fechar</button>');
+  progVe();
+}
+window.semNetImpressoras=abreTela;
 
 /* ── fila guardada neste computador ── */
 function chave(){ return 'at_sn_fila_'+CLI; }
@@ -144,10 +167,11 @@ function pinta(){
   if(ruim){ t='⚠️ '+ruim+(ruim===1?' pedido guardado precisa':' pedidos guardados precisam')+' de atenção. Toque aqui.'; cor='#B91C1C'; }
   else if(fora){ t='📴 Sem internet · '+(l.length?l.length+(l.length===1?' pedido guardado':' pedidos guardados'):(D&&D.cfg&&D.cfg.semnet?'pode lançar pedidos: eles saem na impressora daqui':'aguardando a conexão')); cor='#9A3412'; }
   else if(l.length){ t='⬆️ Enviando '+l.length+(l.length===1?' pedido guardado':' pedidos guardados')+'…'; cor='#1D4ED8'; }
-  else if(semProg){ t='🖨️ '+(SN.prog&&SN.prog.loja!==CLI?'O LiveFood Impressora deste computador é de outra loja.':SN.prog?'Escolha a impressora no LiveFood Impressora.':'LiveFood Impressora desligado: sem internet não imprime direto.'); cor='#854D0E'; }
+  else if(semProg){ t='🖨️ '+(SN.prog&&SN.prog.loja!==CLI?'A impressão deste computador é de outra loja. Toque aqui.':SN.prog?'Falta escolher a impressora. Toque aqui.':'A impressão deste computador está desligada. Toque aqui.'); cor='#854D0E'; }
+  var p=$('btImpP'); if(p) p.style.display=semProg?'block':'none';
   if(!t){ if(b) b.remove(); return; }
-  if(!b){ b=document.createElement('button'); b.id='snBar'; b.type='button'; b.onclick=lista; b.style.cssText='display:block;width:100%;border:0;color:#fff;font:inherit;font-weight:800;font-size:14.5px;padding:11px 14px;text-align:center;cursor:pointer'; var topo=$('top'); topo.parentNode.insertBefore(b,topo.nextSibling); }
-  if(b.textContent!==t) b.textContent=t; b.style.background=cor;
+  if(!b){ b=document.createElement('button'); b.id='snBar'; b.type='button'; b.onclick=function(){ if(b.getAttribute('data-vai')==='imp') impressoras(); else lista(); }; b.style.cssText='display:block;width:100%;border:0;color:#fff;font:inherit;font-weight:800;font-size:14.5px;padding:11px 14px;text-align:center;cursor:pointer'; var topo=$('top'); topo.parentNode.insertBefore(b,topo.nextSibling); }
+  if(b.textContent!==t) b.textContent=t; b.style.background=cor; b.setAttribute('data-vai',!ruim&&!fora&&!l.length?'imp':'lista');
 }
 function lista(){
   var l=fila(), h='';
