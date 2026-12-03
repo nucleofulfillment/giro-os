@@ -151,6 +151,10 @@ h2{margin:6px 0 10px;font-size:19px;font-weight:800}
 .dnja{margin-top:12px;padding:10px 12px;border-radius:12px;border:2px solid #2563EB;background:#EFF6FF;color:#1D4ED8;font-size:14px;font-weight:800}.dnja.r{border-color:#16A34A;background:#F0FDF4;color:#15803D}
 .cdbad{display:block;margin-top:3px;font-style:normal;font-weight:900;font-size:11.5px;color:#fff;background:#2563EB;border-radius:6px;padding:2px 4px}.cdbad.r{background:#16A34A}
 .dsl{display:block;font-size:13px;font-weight:800;color:var(--mu2);margin:10px 0 4px}.dsg{display:flex;margin:0 -4px}.dsg>div{flex:1;min-width:0;margin:0 4px}.dsg>div.m{flex:2}
+/* (ATEND-81) botão Livre */
+.lvb{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:66px;margin:8px 0 4px;padding:10px 16px;border:2.5px solid #16A34A;border-radius:14px;background:#F0FDF4;color:#15803D;font:inherit;font-weight:900;font-size:18px;cursor:pointer}
+.lvb b{font-size:22px;white-space:nowrap;margin-left:10px}.lvb.on{background:#16A34A;color:#fff}
+.lvou{display:flex;align-items:center;margin:10px 0 -4px;color:var(--mu2);font-size:12.5px;font-weight:800}.lvou:before,.lvou:after{content:"";flex:1;height:1px;background:var(--b2)}.lvou:before{margin-right:10px}.lvou:after{margin-left:10px}
 .cdm{position:sticky;bottom:0;display:none;width:100%;border:0;background:#1C1C1E;color:#fff;border-radius:10px;padding:10px;font:inherit;font-weight:800;font-size:14px;margin-top:6px;cursor:pointer}
 .cdf{display:flex;flex-direction:column}.cdf .tt{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}.cdf .tt span{font-weight:800;color:var(--mu2)}.cdf .tt b{font-size:30px;font-weight:900;color:var(--pri)}
 .cdf .ac{display:flex;flex-wrap:wrap;margin:0 -4px}.cdf .ac .bt{flex:1;width:auto;margin:0 4px 8px;padding:11px 8px}.cdf .fc{margin:0}
@@ -1380,24 +1384,25 @@ function pintaCats(){
 function bfCfg(){ var b=D&&D.cfg&&D.cfg.buffet; return (b&&b.p&&!D.cfg.balanca)?b:null; }   /* (ATEND-63) com a balanca funcionando, o buffet digitado fica oculto */
 function bfNum(v){ var n=parseFloat(String(v==null?'':v).replace(/[^0-9.,]/g,'').replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.')); return isFinite(n)?Math.round(n*100)/100:0; }
 /* (383) BFC = comanda do card em que o buffet é lançado direto (botão Buffet em Comandas). Vazio = entra no pedido que está sendo montado */
-var BFC=null;
+var BFC=null, BFL=0;
+function bfLivre(){ var b=bfCfg(), i=$('bfV'); if(!b||!i) return; BFL=BFL?0:1; i.value=BFL?Number(b.livre).toFixed(2).replace('.',','):''; var t=$('lvBt'); if(BFL){ t.className='lvb on'; t.setAttribute('aria-pressed','true'); t.firstChild.textContent='✓ LIVRE'; } else lvSolta(); $('bfE').textContent=''; }
 function bfAbrir(c){
-  var b=bfCfg(); if(!b) return; BFC=(c&&typeof c==='object')?c:null;
-  folha(b.nome+(BFC?' · '+String(comTit(BFC)||'').replace(/<[^>]+>/g,''):''),'<label class="l">Valor (R$)</label><input class="inp" id="bfV" inputmode="decimal" autocomplete="off" placeholder="0,00" style="font-size:26px;font-weight:800;text-align:center" onkeydown="if(event.key===\'Enter\')bfAdd()"><label class="l">Observação (opcional)</label><input class="inp" id="bfO" maxlength="60" autocomplete="off" placeholder="Ex.: 0,485 kg" onkeydown="if(event.key===\'Enter\')bfAdd()"><div class="er" id="bfE"></div>','<button class="bt" id="bfBtn" style="margin:0" onclick="bfAdd()">'+(BFC?'Lançar na comanda':'Adicionar ao pedido')+'</button>');
-  setTimeout(function(){ var i=$('bfV'); if(i){ try{ i.focus(); }catch(e){} } },80);
+  var b=bfCfg(); if(!b) return; BFC=(c&&typeof c==='object')?c:null; BFL=0;
+  folha(b.nome+(BFC?' · '+String(comTit(BFC)||'').replace(/<[^>]+>/g,''):''),(b.livre>0?lvBotao(b.livre,0,'bfLivre()'):'')+'<label class="l">Valor (R$)</label><input class="inp" id="bfV" inputmode="decimal" autocomplete="off" placeholder="0,00" style="font-size:26px;font-weight:800;text-align:center" oninput="BFL=0;lvSolta()" onkeydown="if(event.key===\'Enter\')bfAdd()"><label class="l">Observação (opcional)</label><input class="inp" id="bfO" maxlength="60" autocomplete="off" placeholder="Ex.: 0,485 kg" onkeydown="if(event.key===\'Enter\')bfAdd()"><div class="er" id="bfE"></div>','<button class="bt" id="bfBtn" style="margin:0" onclick="bfAdd()">'+(BFC?'Lançar na comanda':'Adicionar ao pedido')+'</button>');
+  if(!(b.livre>0)) setTimeout(function(){ var i=$('bfV'); if(i){ try{ i.focus(); }catch(e){} } },80);
 }
 function bfAdd(){
-  var b=bfCfg(), i=$('bfV'); if(!b||!i) return; var v=bfNum(i.value);
+  var b=bfCfg(), i=$('bfV'); if(!b||!i) return; var lv=BFL&&b.livre>0, v=lv?Number(b.livre):bfNum(i.value);
   if(!(v>0)||v>5000){ $('bfE').textContent='Digite o valor do buffet.'; return; }
   if(BFC){   /* lançado pelo card da comanda: vai direto para a conta dela, sem montar pedido */
     var c=BFC, bt=$('bfBtn'), ob=String($('bfO').value||'').trim(); if(bt){ if(bt.disabled) return; bt.disabled=true; bt.textContent='Lançando…'; } $('bfE').textContent='';
-    api('/painel/atend-pedido',comEnvio({modo:((c.joia&&!c.mesa)||ehBalM(c.mesa))?'balcao':'mesa',mesa:c.mesa||'',joia:c.joia||'',obs:'',itens:[{p:b.p,tam:'',sab:[],borda:'',adds:[],obs:ob,qty:1,vl:v}]})).then(function(r){
-      if(r&&r.ok){ envioOk(); BFC=null; fecha(); toast(b.nome+' de '+brl(v)+' lançado na comanda'); carregaCom(); return; }
+    api('/painel/atend-pedido',comEnvio({modo:((c.joia&&!c.mesa)||ehBalM(c.mesa))?'balcao':'mesa',mesa:c.mesa||'',joia:c.joia||'',obs:'',itens:[{p:b.p,livre:lv?1:undefined,tam:'',sab:[],borda:'',adds:[],obs:ob,qty:1,vl:v}]})).then(function(r){
+      if(r&&r.ok){ envioOk(); BFC=null; fecha(); toast((lv?nomeLivre(b.nome):b.nome)+' de '+brl(v)+' lançado na comanda'); carregaCom(); return; }
       if(bt){ bt.disabled=false; bt.textContent='Lançar na comanda'; } var e=$('bfE'); if(e) e.textContent=(r&&r.mensagem)||'Não consegui lançar. Tente de novo.';
     });
     return;
   }
-  CART.push({p:b.p,nome:b.nome,tam:'',sab:[],borda:'',adds:[],obs:String($('bfO').value||'').trim(),qty:1,unit:v,vl:v});
+  CART.push({p:b.p,livre:lv?1:undefined,nome:lv?nomeLivre(b.nome):b.nome,tam:'',sab:[],borda:'',adds:[],obs:String($('bfO').value||'').trim(),qty:1,unit:v,vl:v});
   try{ navigator.vibrate&&navigator.vibrate(20); }catch(e){}
   fecha(); cartBar();
 }
@@ -1431,6 +1436,11 @@ function buscaProd(){
 /* (280) botão + na lista: produto simples vai direto para o pedido (sem abrir a tela do item); com tamanho/sabor para escolher ou com adicionais, abre as opções (ATEND-70) */
 function prodEscolhe(p){ return (p.tamanhos||[]).length>1||(p.sabores||[]).length>0||(p.adicionais||[]).length>0||semPreco(p)||ehBuffet(p); }
 /* (ATEND-75) PRODUTO SEM PREÇO: ativo e cadastrado com valor zero. Entra no pedido, mas o valor é digitado na hora (Worker 399) */
+/* (ATEND-81) LIVRE: o cadastro do produto traz o valor; o atendente toca em Livre e não precisa digitar (Worker 411) */
+function temLivre(p){ return !!(p&&Number(p.livre)>0); }
+function nomeLivre(n){ return /livre/i.test(n)?n:n+' LIVRE'; }
+function lvBotao(valor,on,acao){ return '<button type="button" class="lvb'+(on?' on':'')+'" id="lvBt" aria-pressed="'+(on?'true':'false')+'" onclick="'+acao+'"><span>'+(on?'✓ ':'')+'LIVRE</span><b>'+brl(valor)+'</b></button><div class="lvou">ou digite o valor</div>'; }
+function lvSolta(){ var b=$('lvBt'); if(b){ b.className='lvb'; b.setAttribute('aria-pressed','false'); b.firstChild.textContent='LIVRE'; } }
 function ehBuffet(p){ var b=bfCfg(); return !!(b&&p&&b.p===p.id); }
 function semPreco(p){   /* nenhum preço no cadastro: nem no produto, nem nos tamanhos, nem nos sabores */
   if(p.preco>0&&!(p.tamanhos||[]).length) return false;
@@ -1442,7 +1452,8 @@ function semBase(){   /* o que está montado na tela (tamanho e sabores escolhid
   if((t?t.preco:(p.preco||0))>0) return false;
   return !IT.sab.some(function(n){ var s=(p.sabores||[]).filter(function(x){ return x.nome===n; })[0]; return !!(s&&s.precos&&s.precos[t?t.id:'_']>0); });
 }
-function valorDigitado(){ return semBase()?bfNum(IT.vtxt):0; }
+function valorDigitado(){ return semBase()?(IT.livre&&temLivre(IT.p)?Number(IT.p.livre):bfNum(IT.vtxt)):0; }
+function itLivre(){ IT.livre=IT.livre?0:1; if(IT.livre) IT.vtxt=''; keep(); }
 function rapTam(p){ return (p.tamanhos&&p.tamanhos.length===1)?p.tamanhos[0].nome:''; }
 function rapItem(p){ var tam=rapTam(p); return CART.filter(function(x){ return x.p===p.id&&x.tam===tam&&!x.sab.length&&!x.borda&&!x.adds.length&&!x.obs; })[0]; }
 function qtdNoPedido(id){ var p=(D.prods||[]).filter(function(x){ return x.id===id; })[0]; if(!p||prodEscolhe(p)) return 0; var it=rapItem(p); return it?it.qty:0; }
@@ -1452,7 +1463,7 @@ function ctlHtml(id){ var q=qtdNoPedido(id), e=esc(id);
   return '<div class="qa-st" onclick="event.stopPropagation()"><button type="button" aria-label="Tirar um" onclick="addRapido(\''+e+'\',-1)">'+(q===1?LIXO:'−')+'</button><b>'+q+'</b><button type="button" aria-label="Mais um" onclick="addRapido(\''+e+'\',1)">+</button></div>'; }
 /* (280) igual ao cardápio do cliente: + coloca no pedido; depois vira − quantidade +. Tocar no produto abre os detalhes */
 function prodRow(p,m,u){ var id=esc(p.id);
-  return '<div class="prod" role="button" tabindex="0" onclick="itemSheet(\''+id+'\')"><span class="im" '+(u?'style="background-image:url(\''+u+'\')"':'')+'></span><span class="pi"><b>'+esc(p.nome)+'</b>'+(p.desc?'<small>'+esc(p.desc.slice(0,60))+'</small>':'')+'<span class="pv">'+(ehBuffet(p)||semPreco(p)?'valor na hora':(m.de?'a partir de ':'')+brl(m.v))+'</span></span>'
+  return '<div class="prod" role="button" tabindex="0" onclick="itemSheet(\''+id+'\')"><span class="im" '+(u?'style="background-image:url(\''+u+'\')"':'')+'></span><span class="pi"><b>'+esc(p.nome)+'</b>'+(p.desc?'<small>'+esc(p.desc.slice(0,60))+'</small>':'')+'<span class="pv">'+(ehBuffet(p)||semPreco(p)?(temLivre(p)?'Livre '+brl(p.livre)+' · ou digitar':'valor na hora'):(m.de?'a partir de ':'')+brl(m.v))+'</span></span>'
     +'<span class="pctl" data-p="'+id+'">'+ctlHtml(p.id)+'</span></div>'; }
 function addRapido(id,d){
   var p=(D.prods||[]).filter(function(x){ return x.id===id; })[0]; if(!p) return; d=d||1;
@@ -1482,8 +1493,8 @@ function promoAtiva(p){ var d=p.desconto; if(!d||!(d.valor>0)) return null; var 
 function itemSheet(id){
   var p=(D.prods||[]).filter(function(x){ return x.id===id; })[0]; if(!p) return;
   if(ehBuffet(p)){ bfAbrir(null); return; }   /* (ATEND-75) o produto do buffet sempre abre a tela do valor */
-  IT={p:p,tam:(p.tamanhos&&p.tamanhos.length===1)?p.tamanhos[0].nome:'',sab:[],borda:'',adds:{},obs:'',qty:1,busca:'',borOk:1,opcOk:0,sabAck:0,pop:0,vtxt:''}; itemPinta();
-  if(semPreco(p)&&!(p.sabores||[]).length&&(p.tamanhos||[]).length<2) setTimeout(function(){ var v=$('itVal'); if(v){ try{ v.focus(); }catch(e){} } },80);
+  IT={p:p,tam:(p.tamanhos&&p.tamanhos.length===1)?p.tamanhos[0].nome:'',sab:[],borda:'',adds:{},obs:'',qty:1,busca:'',borOk:1,opcOk:0,sabAck:0,pop:0,vtxt:'',livre:0}; itemPinta();
+  if(semPreco(p)&&!temLivre(p)&&!(p.sabores||[]).length&&(p.tamanhos||[]).length<2) setTimeout(function(){ var v=$('itVal'); if(v){ try{ v.focus(); }catch(e){} } },80);
   else if(!stepsIt().length) foco('#itAddBtn');
 }
 function tamAtual(){ var t=null; (IT.p.tamanhos||[]).forEach(function(x){ if(x.nome===IT.tam) t=x; }); return t; }
@@ -1521,7 +1532,7 @@ function itemPinta(){
   if(bordas.length){ h+=secHd('bor','Borda',''); if(liberado('bor')){ h+='<div class="opt'+(IT.borOk&&IT.borda===''?' on':'')+'" onclick="setBorda(\'\')"><span class="d">'+(IT.borOk&&IT.borda===''?'✓':'')+'</span><span class="n"><b>Sem borda recheada</b></span></div>'; bordas.forEach(function(a,i){ h+='<div class="opt'+(IT.borda===a.nome?' on':'')+'" onclick="setBorda('+i+',1)"><span class="d">'+(IT.borda===a.nome?'✓':'')+'</span><span class="n"><b>'+esc(a.nome)+'</b></span><span class="p">+ '+brl(a.preco)+'</span></div>'; }); } }
   if(outros.length){ h+=secHd('opc','Adicionais',''); if(liberado('opc')){ outros.forEach(function(a,i){ var on=IT.adds[a.nome]; h+='<div class="opt sq'+(on?' on':'')+'" onclick="setAdd('+i+')"><span class="d">'+(on?'✓':'')+'</span><span class="n"><b>'+esc(a.nome)+'</b></span><span class="p">+ '+brl(a.preco)+'</span></div>'; }); } }
   h+='<div id="sec-fim"'+(liberado('fim')?'':' class="lock"')+'>';
-  if(semBase()) h+='<label class="l" for="itVal">Valor deste item (R$)</label><input class="inp" id="itVal" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="0,00" value="'+esc(IT.vtxt||'')+'" style="font-size:26px;font-weight:800;text-align:center" oninput="IT.vtxt=this.value;$(\'itErr\').textContent=\'\';itemTot()" onkeydown="if(event.key===\'Enter\'){ event.preventDefault(); itemAdd(); }"><p style="color:var(--mu2);font-size:12.5px;margin:6px 0 0">Este produto está sem preço no cadastro: digite o valor de cada unidade.</p>';
+  if(semBase()) h+=(temLivre(p)?lvBotao(p.livre,IT.livre,'itLivre()'):'')+'<label class="l" for="itVal">Valor deste item (R$)</label><input class="inp" id="itVal" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="0,00" value="'+esc(IT.vtxt||'')+'" style="font-size:26px;font-weight:800;text-align:center" oninput="IT.vtxt=this.value;IT.livre=0;lvSolta();$(\'itErr\').textContent=\'\';itemTot()" onkeydown="if(event.key===\'Enter\'){ event.preventDefault(); itemAdd(); }"><p style="color:var(--mu2);font-size:12.5px;margin:6px 0 0">'+(temLivre(p)?'Valor de cada unidade.':'Este produto está sem preço no cadastro: digite o valor de cada unidade.')+'</p>';
   h+='<label class="l">Observação</label><input class="inp" value="'+esc(IT.obs)+'" maxlength="200" placeholder="Ex.: sem cebola" oninput="IT.obs=this.value">';
   h+='<div class="qt"><button onclick="setQtd(-1)">−</button><b id="qtv">'+IT.qty+'</b><button onclick="setQtd(1)">+</button></div></div><div class="er" id="itErr"></div>';
   var rod='', ss=stepsIt(), nm={tam:'Tamanho',sab:'Sabores',bor:'Borda',opc:'Adicionais'};
@@ -1568,8 +1579,9 @@ function itemAdd(){
   if((p.tamanhos||[]).length&&!IT.tam){ er.textContent='Escolha o tamanho.'; goSec('tam'); return; }
   if((p.sabores||[]).length&&!IT.sab.length){ er.textContent='Escolha pelo menos um sabor.'; goSec('sab'); return; }
   var vd=valorDigitado();   /* (ATEND-75) */
-  if(semBase()&&(vd>5000||!(itemPreco()>0))){ er.textContent=vd>5000?'Valor alto demais. Confira o que foi digitado.':'Digite o valor do item.'; var iv=$('itVal'); if(iv){ try{ iv.focus(); }catch(e){} iv.scrollIntoView({block:'center'}); } return; }
-  CART.push({p:p.id,nome:p.nome,tam:IT.tam,sab:IT.sab.slice(),borda:IT.borda,adds:Object.keys(IT.adds),obs:IT.obs.trim(),qty:IT.qty,unit:itemPreco(),vl:semBase()?vd:undefined});
+  if(semBase()&&(vd>5000||!(itemPreco()>0))){ er.textContent=vd>5000?'Valor alto demais. Confira o que foi digitado.':temLivre(p)?'Toque em Livre ou digite o valor.':'Digite o valor do item.'; var iv=$('itVal'); if(iv){ try{ iv.focus(); }catch(e){} iv.scrollIntoView({block:'center'}); } return; }
+  var lv=semBase()&&IT.livre&&temLivre(p);
+  CART.push({p:p.id,livre:lv?1:undefined,nome:lv?nomeLivre(p.nome):p.nome,tam:IT.tam,sab:IT.sab.slice(),borda:IT.borda,adds:Object.keys(IT.adds),obs:IT.obs.trim(),qty:IT.qty,unit:itemPreco(),vl:semBase()?vd:undefined});
   fecha(); toast('Adicionado ao pedido'); limpaBusca(); verCats(); foco('#bProd');
 }
 /* ── (153) BIPAR PRODUTO: leitor USB (funciona como teclado: números rápidos + Enter) ou câmera do celular; mostra a foto e a quantidade para confirmar ── */
@@ -1745,7 +1757,7 @@ function nfcGravar(){
 }
 function nfcEnvia(uid){
   var m=$('nfbMsg'); if(m) m.textContent='Gravando o pedido…';
-  api('/painel/atend-pedido',comEnvio({destino:dnVal()||undefined,modo:COM.modo,nfc:uid,obs:FC.obs,copos:FC.copos||undefined,itens:CART.map(function(i){ return {p:i.p,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty,vl:i.vl}; })})).then(function(r){
+  api('/painel/atend-pedido',comEnvio({destino:dnVal()||undefined,modo:COM.modo,nfc:uid,obs:FC.obs,copos:FC.copos||undefined,itens:CART.map(function(i){ return {p:i.p,livre:i.livre,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty,vl:i.vl}; })})).then(function(r){
     if(r.ok){
       envioOk();
       var ped={num:r.num,sub:r.sub||0,mesa:r.mesa||'',joia:'',nome:'Cartão ····'+uid.slice(-4),destino:dnVal()||undefined,atend:D.usuario,chamar:chamarAtivo()?CHAMAR.trim():'',criado:Date.now(),obs:FC.obs,modo:COM.modo,copos:FC.copos,l:CART.map(function(i){ return {p:i.p,nome:i.nome,qty:i.qty,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs}; })};
@@ -2056,7 +2068,7 @@ var ENVIO={id:'',sig:''};
 function comEnvio(corpo){ if(chamarAtivo()&&CHAMAR.trim()) corpo.chamar=CHAMAR.trim(); var c={},k; for(k in corpo) if(k!=='liberar'&&k!=='geo') c[k]=corpo[k]; var sig=JSON.stringify(c); if(sig!==ENVIO.sig){ ENVIO.sig=sig; ENVIO.id=Date.now().toString(36)+Math.random().toString(36).slice(2,10); } corpo.env=ENVIO.id; return corpo; }
 function envioOk(){ ENVIO.id=''; ENVIO.sig=''; }
 var SEM_REDE='Sem rede agora. Quando a rede voltar, toque de novo: se o pedido já tinha chegado, ele não duplica.';
-function fcCorpo(){ return comEnvio({destino:dnVal()||undefined,geo:FC.geo||praiaGeo(),modo:COM.modo,mesa:COM.mesa,joia:COM.joia,obs:FC.obs,liberar:COM.liberar,pagar:FC.forma,tef:FC.tef||undefined,cartao:FC.forma==='cartao_cliente'?FC.cartao:undefined,partes:FC.forma==='misto'?(FC.partes||[]).map(function(pt){ return {f:pt.f,v:pt.v}; }):undefined,copos:FC.copos||undefined,itens:CART.map(function(i){ return {p:i.p,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty,vl:i.vl}; })}); }
+function fcCorpo(){ return comEnvio({destino:dnVal()||undefined,geo:FC.geo||praiaGeo(),modo:COM.modo,mesa:COM.mesa,joia:COM.joia,obs:FC.obs,liberar:COM.liberar,pagar:FC.forma,tef:FC.tef||undefined,cartao:FC.forma==='cartao_cliente'?FC.cartao:undefined,partes:FC.forma==='misto'?(FC.partes||[]).map(function(pt){ return {f:pt.f,v:pt.v}; }):undefined,copos:FC.copos||undefined,itens:CART.map(function(i){ return {p:i.p,livre:i.livre,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty,vl:i.vl}; })}); }
 function fcPed(){ return {num:0,sub:0,destino:dnVal()||undefined,mesa:COM.mesa||'',joia:COM.joia,nome:COM.nome,atend:D.usuario,chamar:chamarAtivo()?CHAMAR.trim():'',criado:Date.now(),obs:FC.obs,modo:COM.modo,copos:FC.copos,l:CART.map(function(i){ return {p:i.p,nome:i.nome,qty:i.qty,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs}; })}; }
 function fcConfirma(){
   var b=$('rzOk'); if(!b||b.disabled) return;
@@ -2087,7 +2099,7 @@ function enviaPedido(){
   var b=$('pBt'); b.disabled=true; b.textContent='Enviando…'; $('pErr').textContent=''; var cpE=coposVal();   /* (250) copos */
   var obsP=($('pObs')||{value:''}).value; if(COM.entMesa&&ehBalM(COM.mesa)) obsP=('Entregar na mesa '+COM.entMesa+(obsP?' · '+obsP:'')).slice(0,300);
   var dnP=dnVal()||undefined;
-  api('/painel/atend-pedido',comEnvio({destino:dnP,geo:praiaGeo(),modo:COM.modo,mesa:COM.mesa,joia:COM.joia,obs:obsP,liberar:COM.liberar,copos:cpE||undefined,itens:CART.map(function(i){ return {p:i.p,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty,vl:i.vl}; })})).then(function(r){
+  api('/painel/atend-pedido',comEnvio({destino:dnP,geo:praiaGeo(),modo:COM.modo,mesa:COM.mesa,joia:COM.joia,obs:obsP,liberar:COM.liberar,copos:cpE||undefined,itens:CART.map(function(i){ return {p:i.p,livre:i.livre,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty,vl:i.vl}; })})).then(function(r){
     if(r.ok){ lpBaixa(r.num); envioOk(); setTimeout(comBusca,600); if(PRAIA&&(FOTOL.img||(GEO.ref||'').trim())) api('/painel/atend-local-foto',{joia:COM.joia,mesa:(r.mesa||COM.mesa),img:FOTOL.img||undefined,obs:(GEO.ref||'').trim()}); FOTOL.img=''; GEO.ref=''; var ped={num:r.num,sub:r.sub||0,mesa:COM.mesa,joia:COM.joia,nome:COM.nome,atend:D.usuario,chamar:chamarAtivo()?CHAMAR.trim():'',criado:Date.now(),obs:obsP,destino:dnP,modo:COM.modo,copos:cpE,l:CART.map(function(i){ return {p:i.p,nome:i.nome,qty:i.qty,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs}; })}; var avulsoP=COM.avulso, smP=COM.sm; CART=[]; COPOS=null; fecha(); cartBar();
       /* venda do balcão sem cliente: já pergunta como o cliente pagou (ou fica em Comandas, se cobrar depois) · (238) garçom sem mesa e sem cliente: igual, com a taxa do garçom */
       if(avulsoP&&smP&&PRAIA){ toast('Pedido #'+plab(r)+' enviado para a cozinha'); zeraComanda(); if(impOn()) imprimeAuto(ped); return; }
