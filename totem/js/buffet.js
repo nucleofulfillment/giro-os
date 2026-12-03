@@ -10,6 +10,8 @@
   const Q = new URLSearchParams(location.search), TESTE = Q.get('teste') === '1';
   const LOJA = M.codigo || '', KEY = (M.servidor && M.servidor.k) || '';
   const BAL = 'http://127.0.0.1:17865';
+  const NO_PC = Q.get('pc') === '1';   // aberta pelo ícone LiveFood Balança: começa sozinha, sem tocar na tela
+  let IMPRIME_AQUI = false;            // o programa deste computador diz se ele é só da balança: aí a comanda sai daqui, não da fila
   const $ = (s) => document.querySelector(s);
   const real = (v) => 'R$ ' + (Number(v) || 0).toFixed(2).replace('.', ',');
   const kgTxt = (v) => (Number(v) || 0).toFixed(3).replace('.', ',');
@@ -37,7 +39,7 @@
 
   // ----- configuração da loja -----
   let C = { ativo: 1, precoKg: 69.9, faixas: [], pratos: [{ n: 1, nome: 'Prato raso', g: 0 }], prato: 1, max: 0, minG: 20, bebida: 1, bebCats: [], frase: '', video: '', voz: 1 };
-  let AGORA = { preco: 69.9, faixa: '' }, BARRAS = {}, VOZ_SERVIDOR = false, CLI = M.cli || '';
+  let AGORA = { preco: 69.9, faixa: '' }, BARRAS = {}, VOZ_SERVIDOR = false, CLI = M.cli || '', NOME_LOJA = '';
   // cardápio cru (o cardapio.js guarda a cópia): categoria e código de barras de cada produto
   let CRU = {}; try { CRU = JSON.parse(localStorage.getItem('live-cardapio-' + LOJA) || '{}') || {}; } catch (e) { CRU = {}; }
   const PRODS = CRU.produtos || {};
@@ -54,7 +56,7 @@
     const r = await fetch(`${API}/live/balanca?loja=${encodeURIComponent(LOJA)}&k=${encodeURIComponent(KEY)}`, { cache: 'no-store' });
     const d = await r.json().catch(() => ({}));
     if (!d.ok) throw new Error(d.mensagem || (r.status === 404 ? 'O servidor ainda não conhece a balança (publique o Worker 310).' : 'Não consegui carregar a configuração da balança.'));
-    C = d.bal; MODOS = d.modos || []; ESPERA_MODO = C.esperaSeg || 10; AGORA = d.agora || { preco: C.precoKg, faixa: '' }; BARRAS = d.barras || {}; VOZ_SERVIDOR = !!d.voz; CLI = d.cli || CLI;
+    C = d.bal; MODOS = d.modos || []; ESPERA_MODO = C.esperaSeg || 10; AGORA = d.agora || { preco: C.precoKg, faixa: '' }; BARRAS = d.barras || {}; VOZ_SERVIDOR = !!d.voz; CLI = d.cli || CLI; NOME_LOJA = d.nome || '';
     SERVIDOR_312 = d.temSenha !== undefined; TEM_SENHA = !!d.temSenha;
     if (TESTE && !(AGORA.preco > 0)) AGORA.preco = 69.9;   // demonstração de loja que ainda não informou o preço
     const lv = parseFloat(String(Q.get('livre') || '').replace(',', '.')); if (TESTE && lv > 0) AGORA.livre = lv;   // demonstração: ...&livre=49,90 mostra o buffet livre sem mexer na loja
@@ -401,6 +403,15 @@
   let actx = null;
   function bip(f) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.value = .08; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + .12); } catch (e) { /* sem som */ } }
 
+  // computador só da balança: entrega a comanda ao programa daqui, que imprime e guarda se a impressora estiver desligada
+  async function imprimeAqui(d) {
+    try {
+      const r = await fetch(BAL + '/balanca/imprimir', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cli: CLI, env: E.env, lab: String(d.num), comanda: { empresa: NOME_LOJA, l: d.linhas, total: real(d.total), qr: (d.conta && d.conta.link) || '', pix: d.qrPix ? 1 : 0 } }) }).then((x) => x.json());
+      return r.ok && r.impresso ? 1 : 0;
+    } catch (e) { return 0; }
+  }
+
   async function concluir() {
     if (E.fase === 'enviando') return;
     E.env = E.env || 'bf' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -414,10 +425,15 @@
         d = { ok: true, num: 100 + Math.floor(Math.random() * 900), total: r2(v + totalBeb()), valor: v, impressora: 1, pix: C.pagTela === 0 ? 0 : 1, conta: { l: 'teste', n: 1, t: 'x' },
           linhas: [{ qty: 1, nome: nomeLinha(liq), desc: descLinha(liq), preco: real(v) }].concat(bebidas.map((b) => ({ qty: b.qty, nome: PRODS[b.p].nome, desc: '', preco: real(PRODS[b.p].preco * b.qty) }))) };
       } else {
-        const r = await fetch(API + '/live/balanca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loja: LOJA, k: KEY, kg: E.fixo, bebidas, env: E.env, modo: MODOS.length ? modo().id : undefined }) });
+        const r = await fetch(API + '/live/balanca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loja: LOJA, k: KEY, kg: E.fixo, bebidas, env: E.env, modo: MODOS.length ? modo().id : undefined, local: IMPRIME_AQUI ? 1 : undefined }) });
         d = await r.json().catch(() => ({ ok: false, mensagem: 'Resposta inválida do servidor (' + r.status + ').' }));
       }
       if (!d.ok) throw new Error(d.mensagem || 'Não consegui registrar a pesagem.');
+      if (!TESTE && IMPRIME_AQUI) {
+        // envio repetido (a resposta anterior se perdeu): o servidor devolve só o número e o total, a tela refaz as linhas
+        if (!d.linhas || !d.linhas.length) { const liq = liquido(E.fixo); d.linhas = [{ qty: 1, nome: nomeLinha(liq), desc: descLinha(liq), preco: real(valorDe(liq)) }].concat(bebidas.map((x) => ({ qty: x.qty, nome: PRODS[x.p].nome, desc: '', preco: real(PRODS[x.p].preco * x.qty) }))); }
+        d.impressora = await imprimeAqui(d);
+      }
       if (!d.linhas) d.linhas = [];   // envio repetido: o servidor devolve só o número e o total
       E.resp = d; pintaFim(); fase('fim'); comemora($('#fim-live'));
       if (C.bebida) falaFixa('fim');   // sem a pergunta da bebida, essa frase já foi dita junto com o peso
@@ -482,8 +498,8 @@
       if (E.simKg !== null) { E.online = true; E.estavel = true; E.kg = E.simKg; return; }
       const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 1500);
       const d = await fetch(BAL + '/balanca/peso', { cache: 'no-store', signal: ctrl.signal }).then((r) => r.json()).finally(() => clearTimeout(t));
-      E.online = !!d.ok; E.kg = d.ok ? Number(d.kg) || 0 : 0; E.estavel = !!d.estavel;
-      E.msgBal = d.ok ? '' : (d.erro === 'sem-porta' ? 'A balança ainda não foi escolhida. Abra o painel neste computador, menu Balança, e toque em Procurar balança.' : d.mensagem || 'A balança não respondeu.');
+      E.online = !!d.ok; E.kg = d.ok ? Number(d.kg) || 0 : 0; E.estavel = !!d.estavel; IMPRIME_AQUI = !!d.local;
+      E.msgBal = d.ok ? '' : (NO_PC && d.erro === 'sem-porta' ? 'Procurando a balança. Confira o cabo e se ela está ligada.' : d.erro === 'sem-porta' ? 'A balança ainda não foi escolhida. Abra o painel neste computador, menu Balança, e toque em Procurar balança.' : d.mensagem || 'A balança não respondeu.');
     } catch (e) {
       E.online = false; E.kg = 0; E.estavel = false;
       E.msgBal = 'Não achei o programa de impressão neste computador. Ele precisa estar instalado e ligado (painel, Configurações, Impressoras).';
@@ -540,9 +556,8 @@
   document.addEventListener('click', (ev) => {
     const b = ev.target.closest('button, #ligar'); if (!b) return;
     if (b.id === 'ligar') {
-      try { window.Voz && window.Voz.destravar && window.Voz.destravar(); } catch (e) { /* ok */ }
       try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {}); } catch (e) { /* ok */ }
-      bip(660); aquece(); ligaSom(); preparaClipes(); fase('espera'); return;
+      comecar(); return;
     }
     if (b.dataset.cat) {   // categoria: leva a lista até ela
       const g = $('#grade'), t = g.querySelector(`[data-cat-t="${CSS.escape(b.dataset.cat)}"]`);
@@ -584,12 +599,17 @@
     if (TESTE) {   /* no teste, P põe um prato de mentira e R retira (vale mesmo com a balança ligada) */ if (ev.key === 'p' || ev.key === 'P') E.simKg = r3(0.3 + Math.random() * 0.6 + prato().g / 1000); if (ev.key === 'r' || ev.key === 'R') E.simKg = 0; }
   }, true);
 
+  function comecar() {
+    try { window.Voz && window.Voz.destravar && window.Voz.destravar(); } catch (e) { /* ok */ }
+    bip(660); aquece(); ligaSom(); preparaClipes(); fase('espera');
+  }
+
   // ----- começa -----
   (async function () {
     if (!TESTE && (!LOJA || !KEY)) { $('#carregando').textContent = 'Abra esta tela pelo link do painel, no menu Balança.'; return; }
     try { await carregaConfig(); } catch (e) { $('#carregando').textContent = (e && e.message) || 'Não carregou.'; setTimeout(() => location.reload(), 30000); return; }
     if (!TESTE && !C.ativo) { $('#carregando').textContent = 'A balança do buffet está desligada. Ligue no painel, no menu Balança.'; setTimeout(() => location.reload(), 30000); return; }
-    pintaFixos(); document.body.classList.add('pronto'); fase('ligar'); ciclo();
+    pintaFixos(); document.body.classList.add('pronto'); if (NO_PC) comecar(); else fase('ligar'); ciclo();
     // o preço do quilo muda com o horário e o prato pode ser trocado no painel: confere a cada minuto, só com a tela parada
     setInterval(async () => { if (E.fase !== 'espera' || !$('#teclado').hidden) return; aquece(); try { await carregaConfig(); pintaFixos(); } catch (e) { /* tenta de novo no próximo minuto */ } }, 60000);
   })();
