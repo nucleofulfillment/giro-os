@@ -150,6 +150,10 @@ h2{margin:6px 0 10px;font-size:19px;font-weight:800}
 .dnb button.on{border-color:#2563EB;background:#2563EB;color:#fff}.dnb button.on.r{border-color:#16A34A;background:#16A34A}
 .dnja{margin-top:12px;padding:10px 12px;border-radius:12px;border:2px solid #2563EB;background:#EFF6FF;color:#1D4ED8;font-size:14px;font-weight:800}.dnja.r{border-color:#16A34A;background:#F0FDF4;color:#15803D}
 .cdbad{display:block;margin-top:3px;font-style:normal;font-weight:900;font-size:11.5px;color:#fff;background:#2563EB;border-radius:6px;padding:2px 4px}.cdbad.r{background:#16A34A}
+.ends{margin-top:10px}.ends button{display:flex;align-items:center;width:100%;min-height:50px;margin:0 0 6px;padding:8px 12px;border:2px solid var(--b2);border-radius:12px;background:#fff;color:#1C1C1E;font:inherit;font-size:14px;font-weight:700;line-height:1.3;text-align:left;cursor:pointer}
+.ends button i{flex:none;width:18px;height:18px;margin-right:10px;border:2px solid var(--b2);border-radius:50%;box-sizing:border-box}.ends button.on{border-color:#2563EB;background:#EFF6FF}.ends button.on i{border:5px solid #2563EB}
+.ends button span{flex:1;min-width:0;word-break:break-word}.ends button small{display:block;font-weight:600;color:var(--mu2)}.ends button.nv{color:#1D4ED8;border-style:dashed;font-weight:800}.ends button.nv.on{border-style:solid}
+.endg{display:flex;align-items:center;margin:10px 0 0;font-size:14px;font-weight:800;cursor:pointer}.endg input{flex:none;width:20px;height:20px;margin:0 10px 0 0}
 .dsl{display:block;font-size:13px;font-weight:800;color:var(--mu2);margin:10px 0 4px}.dsg{display:flex;margin:0 -4px}.dsg>div{flex:1;min-width:0;margin:0 4px}.dsg>div.m{flex:2}
 /* (ATEND-81) botão Livre */
 .lvb{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:66px;margin:8px 0 4px;padding:10px 16px;border:2.5px solid #16A34A;border-radius:14px;background:#F0FDF4;color:#15803D;font:inherit;font-weight:900;font-size:18px;cursor:pointer}
@@ -1001,6 +1005,20 @@ function comDet(i){
 }
 /* aviso de que a lista continua para baixo: sem ele dá para achar que um item não foi lançado */
 function cdMais(){ var m=$('cdM'), b=$('shB'), h=$('cdH'); if(!m||!b||!h) return; m.style.display='none'; var fim=h.offsetTop-b.offsetTop; m.style.display=fim-b.scrollTop-b.clientHeight>30?'block':'none'; }
+/* ── (ATEND-82) endereços guardados no cadastro do cliente (Worker 413). Escolhe um deles ou escreve um novo, que pode ficar guardado. ── */
+var ENDC={};
+function endBusca(j,fim){ if(!j) return; api('/painel/atend-socio?joia='+encodeURIComponent(j)).then(function(d){ if(!d||!d.ok||!d.socio||!d.socio.ends) return; var f=String(d.socio.fone||'').replace(/\D/g,''); if(f.length>=12&&f.slice(0,2)==='55') f=f.slice(2); ENDC[j]={ends:d.socio.ends,fone:f}; fim(ENDC[j]); }).catch(function(){}); }
+function endIgual(x,y){ return ['rua','numero','compl'].every(function(c){ return String(x[c]||'').trim().toLowerCase()===String(y[c]||'').trim().toLowerCase(); }); }
+function endAcha(l,e){ for(var i=0;i<l.length;i++) if(endIgual(l[i],e)) return i; return -1; }
+function endLista(l,sel,fn){ if(!l.length) return ''; return '<div class="ends"><span class="dsl" style="margin-top:0">Endereço do cliente</span>'+l.map(function(e,i){ return '<button type="button" class="'+(sel===i?'on':'')+'" aria-pressed="'+(sel===i)+'" onclick="'+fn+'('+i+')"><i></i><span>'+esc(destEnd(e))+(e.ref?'<small>Ref.: '+esc(e.ref)+'</small>':'')+'</span></button>'; }).join('')+'<button type="button" class="nv'+(sel<0?' on':'')+'" aria-pressed="'+(sel<0)+'" onclick="'+fn+'(-1)">+ Novo endereço de entrega</button></div>'; }
+function endGuardaHtml(on,acao){ return '<label class="endg"><input type="checkbox" id="endG" '+(on?'checked':'')+' onchange="'+acao+'"> Guardar este endereço no cadastro do cliente</label>'; }
+var END_CAMPOS=['rua','numero','compl','bairro','ref'];
+/* pedido novo */
+function dnPoe(n,e){ END_CAMPOS.forEach(function(c){ n[c]=e?(e[c]||''):''; }); }
+function dnPrefere(n,i){ if(!i) return; if(!n.fone&&i.fone) n.fone=i.fone; if(n.esc!==undefined) return; if(!i.ends.length){ n.esc=-1; return; } if(n.rua){ n.esc=endAcha(i.ends,n); return; } n.esc=0; dnPoe(n,i.ends[0]); }
+function dnPinta(){ var b=$('dnBx'); if(!b) return; var a=document.activeElement, id=a&&b.contains(a)?a.id:''; b.innerHTML=dnDentro(); if(id&&$(id)&&$(id).offsetParent) $(id).focus(); }
+function dnEnd(i){ var n=dnAtual(), inf=ENDC[COM.joia]; if(!inf) return; if(i<0){ if(n.esc>=0) dnPoe(n,null); n.esc=-1; } else { n.esc=i; dnPoe(n,inf.ends[i]); } var e=$('pErr'); if(e&&/rua/.test(e.textContent)) e.textContent=''; dnPinta(); if(i<0&&$('dnRua')&&window.matchMedia('(pointer:fine)').matches) $('dnRua').focus(); }
+function dnCarrega(){ var j=COM.joia, n=dnAtual(); if(!j||n.tipo!=='entrega'||dnConta()) return; if(ENDC[j]){ dnPrefere(n,ENDC[j]); dnPinta(); } var antes=JSON.stringify(ENDC[j]||null); endBusca(j,function(i){ if(COM.joia!==j||dnAtual()!==n||n.tipo!=='entrega') return; if(JSON.stringify(i)===antes) return; if(n.esc>=0){ var k=n.rua?endAcha(i.ends,n):-1; n.esc=k<0?undefined:k; if(k<0) dnPoe(n,null); } dnPrefere(n,i); dnPinta(); }); }
 /* ── (ATEND-78) entrega ou retirada escolhida ao gerar o pedido ── */
 var DN={k:'',tipo:''};
 function dnChave(){ return [COM.mesa||'',COM.joia||'',COM.avulso?1:0].join('|'); }
@@ -1016,17 +1034,20 @@ function dnDentro(){
   var h='<label class="l">Para onde vai?</label><div class="dnb">'+bt('','No local')+bt('entrega','🛵 Entrega')+bt('retirada','🛍️ Retirada')+'</div>';
   if(!n.tipo) return h;
   h+=cp('nome','dnNome',n.tipo==='retirada'?'Quem vai retirar (se quiser)':'Nome do cliente','maxlength="60"')+cp('fone','dnFone','Celular','maxlength="20" inputmode="tel"');
-  if(n.tipo==='entrega') h+='<div class="dsg">'+cp('rua','dnRua','Rua','maxlength="90"','m')+cp('numero','dnNum','Número','maxlength="15"')+'</div><div class="dsg">'+cp('compl','dnComp','Complemento (ap, bloco)','maxlength="40"')+cp('bairro','dnBai','Bairro','maxlength="40"')+'</div>'+cp('ref','dnRef','Ponto de referência','maxlength="80"');
+  if(n.tipo==='entrega'){
+    var inf=COM.joia?ENDC[COM.joia]:null, l=inf?inf.ends:[], novo=!l.length||!(n.esc>=0);
+    h+=endLista(l,n.esc>=0?n.esc:-1,'dnEnd')+'<div id="dnEc"'+(novo?'':' style="display:none"')+'><div class="dsg">'+cp('rua','dnRua','Rua','maxlength="90"','m')+cp('numero','dnNum','Número','maxlength="15"')+'</div><div class="dsg">'+cp('compl','dnComp','Complemento (ap, bloco)','maxlength="40"')+cp('bairro','dnBai','Bairro','maxlength="40"')+'</div>'+cp('ref','dnRef','Ponto de referência','maxlength="80"')+(inf?endGuardaHtml(n.guardar!==false,'dnAtual().guardar=this.checked'):'')+'</div>';
+  }
   return h;
 }
-function dnSel(t){ var n=dnAtual(); n.tipo=t; if(t&&n.nome===undefined&&COM.joia&&COM.nome) n.nome=COM.nome; var b=$('dnBx'); if(b) b.innerHTML=dnDentro(); var e=$('pErr'); if(e&&/rua/.test(e.textContent)) e.textContent=''; if(t){ var c=$(t==='entrega'&&n.nome?'dnFone':'dnNome'); if(c&&window.matchMedia('(pointer:fine)').matches) c.focus(); } }
+function dnSel(t){ var n=dnAtual(); n.tipo=t; if(t&&n.nome===undefined&&COM.joia&&COM.nome) n.nome=COM.nome; var b=$('dnBx'); if(b) b.innerHTML=dnDentro(); var e=$('pErr'); if(e&&/rua/.test(e.textContent)) e.textContent=''; if(t){ var c=$(t==='entrega'&&n.nome?'dnFone':'dnNome'); if(c&&window.matchMedia('(pointer:fine)').matches) c.focus(); } if(t==='entrega') dnCarrega(); }
 function dnVal(){
   if(dnConta()) return null; var n=dnAtual(); if(!n.tipo) return null;
   var o={tipo:n.tipo},t=function(v){ return String(v||'').trim(); }; o.nome=t(n.nome); o.fone=t(n.fone);
-  if(n.tipo==='entrega'){ o.rua=t(n.rua); o.numero=t(n.numero); o.compl=t(n.compl); o.bairro=t(n.bairro); o.ref=t(n.ref); }
+  if(n.tipo==='entrega'){ o.rua=t(n.rua); o.numero=t(n.numero); o.compl=t(n.compl); o.bairro=t(n.bairro); o.ref=t(n.ref); if(COM.joia&&ENDC[COM.joia]&&!(n.esc>=0)&&n.guardar!==false&&o.rua) o.guardar=1; }
   return o;
 }
-function dnOk(){ var d=dnVal(); if(!d||d.tipo!=='entrega'||d.rua||!$('dnRua')) return true; var e=$('pErr'); if(e) e.textContent='Escreva a rua da entrega.'; $('dnRua').scrollIntoView({block:'center'}); $('dnRua').focus(); return false; }
+function dnOk(){ var d=dnVal(); if(!d||d.tipo!=='entrega'||d.rua||!$('dnRua')) return true; var e=$('pErr'); if(e) e.textContent='Escreva a rua da entrega.'; if($('dnEc')) $('dnEc').style.display=''; $('dnRua').scrollIntoView({block:'center'}); $('dnRua').focus(); return false; }
 /* ── (ATEND-78) entrega e retirada na conta aberta ── */
 var DS=null;
 function destEnd(d){ return [[d.rua,d.numero].filter(Boolean).join(', '),d.compl,d.bairro].filter(Boolean).join(' - '); }
@@ -1041,22 +1062,35 @@ function destCampo(id,rot,v,extra,cls){ return '<div'+(cls?' class="'+cls+'"':''
 function destForm(k,tipo){
   var i=comIdx(k); if(i<0){ toast('Essa conta não está mais aberta.'); return; }
   var c=COMS[i], d=c.destino||{}, ret=tipo==='retirada', nome=d.nome||(/^(Cliente Balc|Sem mesa|Mesa |Cart|Balc)/i.test(c.nome||'')?'':c.nome||'');
-  DS={k:k,tipo:tipo};
+  DS={k:k,tipo:tipo,joia:c.joia?String(c.joia):'',atual:d.tipo==='entrega'?d:null,esc:-1,guardar:true,mexeu:false};
   var h=(ret?'<div style="margin:8px 0 0;font-size:15px">O cliente vai buscar no balcão. A comanda sai com o aviso <b>PARA RETIRAR NO BALCÃO</b>.</div>':'')
     +destCampo('dsNome',ret?'Quem vai retirar (se quiser)':'Nome do cliente',nome,'maxlength="60"')
     +destCampo('dsFone','Celular',d.fone,'maxlength="20" inputmode="tel"')
-    +(ret?'':'<div class="dsg">'+destCampo('dsRua','Rua',d.rua,'maxlength="90"','m')+destCampo('dsNum','Número',d.numero,'maxlength="15"')+'</div>'
+    +(ret?'':'<div id="dsEnds"></div><div id="dsEc"><div class="dsg">'+destCampo('dsRua','Rua',d.rua,'maxlength="90"','m')+destCampo('dsNum','Número',d.numero,'maxlength="15"')+'</div>'
       +'<div class="dsg">'+destCampo('dsComp','Complemento (ap, bloco)',d.compl,'maxlength="40"')+destCampo('dsBai','Bairro',d.bairro,'maxlength="40"')+'</div>'
-      +destCampo('dsRef','Ponto de referência',d.ref,'maxlength="80"'))
+      +destCampo('dsRef','Ponto de referência',d.ref,'maxlength="80"')+'<div id="dsGd"></div></div>')
     +'<div class="er" id="dsEr"></div>';
   folha(ret?'Pedido para retirada':'Endereço de entrega',h,'<button type="button" class="bt g" id="dsOk" style="margin:0 0 8px" onclick="destSalvar()">'+(ret?'Marcar para retirada e imprimir':'Salvar e imprimir')+'</button><button type="button" class="bt s" style="margin:0" onclick="destVolta()">Voltar para a conta</button>');
+  if(!ret&&DS.joia){ var meu=DS; ['dsRua','dsNum','dsComp','dsBai','dsRef'].forEach(function(id){ $(id).addEventListener('input',function(){ meu.mexeu=true; }); });
+    if(ENDC[DS.joia]) dsMostra(ENDC[DS.joia],true); endBusca(DS.joia,function(i){ if(DS===meu&&$('dsEnds')) dsMostra(i,!meu.mexeu); }); }
 }
+/* (ATEND-82) lista de endereços na conta: escolher=true marca o que já está na conta (ou o principal) */
+function dsPoe(e){ var ids={rua:'dsRua',numero:'dsNum',compl:'dsComp',bairro:'dsBai',ref:'dsRef'}; END_CAMPOS.forEach(function(c){ $(ids[c]).value=e?(e[c]||''):''; }); }
+function dsMostra(i,escolher){
+  var f=$('dsFone'); if(f&&!f.value&&i.fone) f.value=i.fone;
+  if(escolher){ if(DS.atual){ DS.esc=endAcha(i.ends,DS.atual); } else if(i.ends.length){ DS.esc=0; dsPoe(i.ends[0]); } else { DS.esc=-1; } }
+  else DS.esc=-1;
+  dsPinta(i);
+}
+function dsPinta(i){ $('dsEnds').innerHTML=endLista(i.ends,DS.esc,'dsEnd'); $('dsEc').style.display=DS.esc>=0?'none':''; $('dsGd').innerHTML=endGuardaHtml(DS.guardar,'DS.guardar=this.checked'); }
+function dsEnd(k){ var i=ENDC[DS.joia]; if(!i) return; if(k<0){ if(DS.esc>=0) dsPoe(null); } else dsPoe(i.ends[k]); DS.esc=k; DS.mexeu=true; $('dsEr').textContent=''; dsPinta(i); if(k<0&&window.matchMedia('(pointer:fine)').matches) $('dsRua').focus(); }
 function destVolta(){ var i=DS?comIdx(DS.k):-1; if(i<0){ fecha(); return; } comDet(i); }
 function destVal(id){ var e=$(id); return e?e.value.trim():''; }
 function destSalvar(){
   var i=comIdx(DS.k); if(i<0){ fecha(); toast('Essa conta não está mais aberta.'); return; }
   var d={tipo:DS.tipo,nome:destVal('dsNome'),fone:destVal('dsFone'),rua:destVal('dsRua'),numero:destVal('dsNum'),compl:destVal('dsComp'),bairro:destVal('dsBai'),ref:destVal('dsRef')};
-  if(d.tipo==='entrega'&&!d.rua){ $('dsEr').textContent='Escreva a rua da entrega.'; $('dsRua').focus(); return; }
+  if(d.tipo==='entrega'&&!d.rua){ $('dsEr').textContent='Escreva a rua da entrega.'; if($('dsEc')) $('dsEc').style.display=''; $('dsRua').focus(); return; }
+  if(d.tipo==='entrega'&&DS.joia&&ENDC[DS.joia]&&DS.esc<0&&DS.guardar) d.guardar=1;
   var b=$('dsOk'), txt=b.textContent; b.disabled=true; b.textContent='Salvando…'; $('dsEr').textContent='';
   destEnvia(DS.k,d,true,function(erro){ if(erro){ var e=$('dsEr'); if(e) e.textContent=erro; if($('dsOk')){ $('dsOk').disabled=false; $('dsOk').textContent=txt; } } });
 }
@@ -1793,7 +1827,7 @@ function abreCarrinho(){
   h+='<label class="l">Observação do pedido (cozinha)</label><input class="inp" id="pObs" maxlength="300">'+(PRAIA?'<div id="pGps" style="margin-top:12px">'+praiaGpsTxt()+'</div>':'')+'<div class="er" id="pErr"></div>';
   var totC=Math.round((cartTot()+srvVal(cartTot()))*100)/100, hj=cobraHora()&&!ehBalM(COM.mesa);   /* (386) na comanda da balança o item entra na conta: o cliente paga tudo no balcão */
   var smP2=PRAIA&&COM.sm, pd=PRAIA&&hj&&(!COM.avulso||COM.sm);   /* entrega na praia: primeiro gera o pedido, cobra depois na comanda */
-  folha('Pedido · '+(COM.sm?'Sem mesa':ehSMM(COM.mesa)?smTit(COM.mesa):ehBalM(COM.mesa)?'Comanda '+String(COM.mesa).slice(3)+(COM.entMesa?' · Mesa '+COM.entMesa:''):COM.avulso?'Cliente Balcão':[(COM.mesa?(COM.modo==='balcao'?'Balcão ':'Mesa ')+COM.mesa:''),COM.joia].filter(Boolean).join(' · ')),h,'<button class="bt" id="pBt" style="margin:0" onclick="'+(nfcGrav()?'copoOk(nfcGravar)':hj&&!pd?'copoOk('+(nfcOn()&&nfcOk()?'fcCartaoNfc':'fcEscolher')+')':'copoOk(enviaPedido)')+'">'+(nfcGrav()?'Gravar no cartão':hj&&!pd?(nfcOn()&&nfcOk()?'Gravar no cartão':'Fechar comanda'):(COM.avulso&&!smP2?'Finalizar pedido':'Enviar para a cozinha'))+' · '+brl(totC)+'</button>'+(pd?'<button class="bt g" style="margin:8px 0 0;width:100%" onclick="copoOk(fcEscolher)">Cobrar agora</button>':'')+(PRAIA&&(!COM.avulso||COM.sm)?'<button class="bt s" style="margin:8px 0 0;width:100%" onclick="fotoLocalTirar(\'cart\')">📷 Foto do local</button>':'')); foco('#pBt'); fotoLocalBx();
+  folha('Pedido · '+(COM.sm?'Sem mesa':ehSMM(COM.mesa)?smTit(COM.mesa):ehBalM(COM.mesa)?'Comanda '+String(COM.mesa).slice(3)+(COM.entMesa?' · Mesa '+COM.entMesa:''):COM.avulso?'Cliente Balcão':[(COM.mesa?(COM.modo==='balcao'?'Balcão ':'Mesa ')+COM.mesa:''),COM.joia].filter(Boolean).join(' · ')),h,'<button class="bt" id="pBt" style="margin:0" onclick="'+(nfcGrav()?'copoOk(nfcGravar)':hj&&!pd?'copoOk('+(nfcOn()&&nfcOk()?'fcCartaoNfc':'fcEscolher')+')':'copoOk(enviaPedido)')+'">'+(nfcGrav()?'Gravar no cartão':hj&&!pd?(nfcOn()&&nfcOk()?'Gravar no cartão':'Fechar comanda'):(COM.avulso&&!smP2?'Finalizar pedido':'Enviar para a cozinha'))+' · '+brl(totC)+'</button>'+(pd?'<button class="bt g" style="margin:8px 0 0;width:100%" onclick="copoOk(fcEscolher)">Cobrar agora</button>':'')+(PRAIA&&(!COM.avulso||COM.sm)?'<button class="bt s" style="margin:8px 0 0;width:100%" onclick="fotoLocalTirar(\'cart\')">📷 Foto do local</button>':'')); foco('#pBt'); fotoLocalBx(); dnCarrega();
 }
 /* ── (228) COBRAR NA HORA (opção da loja, no painel em Configurações clientes): o garçom fecha a comanda, escolhe a forma de pagamento,
    mostra o resumo para o cliente e só depois do pagamento aprovado o pedido vai para a cozinha. Cancelar não cria pedido nenhum. ── */

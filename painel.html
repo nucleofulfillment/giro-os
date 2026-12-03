@@ -9458,12 +9458,32 @@ function clPintar(){
   el('cl-lista').innerHTML='<div class="tb-wrap"><table class="tb"><thead><tr><th style="width:90px">Número</th><th>Nome</th><th>Celular</th><th>Situação</th></tr></thead><tbody>'+h+'</tbody></table></div>'+(tot>n?'<div style="text-align:center;margin-top:12px"><button class="btn sec" onclick="CL.max+=300;clPintar()">Mostrar mais ('+(tot-n)+' restantes)</button></div>':'');
   el('cl-total').textContent=tot+(tot===1?' cliente':' clientes');
 }
+/* (ATEND-82) endereços do cliente: o primeiro é o principal; os outros chegam do Atendimento (ou sobem a principal). Nada grava antes do botão Salvar. */
+var CLE=[];
+function clEndTxt(e){ return [[e.rua,e.numero].filter(Boolean).join(', '),e.compl,e.bairro,e.ref?'Ref.: '+e.ref:''].filter(Boolean).join(' - '); }
+function clEndCampo(id,rot,v,max,fl){ return '<div style="flex:'+fl+';min-width:0"><label style="font-size:12px;color:var(--muted)">'+rot+'</label><input class="inp" id="'+id+'" maxlength="'+max+'" value="'+esc(v||'').replace(/"/g,'&quot;')+'" autocomplete="off" style="margin-bottom:10px"></div>'; }
+function clEndsHtml(s){ CLE=(s.ends||[]).map(function(e){ return Object.assign({},e); }); return clEndsDentro(); }
+function clEndsDentro(){
+  var e=CLE[0]||{}, lin=function(c){ return '<div style="display:flex;gap:8px">'+c+'</div>'; };
+  var h='<div style="border:1px solid var(--border);border-radius:12px;padding:12px 12px 2px;margin-bottom:12px"><div style="font-weight:800;font-size:13.5px;margin-bottom:8px">📍 Endereço de entrega</div>'
+    +lin(clEndCampo('cl-rua','Rua',e.rua,90,3)+clEndCampo('cl-num','Número',e.numero,15,1))
+    +lin(clEndCampo('cl-comp','Complemento (ap, bloco)',e.compl,40,1)+clEndCampo('cl-bai','Bairro',e.bairro,40,1))
+    +lin(clEndCampo('cl-ref','Ponto de referência',e.ref,80,1));
+  if(CLE.length>1) h+='<div style="font-size:12px;color:var(--muted);margin:2px 0 6px">Outros endereços deste cliente</div>'+CLE.slice(1).map(function(x,i){ return '<div style="display:flex;gap:8px;align-items:center;border-top:1px solid var(--border);padding:8px 0"><div style="flex:1;min-width:0;font-size:13px">'+esc(clEndTxt(x))+'</div><button class="btn sec sm" type="button" onclick="clEndPrincipal('+(i+1)+')">Usar como principal</button><button class="btn sec sm" type="button" title="Remover" aria-label="Remover endereço" onclick="clEndTira('+(i+1)+')">×</button></div>'; }).join('');
+  return h+'</div>';
+}
+function clEndLe(){ var v=function(id){ var x=el(id); return x?x.value.trim():''; }; return {rua:v('cl-rua'),numero:v('cl-num'),compl:v('cl-comp'),bairro:v('cl-bai'),ref:v('cl-ref')}; }
+function clEndTem(e){ return !!(e.rua||e.numero||e.compl||e.bairro||e.ref); }
+function clEndGuarda(){ var e=clEndLe(); if(CLE.length) CLE[0]=e; else if(clEndTem(e)) CLE=[e]; }
+function clEndPrincipal(i){ clEndGuarda(); var x=CLE.splice(i,1)[0]; CLE.unshift(x); if(CLE[1]&&!clEndTem(CLE[1])) CLE.splice(1,1); el('cl-ends').innerHTML=clEndsDentro(); }
+function clEndTira(i){ clEndGuarda(); CLE.splice(i,1); el('cl-ends').innerHTML=clEndsDentro(); }
 function clForm(s,novo){
   return '<label style="font-size:12px;color:var(--muted)">Número do cliente</label><input class="inp" id="cl-j" inputmode="numeric" value="'+esc(s.joia||'')+'" '+(novo?'':'readonly style="opacity:.7"')+' style="margin-bottom:10px">'
    +'<label style="font-size:12px;color:var(--muted)">Nome</label><input class="inp" id="cl-n" maxlength="80" value="'+esc(s.nome||'')+'" style="margin-bottom:10px">'
    +'<label style="font-size:12px;color:var(--muted)">Celular (com DDD)</label><input class="inp" id="cl-f" inputmode="tel" value="'+esc(clFone(s.fone))+'" style="margin-bottom:10px">'
    +'<label style="font-size:12px;color:var(--muted)">CPF ou CNPJ (sai na nota e no boleto)</label><input class="inp" id="cl-d" inputmode="numeric" maxlength="20" value="'+esc(s.doc||'')+'" '+(s.joia&&s.doc===undefined?'disabled placeholder="Carregando…" ':'')+'style="margin-bottom:10px">'
    +'<label style="font-size:12px;color:var(--muted)">E-mail para cobrança</label><input class="inp" id="cl-e" type="email" maxlength="90" value="'+esc(s.email||'')+'" '+(s.joia&&s.email===undefined?'disabled placeholder="Carregando…" ':'')+'style="margin-bottom:10px">'
+   +'<div id="cl-ends">'+clEndsHtml(s)+'</div>'
    +'<label style="font-size:12px;color:var(--muted)">Observação</label><input class="inp" id="cl-o" maxlength="200" value="'+esc(s.obs||'')+'" style="margin-bottom:10px">'
    +'<label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin:6px 0 12px"><input type="checkbox" id="cl-a" '+(s.ativo===0?'':'checked')+'> Cliente ativo</label>'
    +'<div id="cl-erro" style="color:var(--red);font-size:12.5px;margin-bottom:6px"></div><button class="btn pri wide" onclick="clSalvar('+(novo?1:0)+')">'+(novo?'Cadastrar cliente':'Salvar alterações')+'</button>';
@@ -9491,6 +9511,8 @@ function clSalvar(novo){
   var b={joia:el('cl-j').value.trim(),nome:el('cl-n').value.trim(),fone:el('cl-f').value,obs:el('cl-o').value.trim(),ativo:el('cl-a').checked?1:0};
   if(el('cl-d')&&!el('cl-d').disabled) b.doc=el('cl-d').value; if(el('cl-e')&&!el('cl-e').disabled) b.email=el('cl-e').value.trim();
   if(novo&&CL.lista.some(function(x){ return String(x.joia)===String(b.joia); })){ er.textContent='Já existe um cliente com esse número.'; return; }
+  var pe=clEndLe(); if(clEndTem(pe)&&!pe.rua){ er.textContent='Escreva a rua do endereço, ou apague os outros campos do endereço.'; el('cl-rua').focus(); return; }
+  b.ends=(pe.rua?[pe]:[]).concat(CLE.slice(1));
   clApi('/painel/atend-socio-salvar',b).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não salvou'); fecharTudo(); aviso(novo?'Cliente cadastrado':'Cliente atualizado'); clCarregar(); })
   .catch(function(e){ er.textContent=e.message||'Não salvou'; });
 }
