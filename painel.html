@@ -1265,7 +1265,7 @@ html.loja-p .cd-dest{display:none!important}
           <div class="cfgcard" style="cursor:pointer" onclick="nfAbrir()"><div class="ic">🧾</div><h4>Menu Fiscal</h4><p>Tudo da nota do consumidor (NFC-e): identificação do sistema e arquivos fiscais, empresa e certificado, tipos fiscais, pagamentos, a configuração de cada operação e as notas do dia.</p><span class="badge b-in">configurar</span></div>
           <div class="cfgcard" style="cursor:pointer" onclick="lvAbrir()"><div class="ic">📺</div><h4>Assistente Live</h4><p>O atendente virtual por voz do totem de autoatendimento. Ligue, escolha o cérebro, escreva o treinamento da sua loja e copie o link do totem.</p><span class="badge b-in" id="lv-badge">configurar</span></div>
           <div class="cfgcard" style="cursor:pointer" onclick="tqAbrir()"><div class="ic">👆</div><h4>Totem de toque</h4><p>Autoatendimento por toque no totem ou no tablet da mesa, sem voz. Escolha a frase da entrada, as ofertas, onde ficam as categorias e a cobrança, e copie o link.</p><span class="badge b-in" id="tq-badge">configurar</span></div>
-          <div class="cfgcard" style="cursor:pointer" onclick="impAbrir()"><div class="ic">🖨️</div><h4>Impressoras</h4><p>Imprima os pedidos direto na cozinha, no bar e no caixa. Abra o instalador uma vez no computador do restaurante: depois é só usar o ícone LiveFood Impressora na área de trabalho.</p><span class="badge b-in">configurar</span></div>
+          <div class="cfgcard" style="cursor:pointer" onclick="impAbrir()"><div class="ic">💻</div><h4>Aplicativos</h4><p>Programas para o computador da loja: Impressora (os pedidos saem direto na cozinha, no bar e no caixa) e Atendimento (balcão que lança e imprime mesmo sem internet).</p><span class="badge b-in">baixar</span></div>
           <div class="cfgcard" style="cursor:pointer" onclick="slAbrir()"><div class="ic">🪑</div><h4>Salão</h4><p>Desenhe o mapa do seu salão: mesas, balcão de saída, cozinha, banheiros, entrada e saída. O garçom usa esse mapa no celular para entregar os pedidos e atender os chamados.</p><span class="badge b-in">desenhar</span></div>
           <div class="cfgcard" style="cursor:pointer" onclick="lfAbrir()"><div class="ic">🙂</div><h4>LiveFace</h4><p>Ingresso e comanda pelo rosto. Crie o evento e os ingressos, e envie o link para cada pessoa cadastrar o rosto no celular.</p><span class="badge b-in">configurar</span></div>
         </div>
@@ -10512,7 +10512,7 @@ function bzPeso(){
   bzLocal('/balanca/peso').then(function(d){
     if(d.ok){ p.textContent=Number(d.kg).toFixed(3).replace('.',',')+' kg'; m.textContent=(d.estavel?'Peso parado. ':'Peso variando… ')+'Balança na porta '+d.porta+'.'; }
     else { p.textContent='—'; m.textContent=d.mensagem||'A balança não respondeu.'; }
-  }).catch(function(){ p.textContent='—'; m.textContent='Não achei o programa de impressão neste computador. O peso só aparece no computador da balança, com o programa de impressão instalado e ligado (Configurações > Impressoras).'; });
+  }).catch(function(){ p.textContent='—'; m.textContent='Não achei o programa de impressão neste computador. O peso só aparece no computador da balança, com o programa de impressão instalado e ligado (Configurações > Aplicativos > Impressora).'; });
 }
 function bzProcurar(){ aviso('Procurando a balança…'); bzLocal('/balanca/procurar',{}).then(function(d){ aviso(d.ok?'Balança encontrada na porta '+esc(d.porta):esc(d.mensagem||'Não encontrei a balança.')); }).catch(function(){ aviso('Abra o painel no computador da balança, com o programa de impressão ligado.'); }); }
 function bzCopiar(){ try{ navigator.clipboard.writeText(bzLink()).then(function(){ aviso('Link copiado'); }); }catch(e){ aviso('Selecione o link e copie.'); } }
@@ -10542,35 +10542,55 @@ function bzSalvar(){
 
 /* ── (145) IMPRESSORAS: instalador já com a chave da loja + situação do programa no computador do restaurante ── */
 var IMP_JS='https://livefood.tec.br/impressao/giro-impressao.js', IMP_NODE='https://nodejs.org/dist/v22.20.0/node-v22.20.0-win-x64.zip', IMP_NODE32='https://nodejs.org/dist/v22.20.0/node-v22.20.0-win-x86.zip';
+var IMP_D=null;
 function impAbrir(){
   el('cd-imp-corpo').innerHTML='<div style="font-size:13px;color:var(--muted)">Carregando…</div>';
-  el('sh-import').querySelector('h3').textContent='Impressoras'; abrir('sh-import');
+  el('sh-import').querySelector('h3').textContent='Aplicativos'; abrir('sh-import');
   mzApi('/painel/atend-imp-chave').then(function(d){
-    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Só o dono ou o gerente pode configurar as impressoras.');
-    var ligado=d.agora&&d.visto&&d.agora-d.visto<40000, st=d.agora?(ligado?['#16A34A','Programa ligado: os pedidos estão saindo direto na impressora.']:['#B08A00','Programa desligado: ligue o computador do restaurante ou abra o ícone LiveFood Impressora.']):['#8E8E93','Situação indisponível: suba o Worker 143.'];
-    el('cd-imp-corpo').innerHTML='<div style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:800;margin-bottom:14px"><span style="width:10px;height:10px;border-radius:50%;background:'+st[0]+';flex:none"></span>'+st[1]+'</div>'
-      +'<ol style="margin:0 0 14px 18px;padding:0;font-size:13px;line-height:1.6;color:var(--muted2)"><li>Abra este painel <b>no computador do restaurante</b>, que fica ligado e na mesma rede das impressoras.</li><li>Clique em <b>Baixar instalador</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>. Se ele bloquear, clique no arquivo com o botão direito → <b>Propriedades</b> → marque <b>Desbloquear</b>.</li><li>Abre a tela <b>LiveFood Impressora</b>: escolha a impressora de cada setor e imprima um teste.</li><li>Pronto. Para ver se está tudo certo ou trocar de impressora, use o ícone <b>LiveFood Impressora</b> na área de trabalho.</li></ol><p style="font-size:12.5px;line-height:1.5;color:var(--muted2);margin:0 0 12px">Já tinha o programa antigo (tela preta)? Baixe e abra o instalador novo uma vez: as impressoras continuam salvas.</p>'
-      +'<button class="btn pri wide" onclick="impBaixar(\''+esc(d.cli)+'\',\''+esc(d.chave)+'\')">Baixar instalador</button>'
-      +(ligado?'<button class="btn sec wide" style="margin-top:8px" onclick="impTeste()">Imprimir teste nas impressoras</button>':'')
-      +'<div id="imp-m" style="font-size:12.5px;font-weight:700;margin-top:8px"></div>'
-      +'<p style="font-size:11.5px;line-height:1.5;color:var(--muted);margin:12px 0 0">Funciona com computador Windows e impressora térmica de rede (cabo ou Wi-Fi) ou ligada neste computador pelo cabo USB, sem precisar instalar driver. O instalador leva a chave da sua loja: não envie para outras pessoas. Com o programa ligado, saem sozinhos os pedidos do garçom, cardápio, WhatsApp, totem e foto da comanda.</p>';
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Só o dono ou o gerente pode baixar os aplicativos.');
+    IMP_D=d; impEscolha();
   }).catch(function(e){ el('cd-imp-corpo').innerHTML='<div style="color:var(--red);font-size:13px">'+esc(e.message||'Não carregou')+'</div>'; });
 }
+/* situação do programa de impressão no computador da loja (vale para os dois aplicativos: quem imprime é ele) */
+function impSit(){
+  var d=IMP_D, ligado=d.agora&&d.visto&&d.agora-d.visto<40000, st=d.agora?(ligado?['#16A34A','Programa ligado: os pedidos estão saindo direto na impressora.']:['#B08A00','Programa desligado: ligue o computador do restaurante ou abra o ícone LiveFood Impressora.']):['#8E8E93','Situação indisponível: suba o Worker 143.'];
+  return { ligado:ligado, html:'<div style="display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:800;margin-bottom:14px"><span style="width:10px;height:10px;border-radius:50%;background:'+st[0]+';flex:none"></span>'+st[1]+'</div>' };
+}
+function impEscolha(){
+  var op=function(q,ic,t,tx){ return '<button type="button" class="imp-app" data-app="'+q+'" onclick="impVer(\''+q+'\')" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;background:transparent;border:1.5px solid var(--border);border-radius:14px;padding:14px;margin-bottom:10px;cursor:pointer;color:inherit;font:inherit"><span style="font-size:28px;flex:none">'+ic+'</span><span style="flex:1;min-width:0"><b style="display:block;font-size:15px">'+t+'</b><span style="display:block;font-size:12.5px;line-height:1.45;color:var(--muted2);margin-top:3px">'+tx+'</span></span><span style="font-size:20px;color:var(--muted);flex:none">›</span></button>'; };
+  el('cd-imp-corpo').innerHTML=impSit().html+'<div style="font-size:13.5px;font-weight:800;margin-bottom:10px">Qual você quer baixar?</div>'
+    +op('impressora','🖨️','Impressora','Os pedidos do garçom, cardápio, WhatsApp e totem saem sozinhos na cozinha, no bar e no caixa.')
+    +op('atendimento','🖥️','Atendimento','Para o computador do balcão: ganha ícone próprio, lança e imprime os pedidos mesmo se a internet cair. Já instala a Impressora junto.');
+}
+function impVer(q){
+  var d=IMP_D, s=impSit(), at=q==='atendimento';
+  var passos=at?['Abra este painel <b>no computador do balcão</b>, que fica ligado e na mesma rede das impressoras.','Clique em <b>Baixar Atendimento</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>. Se ele bloquear, clique no arquivo com o botão direito → <b>Propriedades</b> → marque <b>Desbloquear</b>.','Aparece o ícone verde <b>LiveFood Atendimento</b> na área de trabalho. <b>Com internet</b>, abra, entre com o seu usuário e permita o acesso à rede local se o navegador perguntar.','Se for a primeira vez neste computador, escolha as impressoras na tela <b>LiveFood Impressora</b> e imprima um teste.']
+    :['Abra este painel <b>no computador do restaurante</b>, que fica ligado e na mesma rede das impressoras.','Clique em <b>Baixar Impressora</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>. Se ele bloquear, clique no arquivo com o botão direito → <b>Propriedades</b> → marque <b>Desbloquear</b>.','Abre a tela <b>LiveFood Impressora</b>: escolha a impressora de cada setor e imprima um teste.','Pronto. Para ver se está tudo certo ou trocar de impressora, use o ícone <b>LiveFood Impressora</b> na área de trabalho.'];
+  el('cd-imp-corpo').innerHTML='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button>'
+    +'<div style="font-size:16px;font-weight:800;margin-bottom:10px">'+(at?'🖥️ LiveFood Atendimento':'🖨️ LiveFood Impressora')+'</div>'+s.html
+    +'<ol style="margin:0 0 14px 18px;padding:0;font-size:13px;line-height:1.6;color:var(--muted2)">'+passos.map(function(p){ return '<li>'+p+'</li>'; }).join('')+'</ol>'
+    +'<p style="font-size:12.5px;line-height:1.5;color:var(--muted2);margin:0 0 12px">'+(at?'Este computador já tem a Impressora? Pode baixar e abrir assim mesmo: as impressoras continuam salvas.':'Já tinha o programa antigo (tela preta)? Baixe e abra o instalador novo uma vez: as impressoras continuam salvas.')+'</p>'
+    +'<button class="btn pri wide" onclick="impBaixar(\''+esc(d.cli)+'\',\''+esc(d.chave)+'\',\''+q+'\')">Baixar '+(at?'Atendimento':'Impressora')+'</button>'
+    +(!at&&s.ligado?'<button class="btn sec wide" style="margin-top:8px" onclick="impTeste()">Imprimir teste nas impressoras</button>':'')
+    +'<div id="imp-m" style="font-size:12.5px;font-weight:700;margin-top:8px"></div>'
+    +'<p style="font-size:11.5px;line-height:1.5;color:var(--muted);margin:12px 0 0">'+(at?'Sem internet dá para lançar e imprimir os pedidos neste computador; fechar conta e receber pedidos de fora só quando a internet voltar. ':'Funciona com computador Windows e impressora térmica de rede (cabo ou Wi-Fi) ou ligada neste computador pelo cabo USB, sem precisar instalar driver. Com o programa ligado, saem sozinhos os pedidos do garçom, cardápio, WhatsApp, totem e foto da comanda. ')+'O instalador leva a chave da sua loja: não envie para outras pessoas.</p>';
+}
 /* o .bat não pede login nem administrador nem pergunta nada: baixa o programa e um Node próprio na pasta do usuário; o programa cria o ícone, liga junto com o Windows e abre a tela */
-function impBat(cli,chave){
+function impBat(cli,chave,app){
+  var at=app==='atendimento', nome=at?'LiveFood Atendimento':'LiveFood Impressora';
   var ps='powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference=\'Stop\';$ProgressPreference=\'SilentlyContinue\';[Net.ServicePointManager]::SecurityProtocol=\'Tls12\';';
   /* o primeiro texto sai antes de qualquer comando demorado: em computador lento a janela não fica preta e vazia */
-  return ['@echo off','title LiveFood Impressora - instalando','echo.','echo   LIVEFOOD IMPRESSORA','echo   Instalando... NAO FECHE esta janela.','echo   Em computador lento pode levar alguns minutos.','echo.',
+  return ['@echo off','title '+nome+' - instalando','echo.','echo   '+nome.toUpperCase(),'echo   Instalando... NAO FECHE esta janela.','echo   Em computador lento pode levar alguns minutos.','echo.',
     'chcp 65001 >nul','set "P=%LOCALAPPDATA%\\LiveFoodImpressao"','if not exist "%P%" mkdir "%P%"',
     'echo   [1 de 3] Baixando o programa...',ps+'Invoke-WebRequest \''+IMP_JS+'\' -OutFile \'%P%\\giro-impressao.baixado.js\' -UseBasicParsing"','if errorlevel 1 goto erro',
     'if exist "%P%\\node\\node.exe" goto instala','echo   [2 de 3] Baixando os componentes (so na primeira vez)...',
     'set "NODE_URL='+IMP_NODE+'"','if /i "%PROCESSOR_ARCHITECTURE%"=="x86" if not defined PROCESSOR_ARCHITEW6432 set "NODE_URL='+IMP_NODE32+'"',
     ps+'if (Test-Path \'%P%\\node-tmp\') { Remove-Item -Recurse -Force \'%P%\\node-tmp\' }; if (Test-Path \'%P%\\node\') { Remove-Item -Recurse -Force \'%P%\\node\' }; Invoke-WebRequest \'%NODE_URL%\' -OutFile \'%P%\\node.zip\' -UseBasicParsing; Expand-Archive -Force \'%P%\\node.zip\' \'%P%\\node-tmp\'; Move-Item (Get-ChildItem \'%P%\\node-tmp\')[0].FullName \'%P%\\node\'; Remove-Item -Recurse -Force \'%P%\\node-tmp\',\'%P%\\node.zip\'"','if errorlevel 1 goto erro',':instala',
-    'echo   [3 de 3] Instalando...','"%P%\\node\\node.exe" "%P%\\giro-impressao.baixado.js" --instalar '+cli+' '+chave,'if errorlevel 1 goto fim',
+    'echo   [3 de 3] Instalando...','"%P%\\node\\node.exe" "%P%\\giro-impressao.baixado.js" --instalar '+cli+' '+chave+(at?' atendimento':''),'if errorlevel 1 goto fim',
     'echo.','echo   Esta janela fecha sozinha.','ping -n 9 127.0.0.1 >nul','exit',
     ':erro','echo.','echo   Nao consegui baixar. Confira a internet deste computador e abra o instalador de novo.',':fim','echo.','pause',''].join('\r\n');
 }
-function impBaixar(cli,chave){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([impBat(cli,chave)],{type:'application/octet-stream'})); a.download='instalar-impressoras-livefood.bat'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },30000); }
+function impBaixar(cli,chave,app){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([impBat(cli,chave,app)],{type:'application/octet-stream'})); a.download=app==='atendimento'?'instalar-atendimento-livefood.bat':'instalar-impressoras-livefood.bat'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },30000); }
 function impTeste(){
   var m=el('imp-m'), l=[{nome:'Teste de impressão',qty:1}]; m.style.color='var(--muted2)'; m.textContent='Enviando…';
   mzApi('/painel/atend-imprimir',{lab:'TESTE',mesa:'TESTE',modo:'mesa',atend:'Teste do painel',criado:Date.now(),empresa:'Teste de impressão',fila:[{setor:'cozinha',l:l},{setor:'bar',l:l},{setor:'caixa',l:l}]}).then(function(d){
@@ -10765,7 +10785,7 @@ function nfPintar(){
   h+='<div style="margin-top:18px;padding-top:6px;border-top:1px solid var(--border)"><b style="font-size:14px">Impressão da nota</b><div style="font-size:12px;color:var(--muted);margin-top:2px;line-height:1.45">O cupom da nota sai pelo programa de impressão da loja, o mesmo dos pedidos.</div></div>'
    +'<label style="display:flex;gap:10px;align-items:flex-start;margin:12px 0 0;cursor:pointer"><input type="checkbox" '+(ip.auto?'checked':'')+' onchange="NFE.imp.auto=this.checked?1:0;nfPintar()" style="width:19px;height:19px;margin-top:2px"><span><b style="font-size:14px">Imprimir o cupom sozinho</b><br><span style="font-size:12px;color:var(--muted)">Assim que a nota é autorizada, o cupom sai na impressora escolhida. Desligado, só imprime pelo botão Imprimir, em Notas do dia.</span></span></label>'
    +'<div style="margin-top:10px"><div style="'+lb+'">Em qual impressora</div><select class="inp" style="margin:0;max-width:320px" onchange="NFE.imp.setor=this.value">'+so+'</select></div>'
-   +'<div style="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.45">As impressoras são as do programa de impressão (card Impressoras). Para o cupom sair, o programa precisa ser reinstalado na loja, na versão nova. A "impressora própria da nota" é escolhida na instalação; se não houver, vale a do caixa.</div>';
+   +'<div style="font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.45">As impressoras são as do programa de impressão (Configurações > Aplicativos). Para o cupom sair, o programa precisa ser reinstalado na loja, na versão nova. A "impressora própria da nota" é escolhida na instalação; se não houver, vale a do caixa.</div>';
   h+='</div><div class="nf-aba" data-aba="tipos">';
   h+='<div style="margin-top:18px;padding-top:6px;border-top:1px solid var(--border)"><b style="font-size:14px">Taxa do garçom e itens sem cadastro</b></div>';
   var avf='<option value="">Padrão da loja</option>'; f.perfis.forEach(function(p){ avf+='<option value="'+esc(p.id)+'"'+(f.avulso.fis===p.id?' selected':'')+'>'+esc(p.nome||'sem nome')+'</option>'; });
@@ -12752,7 +12772,7 @@ function cfSeqGrava(id){
 }
 </script>
 
-<script src="live-ajuda.js?v=238"></script>
+<script src="live-ajuda.js?v=239"></script>
 <script src="bipador.js?v=1"></script>
 <script src="lojas.js"></script>
 <script src="espaco.js"></script>

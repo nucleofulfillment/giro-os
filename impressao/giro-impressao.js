@@ -10,6 +10,7 @@
    liga junto com o Windows e volta a versão anterior se uma atualização não abrir.
    Usos:
      node giro-impressao.js --instalar LOJA CHAVE  -> instala (ou atualiza) mantendo as impressoras já escolhidas
+      (com "atendimento" no fim, instala também o ícone do Atendimento do balcão)
      node giro-impressao.js --servico              -> fica rodando e imprimindo (quem chama é o vigia.js)
      node giro-impressao.js --abrir                -> abre a tela
      node giro-impressao.js --teste cozinha        (ou bar / caixa / fiscal) -> imprime uma etiqueta de teste
@@ -19,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 2;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 3;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -857,9 +858,9 @@ async function conferirImpressoras() {
 const DE_QUEM = { cozinha: 'da Cozinha', bar: 'do Bar', caixa: 'do Caixa', fiscal: 'da Nota fiscal' };
 function situacao() {
   const cfg = lerCfg();
-  if (!cfg || !cfg.chave) return { cor: 'vermelho', titulo: 'Instalação incompleta', texto: 'Falta ligar este programa à sua loja.', passos: ['Abra o painel do LiveFood neste computador.', 'Vá em Configurações > Impressoras e toque em Baixar instalador.', 'Abra o arquivo baixado.'] };
+  if (!cfg || !cfg.chave) return { cor: 'vermelho', titulo: 'Instalação incompleta', texto: 'Falta ligar este programa à sua loja.', passos: ['Abra o painel do LiveFood neste computador.', 'Vá em Configurações > Aplicativos, escolha Impressora e toque em Baixar.', 'Abra o arquivo baixado.'] };
   if (!configurado(cfg)) return { cor: 'vermelho', falta: true, titulo: 'Falta escolher a impressora', texto: 'Escolha a impressora da cozinha para os pedidos começarem a sair.', passos: [] };
-  if (est.recusa === 'chave') return { cor: 'vermelho', titulo: 'A loja não aceitou este computador', texto: 'A chave de impressão não confere.', passos: ['Abra o painel > Configurações > Impressoras.', 'Baixe o instalador de novo e abra. As impressoras continuam salvas.'] };
+  if (est.recusa === 'chave') return { cor: 'vermelho', titulo: 'A loja não aceitou este computador', texto: 'A chave de impressão não confere.', passos: ['Abra o painel > Configurações > Aplicativos > Impressora.', 'Baixe o instalador de novo e abra. As impressoras continuam salvas.'] };
   const ruins = SETORES.filter(s => { const x = est.saude[destinoDe(cfg, s)]; return x && !x.ok && (s !== 'fiscal' || cfg.impressoras.fiscal); });
   if (est.semNet) return { cor: 'vermelho', titulo: 'Sem internet', texto: atendCfgPc(cfg).on ? 'Os pedidos lançados no Atendimento deste computador continuam saindo. Os outros saem quando a internet voltar.' : 'Os pedidos ficam guardados e saem quando a internet voltar.', passos: ['Veja se este computador abre outros sites.', 'Desligue o roteador, espere 30 segundos e ligue de novo.'] };
   if (ruins.length) {
@@ -1427,7 +1428,7 @@ async function pararAntigos() {
   for (let i = 0; i < 20; i++) { if (await portaLivre()) return true; await dorme(500); }
   return false;
 }
-async function instalar(cli, chave) {
+async function instalar(cli, chave, app) {
   const old = lerCfg();
   if (!cli || !chave) { cli = old && old.cli; chave = old && old.chave; }
   if (!cli || !chave) { console.log('\n  Instalador incompleto. Baixe de novo no painel.'); process.exit(1); }
@@ -1437,6 +1438,8 @@ async function instalar(cli, chave) {
   if (path.resolve(__filename).toLowerCase() !== EU.toLowerCase()) { if (fs.existsSync(EU)) { try { fs.copyFileSync(EU, ANTERIOR); } catch (e) {} } fs.copyFileSync(__filename, EU); }
   const cfg = Object.assign({ api: API_PADRAO, intervaloSeg: 3, codepage: 3, semAcento: true }, old || {}, { cli, chave });
   cfg.impressoras = cfg.impressoras || {};
+  /* baixado pelo painel como "Atendimento": este computador é o balcão e já ganha o ícone verde */
+  if (app === 'atendimento') cfg.atendimento = Object.assign(atendCfgPc(cfg), { on: true });
   gravarCfg(cfg);
   [PEND_FILE, RECUSADA_FILE].forEach(f => { try { fs.unlinkSync(f); } catch (e) {} });
   console.log('  Criando o icone na area de trabalho...');
@@ -1444,8 +1447,13 @@ async function instalar(cli, chave) {
   log('Instalado (versão ' + VERSAO + '). Impressoras mantidas: ' + JSON.stringify(cfg.impressoras));
   if (!parou) { console.log('\n  ATENCAO: o programa antigo ainda esta ligado. REINICIE o computador para terminar.'); log('O programa antigo continuou ligado: é preciso reiniciar o computador.'); process.exit(2); }
   console.log('  Ligando...');
-  ligarVigia(); abrirTela();
-  console.log('\n  Pronto! ' + (icone ? 'Use o icone "LiveFood Impressora" na area de trabalho.' : 'A tela vai abrir agora.'));
+  ligarVigia();
+  if (app === 'atendimento') {
+    abrirAtendimento();
+    /* sem impressora escolhida ainda: a tela da impressora abre por cima, para terminar a instalação */
+    if (!cfg.impressoras.cozinha) { await dorme(2500); abrirTela(); }
+  } else abrirTela();
+  console.log('\n  Pronto! ' + (icone ? 'Use o icone "' + (app === 'atendimento' ? 'LiveFood Atendimento' : 'LiveFood Impressora') + '" na area de trabalho.' : 'A tela vai abrir agora.'));
   await dorme(1500);
 }
 /* chamado sem opção: é o iniciar.bat da instalação antiga (ou alguém abrindo o arquivo na mão) */
@@ -1475,7 +1483,7 @@ module.exports = { VERSAO, receberLocal, etiqueta, ticketCliente, comandaBuffet,
 if (require.main === module) {
   const a = process.argv.slice(2), sair = p => p.then(() => process.exit(0)).catch(e => { log('Erro: ' + e.message); console.log('\n  Nao consegui terminar: ' + e.message); process.exit(1); });
   if (a[0] === '--servico') rodar(true);
-  else if (a[0] === '--instalar') sair(instalar(a[1], a[2]));
+  else if (a[0] === '--instalar') sair(instalar(a[1], a[2], a[3]));
   else if (a[0] === '--abrir') { ligarVigia(); abrirTela(); }
   else if (a[0] === '--configurar') sair(configurar());
   else if (a[0] === '--teste') sair(teste(a[1] || 'cozinha'));
