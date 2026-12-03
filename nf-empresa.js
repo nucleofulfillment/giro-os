@@ -1,0 +1,63 @@
+/* (415) Dados de quem recebe a NF-e (cliente com CNPJ). Usado pelo painel e pelo Caixa.
+   nfEmpresaAbrir(chamar, doc, depois): chamar(rota, corpo) devolve uma promessa com o JSON; depois(dados) roda depois de salvar. Nada grava sozinho. */
+(function(){
+  var TLOG=['Rua','Avenida','Rodovia','Estrada','Travessa','Alameda','Praça','Condomínio','Chácara','Colônia','Estância','Fazenda','Prolongamento','Sítio','Vicinal'];
+  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function fmt(d){ return d.length===14?d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4'); }
+  var CSS='#nfemp{position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.6);display:flex;align-items:center;justify-content:center;padding:12px}'
+   +'#nfemp .cx{background:#fff;color:#0f172a;border-radius:16px;width:100%;max-width:560px;max-height:100%;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.35);font-size:14px;line-height:1.4}'
+   +'#nfemp .tp{padding:14px 16px;border-bottom:1px solid #e2e8f0}#nfemp .tp b{display:block;font-size:16px}#nfemp .tp span{font-size:12.5px;color:#64748b}'
+   +'#nfemp .bd{padding:4px 16px 14px;overflow:auto;display:flex;flex-wrap:wrap;gap:0 10px}'
+   +'#nfemp label{display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:11.5px;font-weight:700;color:#475569;flex:1 1 100%;min-width:0}'
+   +'#nfemp input,#nfemp select{font:inherit;font-size:16px;color:#0f172a;background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:9px 10px;margin:0;width:100%;box-sizing:border-box}'
+   +'#nfemp .m{flex:1 1 calc(50% - 10px)}#nfemp .p{flex:0 1 110px}#nfemp .g{flex:1 1 200px}'
+   +'#nfemp .rd{padding:12px 16px;border-top:1px solid #e2e8f0;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}#nfemp .er{flex:1 1 100%;color:#b91c1c;font-size:12.5px;font-weight:700}'
+   +'#nfemp button{font:inherit;font-weight:800;border-radius:10px;padding:10px 16px;cursor:pointer;border:1px solid #cbd5e1;background:#f1f5f9;color:#0f172a}#nfemp button.ok{background:#ea580c;border-color:#ea580c;color:#fff}#nfemp button:disabled{opacity:.6}';
+  function fecha(){ var o=document.getElementById('nfemp'); if(o) o.remove(); }
+  function monta(chamar,d,depois){
+    var campo=function(id,rot,v,cls,extra){ return '<label class="'+(cls||'')+'">'+rot+'<input id="nfe-'+id+'" value="'+esc(v)+'" autocomplete="off" '+(extra||'')+'></label>'; };
+    var cpf=d.doc.length===11, ind=cpf?1:d.indIE;
+    var h='<div class="cx" role="dialog" aria-modal="true"><div class="tp"><b>'+(cpf?'Produtor rural':'Empresa')+' que recebe a NF-e</b><span>'+(cpf?'CPF ':'CNPJ ')+esc(fmt(d.doc))+' · fica guardado para as próximas notas</span></div><div class="bd">'
+     +campo('razao',cpf?'Nome do produtor':'Razão social',d.razao,'','maxlength="60"')
+     +(cpf?'':'<label class="m">Inscrição estadual<select id="nfe-indIE"><option value="9"'+(ind===9?' selected':'')+'>Não é contribuinte</option><option value="1"'+(ind===1?' selected':'')+'>Contribuinte (tem inscrição)</option><option value="2"'+(ind===2?' selected':'')+'>Isento de inscrição</option></select></label>')
+     +campo('ie','Número da inscrição estadual',d.ie,'m','inputmode="numeric" maxlength="14"')
+     +campo('email','E-mail (recebe a nota)',d.email,'m','type="email" maxlength="60"')
+     +campo('fone','Telefone com DDD',d.fone,'m','inputmode="tel" maxlength="15"')
+     +campo('cep','CEP',d.cep,'m','inputmode="numeric" maxlength="9"')
+     +'<label class="m">&nbsp;<button type="button" id="nfe-bcep">Buscar pelo CEP</button></label>'
+     +'<label class="p">Tipo<select id="nfe-tlog">'+TLOG.map(function(t){ return '<option'+(t===d.tlog?' selected':'')+'>'+t+'</option>'; }).join('')+'</select></label>'
+     +campo('log','Nome da rua',d.log,'g','maxlength="60"')
+     +campo('num','Número',d.num,'p','maxlength="10"')
+     +campo('comp','Complemento',d.comp,'g','maxlength="60"')
+     +campo('bairro','Bairro',d.bairro,'m','maxlength="60"')
+     +campo('cidade','Cidade',d.cidade,'g','maxlength="60"')
+     +campo('uf','UF',d.uf,'p','maxlength="2"')
+     +campo('ibge','Código IBGE da cidade (vem pelo CEP)',d.ibge,'','inputmode="numeric" maxlength="7"')
+     +'</div><div class="rd"><div class="er" id="nfe-er"></div><button type="button" id="nfe-x">Cancelar</button><button type="button" class="ok" id="nfe-ok">Salvar</button></div></div>';
+    var o=document.getElementById('nfemp'); o.innerHTML=h;
+    var v=function(id){ var e=document.getElementById('nfe-'+id); return e?e.value.trim():''; }, set=function(id,x){ var e=document.getElementById('nfe-'+id); if(e&&x) e.value=x; }, er=function(t){ document.getElementById('nfe-er').textContent=t||''; };
+    var busca=function(){
+      var c=v('cep').replace(/\D/g,''); if(c.length!==8){ er('O CEP tem 8 números.'); return; } er('');
+      var b=document.getElementById('nfe-bcep'); b.disabled=true;
+      chamar('/painel/nfce/cep?cep='+c).then(function(x){ b.disabled=false; if(!x||!x.ok){ er((x&&x.mensagem)||'Não achei o CEP.'); return; }
+        if(x.log){ var l=x.log, t=TLOG.filter(function(t){ return l.toLowerCase().indexOf(t.toLowerCase()+' ')===0; })[0]; if(t){ set('tlog',t); l=l.slice(t.length+1); } set('log',l); }
+        set('bairro',x.bairro); set('cidade',x.cidade); set('uf',x.uf); set('ibge',x.ibge);
+      }).catch(function(){ b.disabled=false; er('Não consegui buscar o CEP.'); });
+    };
+    document.getElementById('nfe-bcep').onclick=busca;
+    document.getElementById('nfe-cep').onchange=function(){ if(v('cep').replace(/\D/g,'').length===8) busca(); };
+    document.getElementById('nfe-x').onclick=fecha;
+    document.getElementById('nfe-ok').onclick=function(){
+      var b=this, dados={doc:d.doc,razao:v('razao'),indIE:cpf?1:Number(v('indIE')),ie:v('ie'),produtor:cpf?1:0,email:v('email'),fone:v('fone'),cep:v('cep'),tlog:v('tlog'),log:v('log'),num:v('num'),comp:v('comp'),bairro:v('bairro'),cidade:v('cidade'),uf:v('uf'),ibge:v('ibge')};
+      b.disabled=true; er('');
+      chamar('/painel/nfce/destinatario',{dados:dados}).then(function(x){ b.disabled=false; if(!x||!x.ok){ er((x&&x.mensagem)||'Não salvou.'); return; } fecha(); if(depois) depois(x.dados); }).catch(function(){ b.disabled=false; er('Não salvou. Confira a internet.'); });
+    };
+  }
+  window.nfEmpresaAbrir=function(chamar,doc,depois){
+    doc=String(doc||'').replace(/\D/g,''); fecha();
+    if(!document.getElementById('nfemp-css')){ var s=document.createElement('style'); s.id='nfemp-css'; s.textContent=CSS; document.head.appendChild(s); }
+    var o=document.createElement('div'); o.id='nfemp'; o.innerHTML='<div class="cx"><div class="tp"><b>Carregando…</b></div></div>'; document.body.appendChild(o);
+    var falha=function(t){ var e=document.getElementById('nfemp'); if(!e) return; e.innerHTML='<div class="cx"><div class="tp"><b>'+esc(t)+'</b></div><div class="rd"><button type="button" id="nfe-x">Fechar</button></div></div>'; document.getElementById('nfe-x').onclick=fecha; };
+    chamar('/painel/nfce/destinatario?doc='+doc).then(function(x){ if(!document.getElementById('nfemp')) return; if(!x||!x.ok){ falha((x&&x.mensagem)||'Não consegui abrir.'); return; } monta(chamar,x.dados,depois); }).catch(function(){ falha('Não consegui abrir. Confira a internet.'); });
+  };
+})();

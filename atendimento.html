@@ -553,37 +553,40 @@ function nfaPinta(foco){
   NFA.l.forEach(function(p,i){
     if(q&&!(String(p.num).indexOf(q)===0||String(p.nome||'').toLowerCase().indexOf(q)>=0||(qd.length>=3&&String(p.doc||'').indexOf(qd)>=0))) return; n++;
     var f=p.nf, s=f?f.status:'', st=f?(NFA_ST[s]||[s,'#6b7280']):null, hr=new Date(p.hora), bt='';
-    if(!f||s==='REJEITADO'||s==='FALHOU'||s==='CANCELADO') bt='<button type="button" style="'+bs+'" onclick="nfaDoc('+i+')">'+(p.doc?'Trocar CPF':'CPF na nota')+'</button> <button type="button" style="'+bp+'" onclick="nfaEmitir('+i+')">'+(f?'Emitir de novo':'Emitir nota')+'</button>';
-    else if(s==='CONCLUIDO') bt=(p.doc?'':'<button type="button" style="'+bs+'" onclick="nfaTrocar('+i+')">Pôr CPF</button> ')+'<button type="button" style="'+bs+'" onclick="nfaImprimir('+i+')">Imprimir</button> <button type="button" style="'+bs+'" onclick="nfaVer('+i+')">Ver nota</button>';
+    if(!f||s==='REJEITADO'||s==='FALHOU'||s==='CANCELADO') bt='<button type="button" style="'+bs+'" onclick="nfaDoc('+i+')">'+(p.doc?'Trocar CPF/CNPJ':'CPF/CNPJ na nota')+'</button> '+(p.doc&&p.doc.length===14?'<button type="button" style="'+bs+'" onclick="nfaDest('+i+')">Dados da empresa</button> ':'')+'<button type="button" style="'+bp+'" onclick="nfaEmitir('+i+')">'+(f?'Emitir de novo':'Emitir nota')+'</button>';
+    else if(s==='CONCLUIDO') bt=(p.doc?'':'<button type="button" style="'+bs+'" onclick="nfaTrocar('+i+')">Pôr CPF/CNPJ</button> ')+'<button type="button" style="'+bs+'" onclick="nfaImprimir('+i+')">Imprimir</button> <button type="button" style="'+bs+'" onclick="nfaVer('+i+')">Ver nota</button>';
     else bt='<button type="button" style="'+bs+'" onclick="nfaStatus('+i+')">Atualizar</button>';
     h+='<div style="margin-top:10px;padding:12px;border:1px solid var(--b2);border-radius:12px"><div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="font-size:15px">Pedido '+esc(String(p.num))+(p.sub?'.'+esc(String(p.sub)):'')+'</b><span style="font-size:12.5px;color:var(--mu)">'+('0'+hr.getHours()).slice(-2)+':'+('0'+hr.getMinutes()).slice(-2)+' · '+esc(NFA_FORMA[p.forma]||p.forma||'')+(p.nome?' · '+esc(p.nome):'')+(p.doc?' · '+esc(nfaDocFmt(p.doc)):'')+'</span><b style="margin-left:auto;font-size:15px">'+brl(p.total)+'</b></div>'
-     +'<div style="margin-top:6px;font-size:13px;font-weight:800;color:'+(st?st[1]:'var(--mu)')+'">'+(st?esc(st[0])+(f.numero?' · nº '+esc(f.numero):'')+(f.producao?'':' · teste'):'Sem nota')+'</div>'
+     +'<div style="margin-top:6px;font-size:13px;font-weight:800;color:'+(st?st[1]:'var(--mu)')+'">'+(st?(f.modelo==='55'?'NF-e · ':'')+esc(st[0])+(f.numero?' · nº '+esc(f.numero):'')+(f.producao?'':' · teste'):(p.doc&&p.doc.length===14?'Sem nota · sai como NF-e':'Sem nota'))+'</div>'
      +((f&&f.mensagem&&s!=='CONCLUIDO')?'<div style="font-size:12px;color:var(--mu);margin-top:4px;line-height:1.4">'+esc(f.mensagem)+'</div>':'')
      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'+bt+'</div><div id="nfa-m-'+i+'" style="font-size:12.5px;font-weight:700;line-height:1.4"></div></div>';
   });
   if(!n) h+='<div style="margin-top:14px;font-size:14px;color:var(--mu)">'+(NFA.l.length?'Nenhuma venda com essa busca.':'Nenhuma venda paga hoje.')+'</div>';
   $('shB').innerHTML=h; if(foco){ var b=$('nfaQ'); b.focus(); try{ b.setSelectionRange(b.value.length,b.value.length); }catch(e){} }
 }
+/* (415) com CNPJ a venda sai como NF-e: dados da empresa que recebe */
+function nfaDest(i,doc,aviso){ nfEmpresaAbrir(function(r,c){ return api(r,c); },doc||NFA.l[i].doc,function(){ nfaMsg(i,aviso||'Dados guardados. Agora é só emitir a nota.',1); }); }
+function nfaDestConfere(i,doc){ if(String(doc).length!==14) return; api('/painel/nfce/destinatario?doc='+doc).then(function(x){ if(x.ok&&(x.falta||!x.salvo)&&nfaAberta()) nfaDest(i,doc); }); }
 function nfaMsg(i,t,bom){ var m=$('nfa-m-'+i); if(m){ m.style.color=bom?'#15803d':'#b91c1c'; m.style.marginTop=t?'8px':'0'; m.textContent=t; } }
 function nfaEmitir(i){
-  var p=NFA.l[i]; if(!window.confirm('Emitir a nota do pedido '+p.num+', de '+brl(p.total)+(p.doc?', com o documento '+nfaDocFmt(p.doc):', sem CPF')+'?')) return; nfaMsg(i,'Enviando…',1);
-  api('/painel/nfce/emitir',{pedido:p.id}).then(function(d){ if(d.nf) p.nf=d.nf; if(!nfaAberta()) return; nfaPinta(); if(!d.ok){ nfaMsg(i,(d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'Não emitiu'); return; } setTimeout(function(){ nfaStatus(i,1); },1500); });   /* (383) confere mais cedo: a nota costuma ser autorizada em poucos segundos */
+  var p=NFA.l[i]; if(!window.confirm('Emitir a nota do pedido '+p.num+', de '+brl(p.total)+(p.doc?', com o documento '+nfaDocFmt(p.doc)+(p.doc.length===14?' (NF-e)':''):', sem CPF')+'?')) return; nfaMsg(i,'Enviando…',1);
+  api('/painel/nfce/emitir',{pedido:p.id}).then(function(d){ if(d.nf) p.nf=d.nf; if(!nfaAberta()) return; nfaPinta(); if(!d.ok){ nfaMsg(i,(d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'Não emitiu'); if(d.erro==='falta_destinatario') nfaDest(i,d.doc); return; } setTimeout(function(){ nfaStatus(i,1); },1500); });   /* (383) confere mais cedo: a nota costuma ser autorizada em poucos segundos */
 }
 function nfaStatus(i,vez){
   var p=NFA.l[i]; if(!p||!nfaAberta()) return;
   api('/painel/nfce/status?pedido='+encodeURIComponent(p.id)).then(function(d){ if(!d.ok||!d.nf||!nfaAberta()||NFA.l[i]!==p) return; p.nf=d.nf; nfaPinta(); if((d.nf.status==='ENVIADA'||d.nf.status==='CANCELANDO')&&vez&&vez<14) setTimeout(function(){ nfaStatus(i,vez+1); },vez<5?2000:4000); });
 }
 function nfaDoc(i){
-  var p=NFA.l[i], v=window.prompt('CPF do cliente para a nota do pedido '+p.num+' (só os números). Deixe em branco para tirar.',p.doc||''); if(v==null) return;
-  var d=String(v).replace(/\D/g,''); if(d&&d.length!==11&&d.length!==14){ nfaMsg(i,'O CPF tem 11 números. Confira.'); return; }
-  api('/painel/nfce/documento',{pedido:p.id,doc:d}).then(function(x){ if(!nfaAberta()) return; if(!x.ok){ nfaMsg(i,x.mensagem||'Não gravou'); return; } p.doc=x.doc||''; nfaPinta(); nfaMsg(i,p.doc?(p.doc.length===14?'CNPJ gravado. Agora é só emitir a nota.':'CPF gravado. Agora é só emitir a nota.'):'Documento retirado.',1); });
+  var p=NFA.l[i], v=window.prompt('CPF ou CNPJ do cliente para a nota do pedido '+p.num+' (só os números). Deixe em branco para tirar.',p.doc||''); if(v==null) return;
+  var d=String(v).replace(/\D/g,''); if(d&&d.length!==11&&d.length!==14){ nfaMsg(i,'O CPF tem 11 números e o CNPJ tem 14. Confira.'); return; }
+  api('/painel/nfce/documento',{pedido:p.id,doc:d}).then(function(x){ if(!nfaAberta()) return; if(!x.ok){ nfaMsg(i,x.mensagem||'Não gravou'); return; } p.doc=x.doc||''; nfaPinta(); nfaMsg(i,p.doc?(p.doc.length===14?'CNPJ gravado. A venda sai como NF-e.':'CPF gravado. Agora é só emitir a nota.'):'Documento retirado.',1); nfaDestConfere(i,p.doc); });
 }
 function nfaTrocar(i){
-  var p=NFA.l[i], v=window.prompt('CPF do cliente para a nota do pedido '+p.num+' (só os números):',''); if(v==null) return;
+  var p=NFA.l[i], v=window.prompt('CPF ou CNPJ do cliente para a nota do pedido '+p.num+' (só os números):',''); if(v==null) return;
   var d=String(v).replace(/\D/g,''); if(d.length!==11&&d.length!==14){ nfaMsg(i,'O CPF tem 11 números e o CNPJ tem 14. Confira.'); return; }
-  if(!window.confirm('A nota do pedido '+p.num+' já saiu sem CPF.\n\nPara incluir o CPF, o sistema cancela essa nota e emite outra no lugar. Só funciona dentro do prazo de cancelamento.\n\nTrocar a nota?')) return;
+  if(!window.confirm('A nota do pedido '+p.num+' já saiu sem CPF/CNPJ.\n\nPara incluir, o sistema cancela essa nota e emite outra no lugar. Só funciona dentro do prazo de cancelamento.\n\nTrocar a nota?')) return;
   nfaMsg(i,'Cancelando a nota atual…',1);
-  api('/painel/nfce/trocar-doc',{pedido:p.id,doc:d}).then(function(x){ if(!nfaAberta()) return; if(!x.ok){ nfaMsg(i,x.mensagem||'Não trocou'); return; } p.doc=d; p.nf=x.nf; nfaPinta(); nfaMsg(i,'Nota antiga em cancelamento. A nova, com o CPF, sai em seguida.',1); setTimeout(function(){ nfaStatus(i,1); },4000); });
+  api('/painel/nfce/trocar-doc',{pedido:p.id,doc:d}).then(function(x){ if(!nfaAberta()) return; if(!x.ok){ nfaMsg(i,x.mensagem||'Não trocou'); if(x.erro==='falta_destinatario') nfaDest(i,d,'Dados guardados. Toque em Pôr CPF/CNPJ de novo para trocar a nota.'); return; } p.doc=d; p.nf=x.nf; nfaPinta(); nfaMsg(i,'Nota antiga em cancelamento. A nova, com o documento, sai em seguida.',1); setTimeout(function(){ nfaStatus(i,1); },4000); });
 }
 function nfaImprimir(i){
   var p=NFA.l[i]; nfaMsg(i,'Mandando para a impressora…',1);
@@ -3437,5 +3440,7 @@ if(TK) inicio(); else mostraLogin('');
     var n=String(c.nome||'Cardápio').toLowerCase(), loja=!(n==='cardápio'||n==='cardapio'||!c.icone||c.icone==='cardapio');
     try{ localStorage.setItem('lf_modo_loja',loja?'1':'0'); }catch(e){} if(loja) liga(); }).catch(function(){});
 })();
-</script></body>
+</script>
+<script src="nf-empresa.js?v=1"></script>
+</body>
 </html>

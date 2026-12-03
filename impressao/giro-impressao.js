@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 5;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 6;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -367,8 +367,10 @@ function cupomNfce(p, cfg) {
   centro([p.razao && p.razao !== p.emp ? p.razao : '', p.cnpj ? 'CNPJ: ' + p.cnpj : ''].filter(Boolean).join(' - '));
   if (p.end) centro(p.end);
   centro([p.ie ? 'IE: ' + p.ie : '', p.tel ? 'Fone: ' + p.tel : ''].filter(Boolean).join('  '));
-  b.bold(true); centro('DOCUMENTO AUXILIAR DA NOTA FISCAL DE CONSUMIDOR ELETRONICA');
-  if (p.hom) centro('NFC-e EMITIDA EM AMBIENTE DE TESTE - SEM VALOR FISCAL');
+  const nfe = p.mod === '55', nomeDoc = nfe ? 'NF-e' : 'NFC-e';   /* (415) NF-e: DANFE Simplificado na mesma bobina */
+  b.bold(true); centro(nfe ? 'DANFE SIMPLIFICADO - NOTA FISCAL ELETRONICA' : 'DOCUMENTO AUXILIAR DA NOTA FISCAL DE CONSUMIDOR ELETRONICA');
+  if (nfe) centro('SAIDA' + (p.nat ? ' - ' + p.nat : ''));
+  if (p.hom) centro(nomeDoc + ' EMITIDA EM AMBIENTE DE TESTE - SEM VALOR FISCAL');
   b.bold(false).align(0).ln(tr);
   b.bold(true).ln('CODIGO         DESCRICAO').ln(par('QTDE UN   VL UNIT', 'VL TOTAL')).bold(false).ln(tr);
   (p.l || []).forEach(l => {
@@ -385,8 +387,9 @@ function cupomNfce(p, cfg) {
   b.ln(par('Troco R$', p.troco || '0,00')).ln(tr);
   b.align(1).bold(true).ln('Consulte pela Chave de Acesso em:').bold(false); centro(p.url);
   const ch = String(p.chave || '').replace(/\D/g, '').replace(/(\d{4})(?=\d)/g, '$1 '); if (ch) { b.ln(ch.slice(0, 29).trim()); if (ch.length > 29) b.ln(ch.slice(29).trim()); }
-  b.ln(tr).bold(true).ln(p.cons ? 'CONSUMIDOR - CPF/CNPJ ' + p.cons : 'CONSUMIDOR NAO IDENTIFICADO').bold(false);
-  b.ln('NFC-e n. ' + (p.num || '') + '  Serie ' + (p.serie || '') + '  ' + (p.emi || ''));
+  if (nfe) { const d = p.dest || {}; b.ln(tr).bold(true).ln('DESTINATARIO').bold(false); centro(d.nome); b.ln('CPF/CNPJ ' + (p.cons || '') + (d.ie ? '  IE ' + d.ie : '')); if (d.end) centro(d.end); b.ln(tr); }
+  else b.ln(tr).bold(true).ln(p.cons ? 'CONSUMIDOR - CPF/CNPJ ' + p.cons : 'CONSUMIDOR NAO IDENTIFICADO').bold(false);
+  b.ln(nomeDoc + ' n. ' + (p.num || '') + '  Serie ' + (p.serie || '') + '  ' + (p.emi || ''));
   if (p.prot) b.ln('Protocolo de Autorizacao: ' + p.prot);
   if (p.aut) b.ln('Data de autorizacao: ' + p.aut);
   if (p.qr) {
@@ -398,6 +401,8 @@ function cupomNfce(p, cfg) {
     b.raw(0x1D, 0x28, 0x6B, n & 255, n >> 8, 0x31, 0x50, 0x30, ...d);   /* guarda o endereço */
     b.raw(0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x51, 0x30).raw(10);     /* imprime */
   }
+  const k44 = String(p.chave || '').replace(/\D/g, '');
+  if (nfe && k44.length === 44) { const pares = k44.match(/\d\d/g).map(Number); b.align(1).raw(10, 0x1D, 0x68, 70, 0x1D, 0x77, 2, 0x1D, 0x48, 0, 0x1D, 0x6B, 73, pares.length + 2, 0x7B, 0x43, ...pares).raw(10); }
   if (p.info) { b.align(0).ln(tr); quebra(String(p.info), COLS).forEach(l => b.ln(l)); }
   b.align(0).raw(10, 10, 10, 0x1D, 0x56, 66, 3);   /* avança e corta */
   return Buffer.from(b.b);
@@ -834,7 +839,7 @@ function montar(j, cfg) {
 }
 async function umaRodada(cfg) {
   const avisos = enviosAAvisar();
-  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=378' + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
+  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=415' + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
   if (est.semNet) { log('Conexão voltou.'); est.semNet = false; }
   if (!r.ok) {
     const m = String(r.mensagem || r._h); if (m !== est.recusa) log('Fila recusou: ' + m);
