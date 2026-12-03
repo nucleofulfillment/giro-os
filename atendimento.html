@@ -135,6 +135,7 @@ h2{margin:6px 0 10px;font-size:19px;font-weight:800}
 .dnja{margin-top:12px;padding:10px 12px;border-radius:12px;border:2px solid #2563EB;background:#EFF6FF;color:#1D4ED8;font-size:14px;font-weight:800}.dnja.r{border-color:#16A34A;background:#F0FDF4;color:#15803D}
 .cdbad{display:block;margin-top:3px;font-style:normal;font-weight:900;font-size:11.5px;color:#fff;background:#2563EB;border-radius:6px;padding:2px 4px}.cdbad.r{background:#16A34A}
 .dsl{display:block;font-size:13px;font-weight:800;color:var(--mu2);margin:10px 0 4px}.dsg{display:flex;margin:0 -4px}.dsg>div{flex:1;min-width:0;margin:0 4px}.dsg>div.m{flex:2}
+.cdex{display:block;width:100%;margin:14px 0 4px;min-height:52px;border:2px solid #DC2626;border-radius:12px;background:#FEF2F2;color:#B91C1C;font:inherit;font-weight:900;font-size:15.5px;cursor:pointer}
 .cdm{position:sticky;bottom:0;display:none;width:100%;border:0;background:#1C1C1E;color:#fff;border-radius:10px;padding:10px;font:inherit;font-weight:800;font-size:14px;margin-top:6px;cursor:pointer}
 .cdf{display:flex;flex-direction:column}.cdf .tt{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}.cdf .tt span{font-weight:800;color:var(--mu2)}.cdf .tt b{font-size:30px;font-weight:900;color:var(--pri)}
 .cdf .ac{display:flex;flex-wrap:wrap;margin:0 -4px}.cdf .ac .bt{flex:1;width:auto;margin:0 4px 8px;padding:11px 8px}.cdf .fc{margin:0}
@@ -961,6 +962,7 @@ function comDet(i){
     +(c.tirados&&c.tirados.length?'<div class="cdt"><b>Removidos desta conta</b>'+c.tirados.map(function(t){ return '<div><s>'+esc(String(t.qtd).replace('.',','))+'× '+esc(t.nome)+'</s> '+esc(t.motivo||'')+' · '+hrBR(t.criado)+(t.por?' · '+esc(t.por):'')+'</div>'; }).join('')+'</div>':'')
     +c.pedidos.filter(function(p){ return p.obs; }).map(function(p){ return '<div style="font-size:13.5px;color:var(--mu2);padding:3px 0">Obs. #'+plab(p)+': '+esc(p.obs)+'</div>'; }).join('')
     +'<div class="cdh" id="cdH"><div class="cdht">Pedidos lançados ('+c.pedidos.length+')</div>'+comPedidos(c,i)+'</div>'
+    +(TIRA?'<button type="button" class="cdex" onclick="excAbre('+q+')">🗑️ Excluir comanda</button>':'')
     +'<button type="button" class="cdm" id="cdM">▼ Tem mais itens abaixo</button>';
   var b=function(a,n,cl){ return '<button class="bt '+(cl||'s')+'" type="button" onclick="comAcao('+q+',\''+a+'\')">'+n+'</button>'; };
   var acs=b('trocar','Trocar mesa')+b('pedido','+ Pedido')+(bfCfg()?b('buffet','Buffet'):'')+(COMS.filter(function(x){ return !x.pago; }).length>1?'<button class="bt s" type="button" onclick="jtAbre('+q+')">☑ Juntar contas</button>':'');
@@ -1060,6 +1062,67 @@ function destAplica(p){
   o.obs=[(d.tipo==='retirada'?'*** PARA RETIRAR NO BALCAO *** '+quem:'*** ENTREGA *** '+(quem?quem+' | ':'')+'ENTREGAR EM: '+destEnd(d)+(d.ref?' (Ref: '+d.ref+')':'')),p.obs].filter(Boolean).join(' | ');
   if(!o.mesa||ehBalM(o.mesa)||ehSMM(o.mesa)){ if(!o.joia&&(d.nome||/^(cliente balc|sem mesa|mesa |cart|balc)/i.test(o.nome||''))) o.nome=''; o.mesa=''; o.modo=''; o.joia=d.tipo==='retirada'?'RETIRADA':'ENTREGA'; }
   return o;
+}
+/* ── (ATEND-79) EXCLUIR A COMANDA INTEIRA: tira todos os itens dela pela mesma regra de remover item (fica registrado quem excluiu e o motivo,
+   e os pedidos vão para os Cancelados do painel). A conta some da lista. ── */
+var EX=null, EX_MOT=['Lançado errado','Teste','Cliente desistiu'];
+function excAbre(k){
+  var i=comIdx(k); if(i<0){ toast('Essa conta não está mais aberta.'); return; }
+  if(rcPago(COMS[i])){ toast('Essa conta já tem pagamento parcial. Termine o fechamento.'); return; }
+  EX={k:k,mot:EX_MOT[0],avisa:false,indo:false}; excPinta();
+}
+function excPinta(){
+  var i=comIdx(EX.k); if(i<0){ fecha(); return; } var c=COMS[i], it=comItens(c);
+  var h='<div style="font-size:19px;font-weight:900;margin:8px 0 2px">'+esc(comTit(c)||comRot(c).slice(0,2).join(' '))+'</div>'
+    +'<div style="color:var(--mu2);font-size:14.5px;line-height:1.5">'+it.slice(0,12).map(function(x){ return x.l?String(x.qty).replace('.',',')+'× '+esc(x.l.nome):esc(x.txt); }).join('<br>')+(it.length>12?'<br>e mais '+(it.length-12)+' itens':'')+'</div>'
+    +'<div style="font-size:26px;font-weight:900;color:#B91C1C;margin:8px 0 0">'+brl(c.total)+'</div>'
+    +'<div class="sec">Motivo</div><div style="display:flex;flex-wrap:wrap;margin:0 -4px">'+EX_MOT.map(function(m,j){ return '<button type="button" class="bt'+(EX.mot===m?'':' s')+'" style="flex:1;width:auto;margin:0 4px 8px;padding:11px 8px;font-size:14px" onclick="EX.mot=EX_MOT['+j+'];excPinta()">'+m+'</button>'; }).join('')+'</div>'
+    +'<label style="display:flex;align-items:center;font-weight:800;font-size:14.5px;margin:6px 0"><input type="checkbox" style="width:20px;height:20px;margin:0 10px 0 0" '+(EX.avisa?'checked':'')+' onchange="EX.avisa=this.checked"> Imprimir aviso de cancelamento na cozinha ou no bar</label>'
+    +'<div class="er" id="exEr"></div>';
+  folha('Excluir comanda',h,'<button type="button" class="bt r" id="exOk" style="margin:0 0 8px" onclick="excFazer()">Excluir comanda · '+brl(c.total)+'</button><button type="button" class="bt s" style="margin:0" onclick="excVolta()">Voltar para a conta</button>');
+}
+function excVolta(){ var i=comIdx(EX.k); if(i<0){ fecha(); return; } comDet(i); }
+/* envios de até 40 linhas; dentro do pedido vai de trás para a frente, para a posição das que ficam não mudar */
+function excLotes(c){
+  var lotes=[], atual=[];
+  c.pedidos.forEach(function(p){
+    var ls=p.l||[]; if(atual.length&&atual.length+ls.length>40){ lotes.push(atual); atual=[]; }
+    for(var j=ls.length-1;j>=0;j--){ atual.push({id:p.id,j:j,qtd:Number(ls[j].qty)||1,nome:ls[j].nome}); if(atual.length===40){ lotes.push(atual); atual=[]; } }
+  });
+  if(atual.length) lotes.push(atual);
+  return lotes;
+}
+function excFazer(){
+  if(!EX||EX.indo) return; var i=comIdx(EX.k); if(i<0){ fecha(); return; }
+  var c=COMS[i], lotes=excLotes(c), tit=comTit(c)||comRot(c).slice(0,2).join(' ');
+  if(!lotes.length){ $('exEr').textContent='Não consegui ler os itens desta conta.'; return; }
+  EX.indo=true; var b=$('exOk'), tx=b.textContent; b.disabled=true; b.textContent='Excluindo…'; $('exEr').textContent='';
+  var todas=[]; c.pedidos.forEach(function(p){ (p.l||[]).forEach(function(l){ todas.push(l); }); });
+  var avisa=EX.avisa, mot='Comanda excluída: '+EX.mot, p0=c.pedidos[0];
+  var vai=function(n){
+    if(n>=lotes.length){
+      if(avisa) excAvisa(c,p0,todas,EX.mot);
+      fecha(); toast(tit+': excluída'); EX=null;
+      COMS.splice(comIdx(comChave(c))>=0?comIdx(comChave(c)):COMS.length,1);
+      comBusca().then(function(d){ if(d&&d.ok) comPinta(d); }); return;
+    }
+    api('/painel/atend-item-tirar',{linhas:lotes[n],motivo:mot}).then(function(r){
+      if(r._h===401){ fecha(); mostraLogin('Entre de novo.'); return; }
+      if(!r.ok){ EX.indo=false; var m=r._h===0?'Sem internet. Para excluir é preciso estar conectado.':(r.mensagem||'Não consegui excluir.');
+        var e=$('exEr'); if(e) e.textContent=m+(n?' Parte dos itens já saiu: volte, confira e exclua de novo.':'');
+        var y=$('exOk'); if(y){ y.disabled=false; y.textContent=tx; }
+        comBusca().then(function(d){ if(d&&d.ok) comPinta(d); }); return; }
+      vai(n+1);
+    });
+  };
+  vai(0);
+}
+function excAvisa(c,p,linhas,mot){
+  var f=filaSetor({l:linhas}); if(!f.length) return;
+  api('/painel/atend-imprimir',{lab:('CANC '+plab(p)).slice(0,12),mesa:ehSMM(p.mesa)?'':(p.mesa||c.mesa||''),modo:'mesa',joia:c.joia||'',nome:c.nome||'',criado:Date.now(),obs:'*** COMANDA CANCELADA: NAO PREPARAR *** '+mot,empresa:D.empresa||'',
+    fila:f.map(function(s){ return {setor:s[0],l:s[1].slice(0,40).map(function(it){ var o={},k; for(k in it) o[k]=it[k]; o.nome=('CANCELAR: '+it.nome).slice(0,80); return o; })}; })}).then(function(r){
+    if(!r.ok||!r.agente) toast('O aviso não foi impresso. Avise a cozinha ou o bar.');
+  });
 }
 /* ── remover item ── */
 var TR=null, TR_MOT=['Lançado errado','Cliente desistiu','Acabou o produto'];
