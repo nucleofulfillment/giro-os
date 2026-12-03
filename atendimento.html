@@ -117,7 +117,12 @@ h2{margin:6px 0 10px;font-size:19px;font-weight:800}
 .cdi .v{flex:none;font-weight:800;font-size:15px;margin-left:8px;white-space:nowrap}
 .cdi .x{flex:none;width:38px;height:38px;margin-left:10px;border:1.5px solid #FCA5A5;background:#FEF2F2;color:#B91C1C;border-radius:10px;font-size:21px;font-weight:800;line-height:1;cursor:pointer}
 .cdt{margin:12px 0 4px;font-size:13px;color:var(--mu2)}.cdt s{margin-right:4px}
-.cdh{margin-top:12px}.cdh summary{cursor:pointer;font-weight:800;font-size:14px;color:var(--mu2);padding:8px 0}
+.cdh{margin-top:16px}.cdht{font-weight:900;font-size:15px;margin:0 0 8px}
+.cdp{border:1.5px solid var(--b2);border-radius:14px;padding:12px;margin-bottom:10px}
+.cdph{display:flex;justify-content:space-between;align-items:center}.cdph .q{min-width:0;font-size:14px;color:var(--mu2)}.cdph .q b{font-size:19px;color:var(--tx,#1C1C1E);margin-right:4px}
+.cdp .pi{font-size:15px;line-height:1.5;margin-top:4px}
+.bimp{display:flex;flex:none;align-items:center;justify-content:center;margin-left:12px;min-width:140px;min-height:50px;padding:10px 18px;border:0;border-radius:12px;background:var(--pri);color:#fff;font:inherit;font-weight:900;font-size:16px;cursor:pointer}
+.bimp svg{width:22px;height:22px;flex:none;margin-right:8px}.bimp:disabled{opacity:.65;cursor:default}
 .cdm{position:sticky;bottom:0;display:none;width:100%;border:0;background:#1C1C1E;color:#fff;border-radius:10px;padding:10px;font:inherit;font-weight:800;font-size:14px;margin-top:6px;cursor:pointer}
 .cdf{display:flex;flex-direction:column}.cdf .tt{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}.cdf .tt span{font-weight:800;color:var(--mu2)}.cdf .tt b{font-size:30px;font-weight:900;color:var(--pri)}
 .cdf .ac{display:flex;flex-wrap:wrap;margin:0 -4px}.cdf .ac .bt{flex:1;width:auto;margin:0 4px 8px;padding:11px 8px}.cdf .fc{margin:0}
@@ -908,9 +913,11 @@ function comGrupos(){
   var abertas=COMS.filter(function(c){ return !c.pago; }).length; if(abertas<2) JT=null;
   return h?'<div class="cmw"'+(JT?' style="padding-bottom:90px"':'')+'>'+(abertas>1?jtBarra():'')+h+'</div>':'';
 }
-function comPedidos(c,i){ return c.pedidos.map(function(p,k){ return '<div class="pr"><div class="ph"><span><b>#'+plab(p)+'</b> · '+hrBR(p.criado)+(p.atend?' · '+esc(p.atend):'')+'</span><button onclick="reimp('+i+','+k+')" title="Imprimir">🖨</button></div>'+(p.partes&&p.partes.length?partesHtml(i,k):String(p.itens||'').split('; ').map(function(x){ return '<div class="pi">'+esc(x)+'</div>'; }).join(''))+(p.obs?'<div class="pi" style="color:var(--mu2)">Obs.: '+esc(p.obs)+'</div>':'')+'</div>'; }).join(''); }
+/* (ATEND-77) cada pedido lançado, com o botão de imprimir grande e com nome */
+var IMP_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a1 1 0 01-1-1v-6a2 2 0 012-2h14a2 2 0 012 2v6a1 1 0 01-1 1h-2M6 14h12v7H6z"/></svg>';
+function comPedidos(c,i){ return c.pedidos.map(function(p,k){ return '<div class="cdp"><div class="cdph"><span class="q"><b>#'+plab(p)+'</b> '+hrBR(p.criado)+(p.atend?' · '+esc(p.atend):'')+'</span><button type="button" class="bimp" onclick="reimp('+i+','+k+',this)" aria-label="Imprimir o pedido '+plab(p)+'">'+IMP_SVG+'<span>Imprimir</span></button></div>'+(p.partes&&p.partes.length?partesHtml(i,k):String(p.itens||'').split('; ').map(function(x){ return '<div class="pi">'+esc(x)+'</div>'; }).join(''))+(p.obs?'<div class="pi" style="color:var(--mu2)">Obs.: '+esc(p.obs)+'</div>':'')+'</div>'; }).join(''); }
 /* ── (ATEND-74) conta da mesa: tela cheia, itens iguais somados numa linha só, × para remover o que foi lançado errado ── */
-var CDL=[], CDAB=null, TIRA=0;
+var CDL=[], TIRA=0;
 function comItens(c){
   var m={}, o=[];
   c.pedidos.forEach(function(p){
@@ -927,7 +934,6 @@ function comItens(c){
 function comDet(i){
   var c=COMS[i]; if(!c) return; var k=comChave(c), me=comMesaEnt(c), q="'"+esc(k)+"'";
   var ant=$('detMk'), mesmo=ant&&ant.getAttribute('data-k')===k&&$('sh').style.display==='flex';
-  if(!mesmo) CDAB=null;
   CDL=comItens(c);
   var n=0; CDL.forEach(function(x){ n+=x.qty===Math.round(x.qty)?x.qty:1; });
   var quem=[c.joia?pill(c.joia):'',c.nome&&c.nome!==comTit(c)?esc(c.nome):'',me?'Mesa '+esc(me):''].filter(Boolean).join(' · ');
@@ -941,7 +947,7 @@ function comDet(i){
     +(c.servico>0?'<div style="display:flex;justify-content:space-between;font-size:14px;color:var(--mu2);padding:8px 0"><span>Serviço do garçom</span><b>'+brl(c.servico)+'</b></div>':'')
     +(c.tirados&&c.tirados.length?'<div class="cdt"><b>Removidos desta conta</b>'+c.tirados.map(function(t){ return '<div><s>'+esc(String(t.qtd).replace('.',','))+'× '+esc(t.nome)+'</s> '+esc(t.motivo||'')+' · '+hrBR(t.criado)+(t.por?' · '+esc(t.por):'')+'</div>'; }).join('')+'</div>':'')
     +c.pedidos.filter(function(p){ return p.obs; }).map(function(p){ return '<div style="font-size:13.5px;color:var(--mu2);padding:3px 0">Obs. #'+plab(p)+': '+esc(p.obs)+'</div>'; }).join('')
-    +'<details class="cdh" id="cdH"'+((CDAB===null?!!(D.cfg&&D.cfg.entrega_garcom):CDAB)?' open':'')+'><summary>Ver cada pedido lançado ('+c.pedidos.length+'): horário, quem lançou e reimprimir</summary><div class="cm" style="border:0;padding:0;margin:0">'+comPedidos(c,i)+'</div></details>'
+    +'<div class="cdh" id="cdH"><div class="cdht">Pedidos lançados ('+c.pedidos.length+')</div>'+comPedidos(c,i)+'</div>'
     +'<button type="button" class="cdm" id="cdM">▼ Tem mais itens abaixo</button>';
   var b=function(a,n,cl){ return '<button class="bt '+(cl||'s')+'" type="button" onclick="comAcao('+q+',\''+a+'\')">'+n+'</button>'; };
   var acs=b('trocar','Trocar mesa')+b('pedido','+ Pedido')+(bfCfg()?b('buffet','Buffet'):'')+(COMS.filter(function(x){ return !x.pago; }).length>1?'<button class="bt s" type="button" onclick="jtAbre('+q+')">☑ Juntar contas</button>':'');
@@ -950,7 +956,6 @@ function comDet(i){
   var rod='<div class="cdf"><div class="tt"><span>Total da conta</span><b>'+brl(c.total)+'</b></div><div class="ac">'+acs+'</div>'+fch+'</div>';
   folha(comTit(c)||comRot(c).slice(0,2).join(' '),h,rod);
   $('sh').className='cheia';
-  var det=$('cdH'); det.ontoggle=function(){ CDAB=det.open; cdMais(); };
   $('cdM').onclick=function(){ $('shB').scrollTop+=$('shB').clientHeight-80; };
   $('shB').onscroll=cdMais; if(!mesmo) $('shB').scrollTop=0; setTimeout(cdMais,60);
 }
@@ -2892,7 +2897,11 @@ function code128Svg(txt){
 }
 function impOn(){ return true; }   /* (230) imprimir é obrigatório: o garçom não escolhe (a opção saiu da tela) */
 function impSet(v){ try{ localStorage.setItem('at_imp',v?'1':'0'); }catch(e){} }
-function reimp(i,k){ var c=COMS[i], p=c.pedidos[k]; imprimeAuto({num:p.num,sub:p.sub||0,mesa:p.mesa||c.mesa,joia:c.joia,nome:c.nome,atend:p.atend,criado:p.criado,obs:p.obs,copos:p.copos||0,l:p.l||[],reimp:1}); }
+function reimp(i,k,bt){ var c=COMS[i], p=c.pedidos[k], tx=bt&&bt.querySelector('span');
+  if(bt){ if(bt.disabled) return; bt.disabled=true; tx.textContent='Enviando…'; }
+  /* o botão responde: foi para a impressora, abriu a impressão do aparelho ou não deu */
+  var fim=function(r){ if(!bt) return; tx.textContent=r==='fila'?'Enviado ✓':r==='aparelho'?'Aberto ✓':'Imprimir'; setTimeout(function(){ bt.disabled=false; tx.textContent='Imprimir'; },r==='erro'?0:3500); };
+  imprimeAuto({num:p.num,sub:p.sub||0,mesa:p.mesa||c.mesa,joia:c.joia,nome:c.nome,atend:p.atend,criado:p.criado,obs:p.obs,copos:p.copos||0,l:p.l||[],reimp:1},fim); }
 var CSS_SLIP='.c{text-align:center}.emp{font-size:17px;font-weight:900;letter-spacing:.5px}.sub{font-size:12px;letter-spacing:3px;font-weight:700;margin-top:2px}.sp{border-top:2px dashed #000;margin:7px 0}.mesa{background:#000;color:#fff;text-align:center;font-size:34px;font-weight:900;padding:6px 4px;border-radius:6px;letter-spacing:1px;-webkit-print-color-adjust:exact;print-color-adjust:exact}.row{display:flex;justify-content:space-between;font-size:12.5px;margin:3px 0}.cli{font-size:16px;font-weight:900;margin-top:6px}.jo{display:inline-block;border:2px solid #000;border-radius:5px;padding:0 6px;font-weight:900;margin-left:4px}.it{display:flex;gap:8px;margin:7px 0;font-size:14px}.q{font-weight:900;font-size:17px;min-width:30px}.d b{font-size:15px;text-transform:uppercase}.d div{font-size:13px;margin-top:1px}.d .ob{font-weight:900;border:1.5px solid #000;border-radius:4px;padding:1px 4px;margin-top:3px}.po{font-size:13px;font-weight:700;border:2px solid #000;border-radius:5px;padding:4px 6px;margin-top:4px}.bc{text-align:center;margin-top:8px}.bc svg{max-width:100%;height:46px}.num{font-size:15px;font-weight:900;letter-spacing:2px;text-align:center}.grp{text-align:center;font-size:15px;font-weight:900;border:2px solid #000;border-radius:5px;padding:3px;margin-top:5px}.cop{text-align:center;font-size:24px;font-weight:900;border:3px solid #000;border-radius:6px;padding:4px;margin-top:6px}';   /* (250) ficha do bar dividida e copos */
 function catLinha(l){ var pp=null,i; for(i=0;i<(D.prods||[]).length;i++){ if((l.p&&D.prods[i].id===l.p)||(!l.p&&D.prods[i].nome===l.nome)){ pp=D.prods[i]; break; } } var c=null; if(pp&&pp.cat){ for(i=0;i<(D.cats||[]).length;i++) if(D.cats[i].id===pp.cat) c=D.cats[i]; } return c; }
 function destLinha(l){ var c=catLinha(l); return (c&&c.dest==='bar')?'bar':'cozinha'; }
@@ -2908,14 +2917,14 @@ function filaSetor(p){
 }
 function imprime(p){ imprimeFila(p,filaSetor(p)); }
 /* (ATEND-37) impressão automática: manda para a fila do Worker (o programa do restaurante imprime em cada impressora); se o programa não está ligado, imprime pelo navegador como antes */
-function imprimeAuto(p){ if(p.chamar&&!p.nomeNaObs) p=Object.assign({},p,{obs:['NOME: '+p.chamar.toUpperCase(),p.obs].filter(Boolean).join(' | '),nomeNaObs:1});
+function imprimeAuto(p,fim){ fim=fim||function(){}; if(p.chamar&&!p.nomeNaObs) p=Object.assign({},p,{obs:['NOME: '+p.chamar.toUpperCase(),p.obs].filter(Boolean).join(' | '),nomeNaObs:1});
   var fila=filaSetor(p);
-  if(PY.sim&&!posTem()){ setTimeout(function(){ pyPreviaPedido(p,fila); },2400); return; }   /* (305) loja em modo simulação: o pedido sai na impressora aqui na tela, depois da comemoração */
+  if(PY.sim&&!posTem()){ fim('fila'); setTimeout(function(){ pyPreviaPedido(p,fila); },2400); return; }   /* (305) loja em modo simulação: o pedido sai na impressora aqui na tela, depois da comemoração */
   api('/painel/atend-imprimir',{lab:plab(p),mesa:ehSMM(p.mesa)?'':p.mesa,modo:p.modo,joia:p.joia,nome:p.nome,atend:p.atend,criado:p.criado,obs:p.obs,reimp:p.reimp?1:0,empresa:D.empresa||'',fila:fila.map(function(x){ return {setor:x[0],l:x[1],grupo:x[2]||undefined,copos:x[3]||undefined}; })}).then(function(r){
-    if(r&&r.ok&&r.agente) return;
-    if(r&&r.ok){ imprimeFila(p,fila); return; }   /* o programa de impressão do restaurante está desligado: imprime pelo navegador, como antes */
+    if(r&&r.ok&&r.agente){ if(p.reimp){ fim('fila'); toast('Pedido #'+plab(p)+' enviado para a impressora'); } return; }
+    if(r&&r.ok){ fim('aparelho'); if(p.reimp) toast('Programa de impressão desligado: imprimindo por este aparelho'); imprimeFila(p,fila); return; }   /* o programa de impressão do restaurante está desligado: imprime pelo navegador, como antes */
     /* (246) sem rede ou erro: o pedido já está no servidor e a fila imprime sozinha em até 1 minuto (Worker 246). Reimpressão pedida à mão precisa ser repetida. */
-    if(p.reimp) toast(r&&r._h===0?'Sem rede: não deu para reimprimir. Tente de novo.':'Não consegui reimprimir agora. Tente de novo.');   /* pedido novo: sem aviso, a fila imprime sozinha (decisão do usuário 09/11) */
+    fim('erro'); if(p.reimp) toast(r&&r._h===0?'Sem rede: não deu para reimprimir. Tente de novo.':'Não consegui reimprimir agora. Tente de novo.');   /* pedido novo: sem aviso, a fila imprime sozinha (decisão do usuário 09/11) */
   });
 }
 function imprimeFila(p,fila){
