@@ -532,11 +532,11 @@ function nfaStatus(i,vez){
 function nfaDoc(i){
   var p=NFA.l[i], v=window.prompt('CPF do cliente para a nota do pedido '+p.num+' (só os números). Deixe em branco para tirar.',p.doc||''); if(v==null) return;
   var d=String(v).replace(/\D/g,''); if(d&&d.length!==11&&d.length!==14){ nfaMsg(i,'O CPF tem 11 números. Confira.'); return; }
-  api('/painel/nfce/documento',{pedido:p.id,doc:d}).then(function(x){ if(!nfaAberta()) return; if(!x.ok){ nfaMsg(i,x.mensagem||'Não gravou'); return; } p.doc=x.doc||''; nfaPinta(); nfaMsg(i,p.doc?(p.doc.length===14?'CNPJ gravado, mas nota para CNPJ ainda não está disponível.':'CPF gravado. Agora é só emitir a nota.'):'Documento retirado.',p.doc.length!==14); });
+  api('/painel/nfce/documento',{pedido:p.id,doc:d}).then(function(x){ if(!nfaAberta()) return; if(!x.ok){ nfaMsg(i,x.mensagem||'Não gravou'); return; } p.doc=x.doc||''; nfaPinta(); nfaMsg(i,p.doc?(p.doc.length===14?'CNPJ gravado. Agora é só emitir a nota.':'CPF gravado. Agora é só emitir a nota.'):'Documento retirado.',1); });
 }
 function nfaTrocar(i){
   var p=NFA.l[i], v=window.prompt('CPF do cliente para a nota do pedido '+p.num+' (só os números):',''); if(v==null) return;
-  var d=String(v).replace(/\D/g,''); if(d.length!==11){ nfaMsg(i,d.length===14?'Nota para CNPJ ainda não está disponível.':'O CPF tem 11 números. Confira.'); return; }
+  var d=String(v).replace(/\D/g,''); if(d.length!==11&&d.length!==14){ nfaMsg(i,'O CPF tem 11 números e o CNPJ tem 14. Confira.'); return; }
   if(!window.confirm('A nota do pedido '+p.num+' já saiu sem CPF.\n\nPara incluir o CPF, o sistema cancela essa nota e emite outra no lugar. Só funciona dentro do prazo de cancelamento.\n\nTrocar a nota?')) return;
   nfaMsg(i,'Cancelando a nota atual…',1);
   api('/painel/nfce/trocar-doc',{pedido:p.id,doc:d}).then(function(x){ if(!nfaAberta()) return; if(!x.ok){ nfaMsg(i,x.mensagem||'Não trocou'); return; } p.doc=d; p.nf=x.nf; nfaPinta(); nfaMsg(i,'Nota antiga em cancelamento. A nova, com o CPF, sai em seguida.',1); setTimeout(function(){ nfaStatus(i,1); },4000); });

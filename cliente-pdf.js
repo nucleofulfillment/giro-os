@@ -2,7 +2,7 @@
    Usa os pedidos que a ficha já carrega (/painel/atend-cliente). Nada é gravado no sistema. */
 (function(){
   var R={d:null,sit:'devendo',de:'',ate:'',fora:{}};
-  var SIT={aberto:'Em aberto',pendurado:'Pendurado',cobranca:'Em cobrança',pago:'Pago'};
+  var SIT={aberto:'Em aberto',pendurado:'Pendurado',cobranca:'Faturado',pago:'Pago'};
   function dois(n){ return ('0'+n).slice(-2); }
   function dia(ms){ var d=new Date(ms); return d.getFullYear()+'-'+dois(d.getMonth()+1)+'-'+dois(d.getDate()); }
   function br(s){ return s?s.split('-').reverse().join('/'):''; }
