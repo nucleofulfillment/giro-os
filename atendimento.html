@@ -425,7 +425,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
 </div>
 
 <div id="app" class="hide">
-  <div id="top" data-versao="ATEND-74"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
+  <div id="top" data-versao="ATEND-75"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="flex:none">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:17px;padding:6px 10px" title="Taxa de serviço e maquininha" aria-label="Taxa de serviço e maquininha" onclick="cartaoMenu()">💳</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
   <div id="chip" class="hide"><div class="t"><b id="chipT"></b><small id="chipS"></small></div><button id="nfcChip" class="hide" onclick="nfcChipToggle()" title="Gravar o pedido no cartão NFC do cliente">💳 Cartão NFC: desligado</button><button onclick="trocaComanda()">Trocar</button></div>
 
   <!-- PEDIDO -->
@@ -1236,7 +1236,20 @@ function buscaProd(){
   box.innerHTML=h||'<p style="color:var(--mu2)">Nenhum produto com esse nome.</p>'; box.classList.remove('hide'); $('cwrap').classList.add('hide'); BSEL=0; marcaSel();
 }
 /* (280) botão + na lista: produto simples vai direto para o pedido (sem abrir a tela do item); com tamanho/sabor para escolher ou com adicionais, abre as opções (ATEND-70) */
-function prodEscolhe(p){ return (p.tamanhos||[]).length>1||(p.sabores||[]).length>0||(p.adicionais||[]).length>0; }
+function prodEscolhe(p){ return (p.tamanhos||[]).length>1||(p.sabores||[]).length>0||(p.adicionais||[]).length>0||semPreco(p)||ehBuffet(p); }
+/* (ATEND-75) PRODUTO SEM PREÇO: ativo e cadastrado com valor zero. Entra no pedido, mas o valor é digitado na hora (Worker 399) */
+function ehBuffet(p){ var b=bfCfg(); return !!(b&&p&&b.p===p.id); }
+function semPreco(p){   /* nenhum preço no cadastro: nem no produto, nem nos tamanhos, nem nos sabores */
+  if(p.preco>0&&!(p.tamanhos||[]).length) return false;
+  if((p.tamanhos||[]).length){ if(p.tamanhos.some(function(x){ return x.preco>0; })) return false; }
+  return !(p.sabores||[]).some(function(s){ var pr=s.precos||{}; return Object.keys(pr).some(function(k){ return pr[k]>0; }); });
+}
+function semBase(){   /* o que está montado na tela (tamanho e sabores escolhidos) não tem preço */
+  var p=IT.p, t=tamAtual(); if((p.tamanhos||[]).length&&!t) return false; if((p.sabores||[]).length&&!IT.sab.length) return false;
+  if((t?t.preco:(p.preco||0))>0) return false;
+  return !IT.sab.some(function(n){ var s=(p.sabores||[]).filter(function(x){ return x.nome===n; })[0]; return !!(s&&s.precos&&s.precos[t?t.id:'_']>0); });
+}
+function valorDigitado(){ return semBase()?bfNum(IT.vtxt):0; }
 function rapTam(p){ return (p.tamanhos&&p.tamanhos.length===1)?p.tamanhos[0].nome:''; }
 function rapItem(p){ var tam=rapTam(p); return CART.filter(function(x){ return x.p===p.id&&x.tam===tam&&!x.sab.length&&!x.borda&&!x.adds.length&&!x.obs; })[0]; }
 function qtdNoPedido(id){ var p=(D.prods||[]).filter(function(x){ return x.id===id; })[0]; if(!p||prodEscolhe(p)) return 0; var it=rapItem(p); return it?it.qty:0; }
@@ -1246,7 +1259,7 @@ function ctlHtml(id){ var q=qtdNoPedido(id), e=esc(id);
   return '<div class="qa-st" onclick="event.stopPropagation()"><button type="button" aria-label="Tirar um" onclick="addRapido(\''+e+'\',-1)">'+(q===1?LIXO:'−')+'</button><b>'+q+'</b><button type="button" aria-label="Mais um" onclick="addRapido(\''+e+'\',1)">+</button></div>'; }
 /* (280) igual ao cardápio do cliente: + coloca no pedido; depois vira − quantidade +. Tocar no produto abre os detalhes */
 function prodRow(p,m,u){ var id=esc(p.id);
-  return '<div class="prod" role="button" tabindex="0" onclick="itemSheet(\''+id+'\')"><span class="im" '+(u?'style="background-image:url(\''+u+'\')"':'')+'></span><span class="pi"><b>'+esc(p.nome)+'</b>'+(p.desc?'<small>'+esc(p.desc.slice(0,60))+'</small>':'')+'<span class="pv">'+(m.de?'a partir de ':'')+brl(m.v)+'</span></span>'
+  return '<div class="prod" role="button" tabindex="0" onclick="itemSheet(\''+id+'\')"><span class="im" '+(u?'style="background-image:url(\''+u+'\')"':'')+'></span><span class="pi"><b>'+esc(p.nome)+'</b>'+(p.desc?'<small>'+esc(p.desc.slice(0,60))+'</small>':'')+'<span class="pv">'+(ehBuffet(p)||semPreco(p)?'valor na hora':(m.de?'a partir de ':'')+brl(m.v))+'</span></span>'
     +'<span class="pctl" data-p="'+id+'">'+ctlHtml(p.id)+'</span></div>'; }
 function addRapido(id,d){
   var p=(D.prods||[]).filter(function(x){ return x.id===id; })[0]; if(!p) return; d=d||1;
@@ -1275,7 +1288,10 @@ var IT=null;
 function promoAtiva(p){ var d=p.desconto; if(!d||!(d.valor>0)) return null; var n=new Date(Date.now()-3*3600000).toISOString().slice(0,16); if(d.de&&n<d.de) return null; if(d.ate&&n>d.ate) return null; return d; }
 function itemSheet(id){
   var p=(D.prods||[]).filter(function(x){ return x.id===id; })[0]; if(!p) return;
-  IT={p:p,tam:(p.tamanhos&&p.tamanhos.length===1)?p.tamanhos[0].nome:'',sab:[],borda:'',adds:{},obs:'',qty:1,busca:'',borOk:1,opcOk:0,sabAck:0,pop:0}; itemPinta(); if(!stepsIt().length) foco('#itAddBtn');
+  if(ehBuffet(p)){ bfAbrir(null); return; }   /* (ATEND-75) o produto do buffet sempre abre a tela do valor */
+  IT={p:p,tam:(p.tamanhos&&p.tamanhos.length===1)?p.tamanhos[0].nome:'',sab:[],borda:'',adds:{},obs:'',qty:1,busca:'',borOk:1,opcOk:0,sabAck:0,pop:0,vtxt:''}; itemPinta();
+  if(semPreco(p)&&!(p.sabores||[]).length&&(p.tamanhos||[]).length<2) setTimeout(function(){ var v=$('itVal'); if(v){ try{ v.focus(); }catch(e){} } },80);
+  else if(!stepsIt().length) foco('#itAddBtn');
 }
 function tamAtual(){ var t=null; (IT.p.tamanhos||[]).forEach(function(x){ if(x.nome===IT.tam) t=x; }); return t; }
 function itemPreco(){
@@ -1284,6 +1300,7 @@ function itemPreco(){
     if(ps.some(function(x){ return x; })){ var b0=base; base=ps.reduce(function(a,x){ return a+(x||b0); },0)/n; } }
   var v=base, pm=promoAtiva(p); if(pm&&v>0) v=Math.max(0,pm.tipo==='pct'?v*(1-pm.valor/100):v-pm.valor);
   v+=ex; (p.adicionais||[]).forEach(function(a){ if(/borda/i.test(a.nome)){ if(IT.borda===a.nome) v+=a.preco; } else if(IT.adds[a.nome]) v+=a.preco; });
+  v+=valorDigitado();
   return Math.round(v*100)/100;
 }
 function itemBordas(){ return (IT.p.adicionais||[]).filter(function(a){ return /borda/i.test(a.nome); }); }
@@ -1300,7 +1317,7 @@ function secHd(k,titulo,dir){ var lk=!liberado(k); return '<div class="sec'+(lk?
 function itemPinta(){
   var p=IT.p, h='', t=tamAtual(), max=t?t.max:1, bordas=itemBordas(), outros=itemOutros();
   if(p.desc) h+='<p style="color:var(--mu2);font-size:13.5px;margin:6px 0">'+esc(p.desc)+'</p>';
-  if((p.tamanhos||[]).length){ h+=secHd('tam','Tamanho',''); p.tamanhos.forEach(function(x,i){ h+='<div class="opt'+(IT.tam===x.nome?' on':'')+'" onclick="setTam('+i+')"><span class="d">'+(IT.tam===x.nome?'✓':'')+'</span><span class="n"><b>'+esc(x.nome)+'</b><small>até '+x.max+' sabor'+(x.max>1?'es':'')+'</small></span><span class="p">'+brl(x.preco)+'</span></div>'; }); }
+  if((p.tamanhos||[]).length){ h+=secHd('tam','Tamanho',''); p.tamanhos.forEach(function(x,i){ h+='<div class="opt'+(IT.tam===x.nome?' on':'')+'" onclick="setTam('+i+')"><span class="d">'+(IT.tam===x.nome?'✓':'')+'</span><span class="n"><b>'+esc(x.nome)+'</b><small>até '+x.max+' sabor'+(x.max>1?'es':'')+'</small></span><span class="p">'+(x.preco>0?brl(x.preco):'valor na hora')+'</span></div>'; }); }
   if((p.sabores||[]).length){
     h+=secHd('sab','Sabores',liberado('sab')?IT.sab.length+' / '+(t?max:1):'');
     if(liberado('sab')){
@@ -1310,7 +1327,9 @@ function itemPinta(){
   }
   if(bordas.length){ h+=secHd('bor','Borda',''); if(liberado('bor')){ h+='<div class="opt'+(IT.borOk&&IT.borda===''?' on':'')+'" onclick="setBorda(\'\')"><span class="d">'+(IT.borOk&&IT.borda===''?'✓':'')+'</span><span class="n"><b>Sem borda recheada</b></span></div>'; bordas.forEach(function(a,i){ h+='<div class="opt'+(IT.borda===a.nome?' on':'')+'" onclick="setBorda('+i+',1)"><span class="d">'+(IT.borda===a.nome?'✓':'')+'</span><span class="n"><b>'+esc(a.nome)+'</b></span><span class="p">+ '+brl(a.preco)+'</span></div>'; }); } }
   if(outros.length){ h+=secHd('opc','Adicionais',''); if(liberado('opc')){ outros.forEach(function(a,i){ var on=IT.adds[a.nome]; h+='<div class="opt sq'+(on?' on':'')+'" onclick="setAdd('+i+')"><span class="d">'+(on?'✓':'')+'</span><span class="n"><b>'+esc(a.nome)+'</b></span><span class="p">+ '+brl(a.preco)+'</span></div>'; }); } }
-  h+='<div id="sec-fim"'+(liberado('fim')?'':' class="lock"')+'><label class="l">Observação</label><input class="inp" value="'+esc(IT.obs)+'" maxlength="200" placeholder="Ex.: sem cebola" oninput="IT.obs=this.value">';
+  h+='<div id="sec-fim"'+(liberado('fim')?'':' class="lock"')+'>';
+  if(semBase()) h+='<label class="l" for="itVal">Valor deste item (R$)</label><input class="inp" id="itVal" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="0,00" value="'+esc(IT.vtxt||'')+'" style="font-size:26px;font-weight:800;text-align:center" oninput="IT.vtxt=this.value;$(\'itErr\').textContent=\'\';itemTot()" onkeydown="if(event.key===\'Enter\'){ event.preventDefault(); itemAdd(); }"><p style="color:var(--mu2);font-size:12.5px;margin:6px 0 0">Este produto está sem preço no cadastro: digite o valor de cada unidade.</p>';
+  h+='<label class="l">Observação</label><input class="inp" value="'+esc(IT.obs)+'" maxlength="200" placeholder="Ex.: sem cebola" oninput="IT.obs=this.value">';
   h+='<div class="qt"><button onclick="setQtd(-1)">−</button><b id="qtv">'+IT.qty+'</b><button onclick="setQtd(1)">+</button></div></div><div class="er" id="itErr"></div>';
   var rod='', ss=stepsIt(), nm={tam:'Tamanho',sab:'Sabores',bor:'Borda',opc:'Adicionais'};
   if(ss.length>1||(ss.length===1&&ss[0]==='sab')){
@@ -1355,7 +1374,9 @@ function itemAdd(){
   var p=IT.p, er=$('itErr'); er.textContent='';
   if((p.tamanhos||[]).length&&!IT.tam){ er.textContent='Escolha o tamanho.'; goSec('tam'); return; }
   if((p.sabores||[]).length&&!IT.sab.length){ er.textContent='Escolha pelo menos um sabor.'; goSec('sab'); return; }
-  CART.push({p:p.id,nome:p.nome,tam:IT.tam,sab:IT.sab.slice(),borda:IT.borda,adds:Object.keys(IT.adds),obs:IT.obs.trim(),qty:IT.qty,unit:itemPreco()});
+  var vd=valorDigitado();   /* (ATEND-75) */
+  if(semBase()&&(vd>5000||!(itemPreco()>0))){ er.textContent=vd>5000?'Valor alto demais. Confira o que foi digitado.':'Digite o valor do item.'; var iv=$('itVal'); if(iv){ try{ iv.focus(); }catch(e){} iv.scrollIntoView({block:'center'}); } return; }
+  CART.push({p:p.id,nome:p.nome,tam:IT.tam,sab:IT.sab.slice(),borda:IT.borda,adds:Object.keys(IT.adds),obs:IT.obs.trim(),qty:IT.qty,unit:itemPreco(),vl:semBase()?vd:undefined});
   fecha(); toast('Adicionado ao pedido'); limpaBusca(); verCats(); foco('#bProd');
 }
 /* ── (153) BIPAR PRODUTO: leitor USB (funciona como teclado: números rápidos + Enter) ou câmera do celular; mostra a foto e a quantidade para confirmar ── */
@@ -1380,7 +1401,7 @@ function bpCodigo(cod){
   if(BP.it) bpGuarda();
   bpSom(true);
   bpComanda().then(function(ok){ if(!ok){ bpPara(); return; }
-    if((p.tamanhos||[]).length||(p.sabores||[]).length){ bpPara(); BP.camOn=false; itemSheet(p.id); return; }
+    if((p.tamanhos||[]).length||(p.sabores||[]).length||semPreco(p)||ehBuffet(p)){ bpPara(); BP.camOn=false; itemSheet(p.id); return; }
     bpPara(); bpMostra(p);
   });
 }
