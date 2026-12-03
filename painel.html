@@ -9591,40 +9591,65 @@ function ccExtrato(u){
 /* importação em massa */
 function clImportarAbrir(){
   el('sh-cli').querySelector('h3').textContent='Importar clientes por planilha';
-  el('cl-corpo').innerHTML='<div style="font-size:13.5px;line-height:1.5;margin-bottom:12px">Use a planilha modelo (colunas <b>Número</b>, <b>Nome</b>, <b>Celular</b>, <b>Observação</b>). Cliente com número que já existe é <b>atualizado</b>; os novos são criados.</div>'
-   +'<button class="btn sec wide" onclick="clModelo()" style="margin-bottom:12px">⬇ Baixar planilha modelo</button>'
-   +'<input class="inp" type="file" id="cl-arq" accept=".xlsx,.xls,.csv" onchange="clLerPlanilha(this)"><div id="cl-imp-res" style="margin-top:12px"></div>';
+  el('cl-corpo').innerHTML='<div style="font-size:13.5px;line-height:1.5;margin-bottom:12px">Use a planilha modelo. <b>Número</b> e <b>Nome</b> são obrigatórios; Celular, Observação, CPF/CNPJ e o endereço (<b>Rua</b>, <b>Nº da casa</b>, <b>Complemento</b>, <b>Bairro</b>, <b>Referência</b>) são opcionais. Mais endereços do mesmo cliente vão numa segunda aba chamada <b>Outros endereços</b>.</div>'
+    +'<button class="btn sec wide" onclick="clModelo()" style="margin-bottom:12px">⬇ Baixar planilha modelo</button>'
+    +'<input class="inp" type="file" id="cl-arq" accept=".xlsx,.xls,.csv" onchange="clLerPlanilha(this)"><div id="cl-imp-res" style="margin-top:12px"></div>';
   abrir('sh-cli');
 }
 function clModelo(){
   if(typeof XLSX==='undefined'){ aviso('O gerador de Excel não carregou. Recarregue a página.'); return; }
-  var ws=XLSX.utils.aoa_to_sheet([['Número','Nome','Celular','Observação'],['1001','Maria da Silva','(47) 99999-0000','Exemplo — apague esta linha'],['1002','João Souza','','']]); ws['!cols']=[{wch:12},{wch:32},{wch:20},{wch:30}];
-  var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Clientes'); XLSX.writeFile(wb,'modelo-clientes.xlsx');
+  var cab=['Número','Nome','Celular','Observação','Rua','Nº da casa','Complemento','Bairro','Cidade','Referência','CPF/CNPJ'];
+  var ws=XLSX.utils.aoa_to_sheet([cab,['1001','Maria da Silva','(47) 99999-0000','Exemplo — apague esta linha','Rua das Flores','120','Ap 302','Centro','','Prédio azul',''],['1002','João Souza','','','','','','','','','']]); ws['!cols']=[{wch:12},{wch:32},{wch:20},{wch:30},{wch:30},{wch:12},{wch:18},{wch:18},{wch:14},{wch:24},{wch:20}];
+  var o=XLSX.utils.aoa_to_sheet([['Número','Rua','Nº da casa','Complemento','Bairro','Cidade','Referência'],['1001','Avenida Brasil','45','','Centro','','Trabalho']]); o['!cols']=[{wch:12},{wch:30},{wch:12},{wch:18},{wch:18},{wch:14},{wch:24}];
+  var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Clientes'); XLSX.utils.book_append_sheet(wb,o,'Outros endereços'); XLSX.writeFile(wb,'modelo-clientes.xlsx');
 }
 function clNorm(t){ return String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,''); }
 var CL_IMP=[];
+/* lê uma aba: acha as colunas pelo nome da primeira linha e devolve uma lista de objetos */
+function clAba(ws){
+  var rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}), hd=(rows[0]||[]).map(clNorm), ix={};
+  var COLS=[['joia',/^(numero|num|joia|codigo|cod|cliente|nmero)$/],['nome',/^(nome|nomedocliente|razaosocial)$/],['fone',/^(celular|telefone|fone|whatsapp|tel|cel)$/],['obs',/^(observacao|obs|observacoes|observao)$/],
+    ['rua',/^(rua|endereco|logradouro|ruaavenida)$/],['numero',/^(ndacasa|numerodacasa|ncasa|numcasa|nrodacasa|numeroendereco|numerodoendereco)$/],['compl',/^(complemento|compl)$/],['bairro',/^bairro$/],['cidade',/^(cidade|municipio)$/],['ref',/^(referencia|pontodereferencia|ref)$/],['doc',/^(cpfcnpj|cpf|cnpj|documento|cpfoucnpj)$/]];
+  hd.forEach(function(h,i){ for(var k=0;k<COLS.length;k++) if(ix[COLS[k][0]]===undefined&&COLS[k][1].test(h)){ ix[COLS[k][0]]=i; break; } });
+  var l=[]; for(var i=1;i<rows.length;i++){ var r=rows[i]; if(!r) continue; var o={linha:i}; for(var c in ix) o[c]=String(r[ix[c]]==null?'':r[ix[c]]).trim(); if(o.joia||o.nome) l.push(o); }
+  return {ix:ix,l:l};
+}
+/* endereço de uma linha: sem rua, a referência (ou o complemento) vira a rua; a cidade só entra quando é diferente da mais comum */
+function clEndDe(o,cidade){
+  var e={rua:o.rua||'',numero:o.numero||'',compl:o.compl||'',bairro:o.bairro||'',ref:o.ref||''};
+  if(!e.rua){ if(e.ref){ e.rua=e.ref; e.ref=''; } else if(e.compl){ e.rua=e.compl; e.compl=''; } }
+  if(!e.rua) return null;
+  if(o.cidade&&cidade&&clNorm(o.cidade)!==cidade) e.bairro=[e.bairro,o.cidade].filter(Boolean).join(' - ');
+  return e;
+}
 function clLerPlanilha(inp){
   var f=inp.files&&inp.files[0]; if(!f) return; var res=el('cl-imp-res'); res.innerHTML='<div style="color:var(--muted)">Lendo a planilha…</div>';
   var rd=new FileReader();
   rd.onload=function(ev){
     var wb; try{ wb=XLSX.read(ev.target.result,{type:'array'}); }catch(err){ res.innerHTML='<div style="color:var(--red)">Não consegui abrir esse arquivo. Use o modelo (.xlsx).</div>'; return; }
-    var rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''}), hd=(rows[0]||[]).map(clNorm), ix={j:-1,n:-1,f:-1,o:-1};
-    hd.forEach(function(h,i){ if(ix.j<0&&/^(numero|num|joia|codigo|cod|cliente|nmero)$/.test(h)) ix.j=i; else if(ix.n<0&&/^(nome|nomedocliente|razaosocial)$/.test(h)) ix.n=i; else if(ix.f<0&&/^(celular|telefone|fone|whatsapp|tel|cel)$/.test(h)) ix.f=i; else if(ix.o<0&&/^(observacao|obs|observacoes|observao)$/.test(h)) ix.o=i; });
-    if(ix.j<0||ix.n<0){ res.innerHTML='<div style="color:var(--red)">Não achei as colunas <b>Número</b> e <b>Nome</b> na primeira linha. Use a planilha modelo.</div>'; return; }
-    CL_IMP=[]; for(var i=1;i<rows.length;i++){ var r=rows[i]; if(!r||!String(r[ix.j]||'').trim()&&!String(r[ix.n]||'').trim()) continue; CL_IMP.push({joia:String(r[ix.j]||'').trim(),nome:String(r[ix.n]||'').trim(),fone:ix.f>=0?String(r[ix.f]||''):'',obs:ix.o>=0?String(r[ix.o]||''):''}); }
+    var a=clAba(wb.Sheets[wb.SheetNames[0]]);
+    if(a.ix.joia===undefined||a.ix.nome===undefined){ res.innerHTML='<div style="color:var(--red)">Não achei as colunas <b>Número</b> e <b>Nome</b> na primeira linha. Use a planilha modelo.</div>'; return; }
+    var nomeO=wb.SheetNames.filter(function(n,i){ return i>0&&/^outrosenderec/.test(clNorm(n)); })[0], b=nomeO?clAba(wb.Sheets[nomeO]):{ix:{},l:[]};
+    var cont={}, cidade='', max=0; a.l.forEach(function(o){ var c=clNorm(o.cidade); if(c){ cont[c]=(cont[c]||0)+1; if(cont[c]>max){ max=cont[c]; cidade=c; } } });
+    var extras={}; b.l.forEach(function(o){ var e=clEndDe(o,cidade); if(e&&o.joia) (extras[o.joia]=extras[o.joia]||[]).push(e); });
+    var comEnd=0, nEx=0;
+    CL_IMP=a.l.map(function(o){ var x={joia:o.joia||'',nome:o.nome||'',fone:o.fone||'',obs:o.obs||''}, e=clEndDe(o,cidade); if(o.doc) x.doc=o.doc; if(e){ x.rua=e.rua; x.numero=e.numero; x.compl=e.compl; x.bairro=e.bairro; x.ref=e.ref; } if(extras[o.joia]){ x.outros=extras[o.joia].slice(0,6); nEx+=x.outros.length; delete extras[o.joia]; } if(e||x.outros) comEnd++; return x; });
     if(!CL_IMP.length){ res.innerHTML='<div style="color:var(--red)">A planilha não tem nenhum cliente.</div>'; return; }
-    res.innerHTML='<div style="margin-bottom:10px"><b>'+CL_IMP.length+'</b> cliente'+(CL_IMP.length>1?'s':'')+' encontrado'+(CL_IMP.length>1?'s':'')+'. Exemplo: '+esc(CL_IMP[0].joia)+' · '+esc(CL_IMP[0].nome)+'</div><button class="btn pri wide" id="cl-imp-go" onclick="clImportar()">Importar '+CL_IMP.length+' cliente'+(CL_IMP.length>1?'s':'')+'</button>';
+    var s=CL_IMP.length>1?'s':'', temEnd=a.ix.rua!==undefined||nEx>0;
+    res.innerHTML='<div style="margin-bottom:10px;line-height:1.55"><b>'+CL_IMP.length+'</b> cliente'+s+' encontrado'+s+'. Exemplo: '+esc(CL_IMP[0].joia)+' · '+esc(CL_IMP[0].nome)+(temEnd?'<br><b>'+comEnd+'</b> com endereço'+(nEx?' · <b>'+nEx+'</b> endereços da aba Outros endereços':''):'<br><span style="color:var(--muted)">A planilha não tem colunas de endereço.</span>')+'</div>'
+      +'<label style="display:flex;gap:10px;align-items:flex-start;font-size:13.5px;line-height:1.45;margin-bottom:12px;cursor:pointer"><input type="checkbox" id="cl-imp-so" style="width:18px;height:18px;flex:none;margin-top:2px" '+(temEnd?'checked':'')+'><span><b>Em quem já está cadastrado, só completar o que está vazio</b><span style="display:block;font-size:12px;color:var(--muted)">Nome, celular, observação, CPF/CNPJ e endereços que já existem não são trocados nem apagados. Desmarcado, a planilha substitui nome, celular e observação.</span></span></label>'
+      +'<button class="btn pri wide" id="cl-imp-go" onclick="clImportar()">Importar '+CL_IMP.length+' cliente'+s+'</button>';
   };
   rd.readAsArrayBuffer(f);
 }
 function clImportar(){
-  var bt=el('cl-imp-go'); bt.disabled=true; bt.textContent='Importando…'; var res=el('cl-imp-res'), novos=0, atu=0, errs=[], te=0, pos=0, lote=1000;
+  var bt=el('cl-imp-go'); bt.disabled=true; bt.textContent='Importando…'; var res=el('cl-imp-res'), novos=0, atu=0, errs=[], te=0, pos=0, lote=500, ends=0, so=el('cl-imp-so')&&el('cl-imp-so').checked?1:0;
   function prox(){
-    if(pos>=CL_IMP.length){ var h='<div style="background:#e8f7ee;color:#14753A;border-radius:10px;padding:10px 12px;font-weight:700;margin-bottom:10px">✔ '+novos+' novo'+(novos===1?'':'s')+' · '+atu+' atualizado'+(atu===1?'':'s')+'</div>';
+    if(pos>=CL_IMP.length){ var h='<div style="background:#e8f7ee;color:#14753A;border-radius:10px;padding:10px 12px;font-weight:700;margin-bottom:10px">✔ '+novos+' novo'+(novos===1?'':'s')+' · '+atu+' atualizado'+(atu===1?'':'s')+(ends?' · '+ends+' receber'+(ends===1?'u':'am')+' endereço':'')+'</div>';
       if(te) h+='<div style="color:var(--red);font-size:13px"><b>'+te+' linha'+(te>1?'s':'')+' não entrou'+(te>1?'ram':'')+':</b><br>'+errs.map(function(e){ return 'Linha '+(e.linha+1)+': '+esc(e.motivo); }).join('<br>')+(te>errs.length?'<br>…':'')+'</div>';
       res.innerHTML=h; clCarregar(); return; }
     var fatia=CL_IMP.slice(pos,pos+lote), base=pos; pos+=lote;
-    clApi('/painel/atend-socios-importar',{linhas:fatia}).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não importou');
+    clApi('/painel/atend-socios-importar',{linhas:fatia,completar:so}).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não importou'); ends+=d.enderecos||0;
       novos+=d.novos; atu+=d.atualizados; te+=d.total_erros||0; (d.erros||[]).forEach(function(e){ errs.push({linha:e.linha+base,motivo:e.motivo}); }); prox(); })
     .catch(function(e){ res.innerHTML='<div style="color:var(--red)">'+esc(e.message||'Não importou')+'</div>'; });
   }
