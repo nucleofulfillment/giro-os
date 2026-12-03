@@ -126,6 +126,7 @@ function imprimeAqui(p,via){
   var l=fila(), it=l.filter(function(x){ return x.lab===p.num; })[0]; if(!it) return;
   if(!via) muda(it.env,function(x){ x.ped=p; });
   var q=Object.assign({},p); if(q.chamar&&!q.nomeNaObs){ q.obs=['NOME: '+q.chamar.toUpperCase(),q.obs].filter(Boolean).join(' | '); }
+  if(window.destAplica) q=destAplica(q);   /* (ATEND-78) entrega ou retirada sai no papel mesmo sem internet */
   var f=filaSetor(q), sm=ehSMM(q.mesa)||(!q.mesa&&!q.joia);
   var corpo={cli:CLI,env:it.env+(via?'-v'+via:''),lab:q.num,fila:f.map(function(x){ return {setor:x[0],l:x[1],grupo:x[2]||undefined,copos:x[3]||undefined}; }),
     pedido:{mesa:ehSMM(q.mesa)?'':q.mesa,modo:sm?'balcao':q.modo,joia:q.joia,nome:q.nome,atend:q.atend,criado:q.criado,obs:['SEM INTERNET',via?'2a VIA':'',q.obs].filter(Boolean).join(' | '),empresa:D.empresa||'',total:it.total}};
