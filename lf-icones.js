@@ -78,10 +78,11 @@
     '🥖':'<path d="M4 17L17 4a2.800 2.800 0 014 4L8 21a2.800 2.800 0 01-4-4zM9 12l3 3M13 8l3 3"/>',
     '💊':'<path d="M4.500 12.500l8-8a4.950 4.950 0 017 7l-8 8a4.950 4.950 0 01-7-7zM8.500 8.500l7 7"/>',
     '🛒':'<path d="M3 4h2l2.500 11h11L21 7H6"/><circle cx="9" cy="19" r="1.600"/><circle cx="17" cy="19" r="1.600"/>',
+    '⚖':'<path d="M12 4v16M8 20h8M5 7h14M5 7l-3 7a3 3 0 006 0zM19 7l-3 7a3 3 0 006 0z"/>',
     '🐾':'<circle cx="6" cy="10" r="2"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="6" r="2"/><circle cx="19" cy="10" r="2"/><path d="M12.500 12c-3 0-5 4-5 6s2 2.500 5 1.500c3 1 5 .5 5-1.500s-2-6-5-6z"/>'
   };
   var RE=/^(\s*)([\uD800-\uDBFF][\uDC00-\uDFFF]|[☀-➿])️?(‍[\uD800-\uDBFF][\uDC00-\uDFFF]️?)?/;
-  var TEM=/[\uD800-\uDBFF⚙⚠⚡✉]/;
+  var TEM=/[\uD800-\uDBFF⚙⚖⚠⚡✉]/;
   var DONO='button,h1,h2,h3,h4,a.btn,.ic,.em,.sh-hd,.tab';
   var FORA='textarea,input,select,option,script,style,[contenteditable],.lfe,.lf-sem-icone';
   function desenho(d){ return '<svg viewBox="0 0 24 24">'+d+'</svg>'; }
