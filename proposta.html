@@ -10,7 +10,7 @@
 <!-- Proposta comercial do LiveFood: o que o cliente abre pelo link (proposta.html?p=<código>). Lê GET /proposta/<código> do Worker (a partir do 286). -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
 /* Uma coluna que rola, listas simples por grupo, resumo curto e barra fixa com total e botão */
 :root{--bg:#ECEEF1;--s2:#F7F8FA;--border:#E4E6EB;--border2:#D5D8DF;--text:#22252B;--muted:#8A8F9A;--muted2:#5C616C;--grad:#FF5A00;--f:'Manrope',-apple-system,system-ui,sans-serif}
@@ -20,8 +20,13 @@ button{font-family:var(--f);cursor:pointer}
 [hidden]{display:none!important}
 .pc-in{max-width:720px;margin:0 auto;padding:22px 18px 26px}
 header{display:flex;align-items:center;justify-content:space-between;gap:10px}
-header img{height:26px;display:block}
-header span{font-size:12px;font-weight:700;color:var(--muted)}
+/* LiveFood | CHECKFEST lado a lado; a marca do CHECKFEST é só a escrita, sem ícone */
+.marcas{display:flex;align-items:center;gap:11px;min-width:0}
+.marcas img{height:26px;display:block}
+.marcas i{flex:none;width:1.5px;height:24px;background:var(--border2)}
+.marcas .cf{font-family:'Baloo 2',var(--f);font-size:24px;font-weight:800;line-height:1;letter-spacing:-.3px;color:#7C3AED}
+@media(max-width:400px){.marcas{gap:8px}.marcas img{height:21px}.marcas i{height:20px}.marcas .cf{font-size:19px}header>span{font-size:11px;text-align:right}}
+header>span{font-size:12px;font-weight:700;color:var(--muted)}
 h1{margin:26px 0 4px;font-size:15px;font-weight:700;color:var(--muted2);line-height:1.2}
 h1 b{display:block;font-size:30px;font-weight:800;color:var(--text);letter-spacing:-.6px;margin-top:2px;overflow-wrap:anywhere}
 .logo-cli{display:block;max-height:84px;max-width:min(240px,70%);object-fit:contain;margin:10px 0 8px;border-radius:10px}
@@ -63,7 +68,7 @@ li[role=button]:hover,li[role=button]:focus-visible{background:var(--s2);outline
 .bar a svg{width:19px;height:19px;fill:#fff}
 .ok{display:inline-block;background:#DCFCE7;color:#166534;font-size:12px;font-weight:800;border-radius:99px;padding:4px 11px;margin-top:10px}
 .aviso{max-width:520px;margin:18vh auto 0;padding:0 24px;text-align:center}
-.aviso img{height:30px;margin-bottom:22px}
+.aviso .marcas{justify-content:center;margin-bottom:22px}
 .aviso h1{font-size:20px;color:var(--text);margin:0 0 8px}
 .aviso p{font-size:14px;font-weight:600;color:var(--muted2);line-height:1.5;margin:0}
 /* ficha do item */
@@ -89,13 +94,14 @@ small .pix,.d .pix{color:#15803D;font-weight:800}
 </style>
 </head>
 <body>
-<div id="tela"><div class="aviso"><img src="livefood-logo.png" alt="LiveFood"><p>Abrindo a proposta…</p></div></div>
+<div id="tela"><div class="aviso"><div class="marcas"><img src="livefood-logo.png" alt="LiveFood"><i></i><span class="cf">checkfest</span></div><p>Abrindo a proposta…</p></div></div>
 <div class="fundo" id="fundo" onclick="if(event.target===this)fechar()"></div>
 <script>
 var Q=new URLSearchParams(location.search),SLUG=(Q.get('p')||'').toLowerCase().replace(/[^a-z0-9-]/g,''),PREVIA=Q.get('previa')==='1';
 /* ?api=... troca o servidor só em testes locais (localhost) */
 var API=((location.hostname==='localhost'||location.hostname==='127.0.0.1')&&Q.get('api'))||'https://giro-os-api.nucleofull.workers.dev';
 var P=null,ORD=[];
+var MARCAS='<div class="marcas"><img src="livefood-logo.png" alt="LiveFood"><i></i><span class="cf">checkfest</span></div>';
 var IC_SERV='<svg viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z"/></svg>';
 var IC_CX='<svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>';
 var IC_NFC='<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 15a4 4 0 0 0 0-6M12 17a7 7 0 0 0 0-10M15 15.5a5 5 0 0 0 0-7"/></svg>';
@@ -135,7 +141,7 @@ function logoClara(im){
     if(n&&s/n>215)im.classList.add('escura');
   }catch(e){}
 }
-function aviso(tit,txt){el('tela').innerHTML='<div class="aviso"><img src="livefood-logo.png" alt="LiveFood"><h1>'+tit+'</h1><p>'+txt+'</p></div>'}
+function aviso(tit,txt){el('tela').innerHTML='<div class="aviso">'+MARCAS+'<h1>'+tit+'</h1><p>'+txt+'</p></div>'}
 
 function desenhar(){
   var p=P,so=0,sl=0,sm=0;ORD=[];
@@ -156,7 +162,7 @@ function desenhar(){
   var hMes=grupo('Todo mês','plano e aluguel',linhas('a')+(p.plano?'<li><span class="ic">'+IC_SERV+'</span><span class="d"><b>'+esc(p.plano.nome)+'</b><small>mensalidade do sistema'+(planoVar(p.plano)?' · '+esc(planoVar(p.plano)):'')+'</small></span><span class="p">'+R(p.plano.preco)+'<small>/mês</small></span></li>':''));
   var link=p.whats?'https://wa.me/'+p.whats+'?text='+encodeURIComponent(msg):'';
   document.title='Proposta LiveFood · '+p.cliente;
-  el('tela').innerHTML='<div class="pc-in"><header><img src="livefood-logo.png" alt="LiveFood"><span>'+dh(p.criada)+'</span></header>'+
+  el('tela').innerHTML='<div class="pc-in"><header>'+MARCAS+'<span>'+dh(p.criada)+'</span></header>'+
    '<h1>Proposta para'+(p.logo?'<img class="logo-cli" src="'+esc(p.logo)+'" alt="'+esc(p.cliente)+'" onload="logoClara(this)" onerror="this.outerHTML=\'<b>\'+this.alt+\'</b>\'">':'<b>'+esc(p.cliente)+'</b>')+'</h1>'+(p.status==='aprovada'?'<span class="ok">✓ Proposta aprovada</span>':'')+'<p class="dica"'+(p.status==='aprovada'?' style="margin-top:10px"':'')+'>Toque em um item para ver os detalhes.</p>'+
    grupo('Equipamentos','compra direto no Mercado Livre',linhas('o'))+
    grupo('LiveFood','implantação e personalizados',linhas('p')+linhas('s'))+
