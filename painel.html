@@ -1285,7 +1285,7 @@ html.loja-p .cd-dest{display:none!important}
         <div class="pghd"><div><h1>Configurações</h1><div class="sub">integrações e estrutura do ponto</div></div></div>
         <div class="cfgcards">
           <div class="cfgcard dest" style="cursor:pointer" onclick="nfAbrir()"><div class="ic">🧾</div><h4>Menu Fiscal</h4><p>Tudo da nota do consumidor (NFC-e): identificação do sistema e arquivos fiscais, empresa e certificado, tipos fiscais, pagamentos, a configuração de cada operação e as notas do dia.</p><span class="badge b-in">configurar</span></div>
-          <div class="cfgcard dest" style="cursor:pointer" onclick="impAbrir()"><div class="ic">💻</div><h4>Aplicativos</h4><p>Programas para o computador da loja: Impressora (os pedidos saem direto na cozinha, no bar e no caixa) e Atendimento (balcão que lança e imprime mesmo sem internet).</p><span class="badge b-in">baixar</span></div>
+          <div class="cfgcard dest" style="cursor:pointer" onclick="impAbrir()"><div class="ic">💻</div><h4>Aplicativos</h4><p>Programas para o computador da loja: Impressora (os pedidos saem direto na cozinha, no bar e no caixa) e Atendimento (balcão que lança e imprime mesmo sem internet). E o app do Totem, para Windows e Android.</p><span class="badge b-in">baixar</span></div>
           <div class="cfgcard dest" style="cursor:pointer" onclick="cdCfgClientes()"><div class="ic">👥</div><h4>Configurações clientes</h4><p>Regras do atendimento por garçom/balcão: bloqueio de cliente inadimplente, fechamento automático da conta pendurada e mensagem da cobrança.</p><span class="badge b-in">configurar</span></div>
           <div class="cfgcard dest"><div class="ic">💬</div><h4>WhatsApp</h4><p>Módulo opcional de conversa automática com entregadores e destinatários.</p><div style="display:flex;align-items:center;gap:10px"><label class="wa-sw" title="Ligar ou desligar o WhatsApp desta empresa"><input type="checkbox" id="wa-chk" onchange="waAlternar(this.checked)" disabled><span class="wa-bl"></span></label><span class="badge b-wt" id="wa-badge">carregando…</span></div></div>
           <div class="cfgcard" style="cursor:pointer" onclick="modAbrir()"><div class="ic">🏪</div><h4>Modalidade do negócio</h4><p>Restaurante, padaria, farmácia, mercado, pet shop ou outra loja. Ajusta os nomes e os textos do sistema para o seu tipo de negócio.</p><span class="badge b-in" id="mod-badge">escolher</span></div>
@@ -10792,8 +10792,36 @@ function impEscolha(){
   el('cd-imp-corpo').innerHTML=impSit().html+'<div style="font-size:13.5px;font-weight:800;margin-bottom:10px">Qual você quer baixar?</div>'
     +op('impressora','🖨️','Impressora','Para um computador que só vai imprimir: os pedidos do garçom, cardápio, WhatsApp e totem saem sozinhos na cozinha, no bar e no caixa.')
     +op('atendimento','🖥️','Caixa','Para o computador do balcão: um ícone só. Lança e imprime os pedidos mesmo se a internet cair, e as impressoras são configuradas dentro dele.')
-    +op('balanca','⚖️','Balança','Para o computador ao lado da balança do buffet por quilo: mostra o peso e o valor na tela e imprime a comanda do cliente.');
+    +op('balanca','⚖️','Balança','Para o computador ao lado da balança do buffet por quilo: mostra o peso e o valor na tela e imprime a comanda do cliente.')
+    +op('totem','📱','Totem','App do autoatendimento por toque, para Windows ou Android: guarda a tela e as fotos no aparelho e abre mesmo com a internet ruim.');
 }
+/* (TOTEM-APP) o app do totem não é um arquivo para baixar: instala pelo link da loja, aberto no Chrome do aparelho (totem/sw.js guarda tudo) */
+var TT_D=null;
+function impTotem(){
+  var volta='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button>';
+  el('cd-imp-corpo').innerHTML=volta+'<div style="font-size:13px;color:var(--muted)">Carregando…</div>';
+  fetch(DELTADIS_API+'/painel/live-config',{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Só o dono da loja pode ver o link do totem.');
+    TT_D=d; impTotemVer('win');
+  }).catch(function(e){ el('cd-imp-corpo').innerHTML=volta+'<div style="color:var(--red);font-size:13px">'+esc(e.message||'Não carregou')+'</div>'; });
+}
+function impTotemVer(so){
+  var link='https://livefood.tec.br/totem/toque.html?loja='+encodeURIComponent(TT_D.cli)+'&k='+encodeURIComponent(TT_D.chave), win=so==='win';
+  var atalho='"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --kiosk "'+link+'" --user-data-dir=C:\\LiveFoodTotem --no-first-run --disable-pinch';
+  var campo=function(id,v){ return '<div style="display:flex;gap:8px;margin-bottom:12px"><input class="inp" id="'+id+'" readonly value="'+esc(v)+'" style="flex:1;min-width:0;margin:0" onclick="this.select()"><button type="button" class="btn sec" onclick="impTotemCopiar(\''+id+'\')">Copiar</button></div>'; };
+  var aba=function(q,t){ return '<button type="button" class="btn '+(so===q?'pri':'sec')+'" onclick="impTotemVer(\''+q+'\')" style="flex:1">'+t+'</button>'; };
+  var passos=win?['No computador do totem, com o <b>Google Chrome</b> instalado, clique com o botão direito na área de trabalho, <b>Novo</b>, <b>Atalho</b>.','Cole a linha abaixo, avance, dê o nome <b>Totem LiveFood</b> e conclua.','Abra o atalho <b>com internet</b> e espere um minuto: a tela e as fotos ficam guardadas no computador.','Para abrir sozinho quando ligar: teclas Windows + R, digite <b>shell:startup</b>, Enter, e copie o atalho para essa pasta. Com um teclado, Alt + F4 fecha.']
+    :['Mande o link abaixo para o aparelho do totem e abra no <b>Google Chrome</b>.','Toque no menu <b>⋮</b> e em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>).','Abra pelo ícone <b>Totem</b> <b>com internet</b> e espere um minuto: a tela e as fotos ficam guardadas no aparelho.','Para o cliente não sair do totem, ligue a <b>fixação de tela</b> nas configurações de segurança do Android.'];
+  el('cd-imp-corpo').innerHTML='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button>'
+    +'<div style="font-size:16px;font-weight:800;margin-bottom:10px">LiveFood Totem</div>'
+    +'<div style="display:flex;gap:8px;margin-bottom:14px">'+aba('win','Windows')+aba('and','Android')+'</div>'
+    +'<ol style="margin:0 0 14px 18px;padding:0;font-size:13px;line-height:1.6;color:var(--muted2)">'+passos.map(function(x){ return '<li>'+x+'</li>'; }).join('')+'</ol>'
+    +(win?campo('tt-atalho',atalho):campo('tt-link',link))
+    +'<p style="font-size:12.5px;line-height:1.5;color:var(--muted2);margin:0 0 12px">Sem internet o totem abre e mostra o cardápio guardado, mas o pedido ainda precisa de internet para ser enviado.</p>'
+    +'<button type="button" class="btn sec wide" onclick="fecharTudo();tqAbrir()">Configurar o totem</button>'
+    +'<p style="font-size:11.5px;line-height:1.5;color:var(--muted);margin:12px 0 0">O link leva a chave da loja: não envie para outras pessoas. No aparelho do totem não fique logado no painel.</p>';
+}
+function impTotemCopiar(id){ var i=el(id); i.select(); var ok=function(){ aviso('Copiado'); }; if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(ok,function(){ document.execCommand('copy'); ok(); }); else { document.execCommand('copy'); ok(); } }
 /* (BAL-PC) a balança instala como o Caixa: o instalador leva o programa de impressão e cria o ícone LiveFood Balança, que abre a
    tela do Buffet em tela cheia. O programa leve (.exe) fica só para o mini PC antigo e fraco. */
 var BAL_APP='https://livefood.tec.br/balanca-app/LiveFoodBalanca.exe', BAL_D=null;
@@ -10821,6 +10849,7 @@ function impBalInstalar(){ if(IMP_D&&BAL_D) impBaixar(IMP_D.cli,IMP_D.chave,'bal
 function impBalCopiar(){ var i=el('imp-bal-link'); i.select(); var ok=function(){ aviso('Link copiado'); }; if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(ok,function(){ document.execCommand('copy'); ok(); }); else { document.execCommand('copy'); ok(); } }
 function impVer(q){
   if(q==='balanca'){ impBalanca(); return; }
+  if(q==='totem'){ impTotem(); return; }
   var d=IMP_D, s=impSit(), at=q==='atendimento';
   var passos=at?['Abra este painel <b>no computador do balcão</b>, que fica ligado e na mesma rede das impressoras.','Clique em <b>Baixar Caixa</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>. Se ele bloquear, clique no arquivo com o botão direito → <b>Propriedades</b> → marque <b>Desbloquear</b>.','Aparece o ícone <b>LiveFood Caixa</b> na área de trabalho. <b>Com internet</b>, abra, entre com o seu usuário e permita o acesso à rede local se o navegador perguntar.','Se for a primeira vez neste computador, a tela das impressoras abre sozinha: escolha e imprima um teste. Depois, para trocar, toque em <b>🖨️ Impressoras</b> no alto do Caixa.']
     :['Abra este painel <b>no computador do restaurante</b>, que fica ligado e na mesma rede das impressoras.','Clique em <b>Baixar Impressora</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>. Se ele bloquear, clique no arquivo com o botão direito → <b>Propriedades</b> → marque <b>Desbloquear</b>.','Abre a tela <b>LiveFood Impressora</b>: escolha a impressora de cada setor e imprima um teste.','Pronto. Para ver se está tudo certo ou trocar de impressora, use o ícone <b>LiveFood Impressora</b> na área de trabalho.'];

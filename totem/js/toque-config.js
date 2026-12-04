@@ -156,6 +156,9 @@
       + rot('Atalho de tela cheia para o totem (Windows)')
       + campoCopia('tq-atalho', linhaAtalho(link, false))
       + passosAtalho('Totem LiveFood')
+      + rot('App no Android (totem ou tablet)')
+      + nota('Abra o link do totem no <b>Chrome</b> do aparelho, toque no menu <b>⋮</b> e em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>). Abra uma vez com internet: a tela e as fotos ficam guardadas no aparelho, no Android e no Windows.')
+      + nota('Sem internet o totem abre e mostra o cardápio guardado, mas o pedido ainda precisa de internet para ser enviado.')
       + nota('Em outros aparelhos, abra o link no navegador, em tela cheia. Para tablet de mesa, acrescente <b>&amp;mesa=12</b> no fim do link (troque 12 pelo número da mesa). Não compartilhe o link.')
       + nota('No aparelho do totem não fique logado no painel: com o login do dono, estas configurações aparecem. Se aparecerem lá, toque em Ocultar.');
   }

@@ -1045,5 +1045,18 @@
 
   tudo(); mexeu();
   totem.classList.add('pronto');
+  // app do totem (Windows e Android): o sw.js guarda a tela e as fotos no aparelho, para abrir sem internet
+  (function () {
+    if (!('serviceWorker' in navigator) || window.top !== window) return;
+    if (!document.querySelector('link[rel="manifest"]')) { const l = document.createElement('link'); l.rel = 'manifest'; l.href = 'app.webmanifest'; document.head.appendChild(l); }
+    const guarda = () => navigator.serviceWorker.ready.then((reg) => {
+      if (!reg.active || navigator.onLine === false) return;
+      const arquivos = [location.href].concat(performance.getEntriesByType('resource').map((r) => r.name));
+      const fotos = Array.from(new Set(M.itens.map((i) => i.foto).concat(M.logo).filter((u) => u && u.indexOf('/food/foto/') > 0)));
+      reg.active.postMessage({ tipo: 'guardar', arquivos, fotos });
+    }).catch(() => {});
+    navigator.serviceWorker.register('sw.js').then(() => { setTimeout(guarda, 5000); setInterval(guarda, 600000); addEventListener('online', guarda); })
+      .catch((e) => console.warn('App do totem não instalou:', e));
+  })();
   setTimeout(aqueceVideos, 600);
 })();

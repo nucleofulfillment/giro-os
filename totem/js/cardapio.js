@@ -175,7 +175,7 @@
         sabores: (p.sabores || []).map((s) => ({ nome: s.nome, desc: s.desc || '', grupo: s.grupo || '', extra4: Number(s.extra4) || 0, precos: s.precos || {} })),
         bordas: ads.filter((a) => /borda/i.test(a.nome)),
         adicionais: ads.filter((a) => !/borda/i.test(a.nome)),
-        foto: p.foto ? `${API}/food/foto/${encodeURIComponent(cli)}/${encodeURIComponent(p.id)}` : '',
+        foto: p.foto ? `${API}/food/foto/${encodeURIComponent(cli)}/${encodeURIComponent(p.id)}?v=${Number(p.v) || 0}` : '', // ?v= muda quando o produto muda: a cópia guardada no aparelho se renova
         video: p.vid ? `${API}/food/video/${encodeURIComponent(cli)}/${encodeURIComponent(p.vid)}` : '', // vídeo do produto (totem de toque)
         ...visual(nomeCat(p.cat), p.nome, !ehRest),
       };
