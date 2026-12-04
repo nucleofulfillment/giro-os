@@ -10795,32 +10795,54 @@ function impEscolha(){
     +op('balanca','⚖️','Balança','Para o computador ao lado da balança do buffet por quilo: mostra o peso e o valor na tela e imprime a comanda do cliente.')
     +op('totem','📱','Totem','App do autoatendimento por toque, para Windows ou Android: guarda a tela e as fotos no aparelho e abre mesmo com a internet ruim.');
 }
-/* (TOTEM-APP) o app do totem não é um arquivo para baixar: instala pelo link da loja, aberto no Chrome do aparelho (totem/sw.js guarda tudo) */
+/* (TOTEM-APP) Windows: baixa um instalador que cria o atalho em tela cheia com o ícone e liga junto com o computador.
+   Android: não há arquivo para baixar; o link com &instalar=1 mostra o botão Instalar app na própria tela do totem. */
 var TT_D=null;
 function impTotem(){
   var volta='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button>';
   el('cd-imp-corpo').innerHTML=volta+'<div style="font-size:13px;color:var(--muted)">Carregando…</div>';
   fetch(DELTADIS_API+'/painel/live-config',{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){
-    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Só o dono da loja pode ver o link do totem.');
-    TT_D=d; impTotemVer('win');
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Só o dono da loja pode baixar o totem.');
+    TT_D=d; impTotemVer(/Android/i.test(navigator.userAgent)?'and':'win');
   }).catch(function(e){ el('cd-imp-corpo').innerHTML=volta+'<div style="color:var(--red);font-size:13px">'+esc(e.message||'Não carregou')+'</div>'; });
 }
+function impTotemLink(){ return 'https://livefood.tec.br/totem/toque.html?loja='+encodeURIComponent(TT_D.cli)+'&k='+encodeURIComponent(TT_D.chave); }
+var TT_FLAGS=' --user-data-dir=C:\\LiveFoodTotem --no-first-run --disable-pinch --edge-kiosk-type=fullscreen';
+function impTotemBat(link){
+  /* dentro do -Command só aspas simples; o % do link precisa ser dobrado no .bat */
+  var ps=["$ErrorActionPreference='Stop'","$ProgressPreference='SilentlyContinue'","[Net.ServicePointManager]::SecurityProtocol='Tls12'",
+    "$p=Join-Path $env:LOCALAPPDATA 'LiveFoodTotem'","New-Item -ItemType Directory -Force $p | Out-Null","$i=Join-Path $p 'totem.ico'",
+    "Invoke-WebRequest 'https://livefood.tec.br/totem/img/totem.ico' -OutFile $i -UseBasicParsing",
+    "$c=@($env:ProgramFiles,${env:ProgramFiles(x86)},$env:LOCALAPPDATA) | Where-Object { $_ } | ForEach-Object { Join-Path $_ 'Google\\Chrome\\Application\\chrome.exe'; Join-Path $_ 'Microsoft\\Edge\\Application\\msedge.exe' } | Sort-Object { $_ -notlike '*chrome.exe' } | Where-Object { Test-Path $_ } | Select-Object -First 1",
+    "if(-not $c){ Write-Host '   Instale o Google Chrome e abra este arquivo de novo.'; exit 1 }",
+    "$w=New-Object -ComObject WScript.Shell",
+    "$d=[Environment]::GetFolderPath('Desktop')",
+    "foreach($f in @($d,[Environment]::GetFolderPath('Startup'))){ $s=$w.CreateShortcut((Join-Path $f 'Totem LiveFood.lnk')); $s.TargetPath=$c; $s.Arguments='--kiosk "+link.replace(/'/g,'%27')+TT_FLAGS+"'; $s.IconLocation=$i; $s.Save() }",
+    "Start-Process (Join-Path $d 'Totem LiveFood.lnk')"].join('; ');
+  return ['@echo off','title LiveFood Totem - instalando','chcp 65001 >nul','echo.','echo   LIVEFOOD TOTEM','echo   Instalando... NAO FECHE esta janela.','echo.',
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command "'+ps.replace(/%/g,'%%')+'"','if errorlevel 1 goto erro',
+    'echo   Pronto. O totem vai abrir em tela cheia. Para sair: Alt + F4.','ping -n 7 127.0.0.1 >nul','exit',
+    ':erro','echo.','echo   Nao consegui instalar. Confira a internet e o Google Chrome e abra o arquivo de novo.','echo.','pause',''].join('\r\n');
+}
+function impTotemInstalar(){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([impTotemBat(impTotemLink())],{type:'application/octet-stream'})); a.download='instalar-totem-livefood.bat'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },30000); }
 function impTotemVer(so){
-  var link='https://livefood.tec.br/totem/toque.html?loja='+encodeURIComponent(TT_D.cli)+'&k='+encodeURIComponent(TT_D.chave), win=so==='win';
+  var link=impTotemLink(), win=so==='win', linkAnd=link+'&instalar=1';
   var atalho='"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe" --kiosk "'+link+'" --user-data-dir=C:\\LiveFoodTotem --no-first-run --disable-pinch';
   var campo=function(id,v){ return '<div style="display:flex;gap:8px;margin-bottom:12px"><input class="inp" id="'+id+'" readonly value="'+esc(v)+'" style="flex:1;min-width:0;margin:0" onclick="this.select()"><button type="button" class="btn sec" onclick="impTotemCopiar(\''+id+'\')">Copiar</button></div>'; };
   var aba=function(q,t){ return '<button type="button" class="btn '+(so===q?'pri':'sec')+'" onclick="impTotemVer(\''+q+'\')" style="flex:1">'+t+'</button>'; };
-  var passos=win?['No computador do totem, com o <b>Google Chrome</b> instalado, clique com o botão direito na área de trabalho, <b>Novo</b>, <b>Atalho</b>.','Cole a linha abaixo, avance, dê o nome <b>Totem LiveFood</b> e conclua.','Abra o atalho <b>com internet</b> e espere um minuto: a tela e as fotos ficam guardadas no computador.','Para abrir sozinho quando ligar: teclas Windows + R, digite <b>shell:startup</b>, Enter, e copie o atalho para essa pasta. Com um teclado, Alt + F4 fecha.']
-    :['Mande o link abaixo para o aparelho do totem e abra no <b>Google Chrome</b>.','Toque no menu <b>⋮</b> e em <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>).','Abra pelo ícone <b>Totem</b> <b>com internet</b> e espere um minuto: a tela e as fotos ficam guardadas no aparelho.','Para o cliente não sair do totem, ligue a <b>fixação de tela</b> nas configurações de segurança do Android.'];
+  var passos=win?['Abra este painel <b>no computador do totem</b> (Windows 10 ou 11, com Google Chrome).','Clique em <b>Baixar Totem</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>. Se ele bloquear, clique no arquivo com o botão direito → <b>Propriedades</b> → marque <b>Desbloquear</b>.','Aparece o ícone <b>Totem LiveFood</b> na área de trabalho: ele abre em tela cheia e liga junto com o computador. Deixe um minuto <b>com internet</b> para guardar a tela e as fotos. Para sair, <b>Alt + F4</b>.']
+    :['No Android não há arquivo para baixar. Copie o link abaixo e abra no <b>Google Chrome</b> do aparelho do totem.','Toque no botão <b>Instalar app</b> que aparece na tela. Se não aparecer, use o menu <b>⋮</b> → <b>Instalar app</b> (ou <b>Adicionar à tela inicial</b>).','Abra pelo ícone <b>Totem</b> e deixe um minuto <b>com internet</b> para guardar a tela e as fotos.','Para o cliente não sair do totem, ligue a <b>fixação de tela</b> nas configurações de segurança do Android.'];
   el('cd-imp-corpo').innerHTML='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button>'
     +'<div style="font-size:16px;font-weight:800;margin-bottom:10px">LiveFood Totem</div>'
     +'<div style="display:flex;gap:8px;margin-bottom:14px">'+aba('win','Windows')+aba('and','Android')+'</div>'
     +'<ol style="margin:0 0 14px 18px;padding:0;font-size:13px;line-height:1.6;color:var(--muted2)">'+passos.map(function(x){ return '<li>'+x+'</li>'; }).join('')+'</ol>'
-    +(win?campo('tt-atalho',atalho):campo('tt-link',link))
-    +(win?'<a class="btn sec wide" href="totem/img/totem.ico" download="livefood-totem.ico" style="text-decoration:none;display:block;text-align:center;margin-bottom:6px">Baixar o ícone do Totem</a><p style="font-size:12.5px;line-height:1.5;color:var(--muted2);margin:0 0 12px">Para o atalho ficar com este ícone: guarde o arquivo em <b>Documentos</b>, clique no atalho com o botão direito, <b>Propriedades</b>, <b>Alterar ícone</b>, <b>Procurar</b> e escolha o arquivo.</p>':'')
-    +'<p style="font-size:12.5px;line-height:1.5;color:var(--muted2);margin:0 0 12px">Sem internet o totem abre e mostra o cardápio guardado, mas o pedido ainda precisa de internet para ser enviado.</p>'
+    +(win?'<button type="button" class="btn pri wide" onclick="impTotemInstalar()">Baixar Totem</button>'
+      +'<details style="margin:12px 0;font-size:12.5px;color:var(--muted2)"><summary style="cursor:pointer;font-weight:700">O Windows bloqueou o arquivo? Criar o atalho à mão</summary><p style="line-height:1.5;margin:8px 0">Na área de trabalho: botão direito, <b>Novo</b>, <b>Atalho</b>, cole a linha abaixo e dê o nome <b>Totem LiveFood</b>.</p>'+campo('tt-atalho',atalho)
+      +'<a class="btn sec wide" href="totem/img/totem.ico" download="livefood-totem.ico" style="text-decoration:none;display:block;text-align:center;margin-bottom:6px">Baixar o ícone do Totem</a><p style="line-height:1.5;margin:0">No atalho: <b>Propriedades</b>, <b>Alterar ícone</b>, <b>Procurar</b> e escolha o arquivo.</p></details>'
+      :campo('tt-link',linkAnd))
+    +'<p style="font-size:12.5px;line-height:1.5;color:var(--muted2);margin:12px 0">Sem internet o totem abre e mostra o cardápio guardado, mas o pedido ainda precisa de internet para ser enviado.</p>'
     +'<button type="button" class="btn sec wide" onclick="fecharTudo();tqAbrir()">Configurar o totem</button>'
-    +'<p style="font-size:11.5px;line-height:1.5;color:var(--muted);margin:12px 0 0">O link leva a chave da loja: não envie para outras pessoas. No aparelho do totem não fique logado no painel.</p>';
+    +'<p style="font-size:11.5px;line-height:1.5;color:var(--muted);margin:12px 0 0">O link e o instalador levam a chave da loja: não envie para outras pessoas. No aparelho do totem não fique logado no painel.</p>';
 }
 function impTotemCopiar(id){ var i=el(id); i.select(); var ok=function(){ aviso('Copiado'); }; if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(ok,function(){ document.execCommand('copy'); ok(); }); else { document.execCommand('copy'); ok(); } }
 /* (BAL-PC) a balança instala como o Caixa: o instalador leva o programa de impressão e cria o ícone LiveFood Balança, que abre a
