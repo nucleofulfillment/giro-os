@@ -255,7 +255,13 @@ try{ TK=localStorage.getItem('dd_jwt')||''; }catch(e){}
 function $(i){ return document.getElementById(i); }
 function esc(x){ return String(x==null?'':x).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function hdr(){ return {'Content-Type':'application/json','Authorization':'Bearer '+TK}; }
-function mostraLogin(m){ TK=''; try{ localStorage.removeItem('dd_jwt'); localStorage.removeItem('dd_user'); }catch(e){} try{ document.documentElement.classList.remove('dd-ret'); }catch(e){} $('login').classList.add('on'); document.body.classList.add('lgon'); $('lgM').textContent=m||''; }
+/* (434) uma recusa isolada não desloga: só sai se o servidor confirmar duas vezes que a sessão acabou */
+var CONFERE=false;
+function confereSessao(){
+  if(CONFERE||!TK) return; CONFERE=true; var tk=TK, ver=function(){ return fetch(API+'/auth/me',{headers:{'Authorization':'Bearer '+tk},cache:'no-store'}).then(function(r){ return r.status; }); };
+  ver().then(function(s){ if(s!==401) return s; return new Promise(function(ok){ setTimeout(ok,1500); }).then(ver); }).then(function(s){ CONFERE=false; if(s===401&&tk===TK) mostraLogin('Entre de novo.'); },function(){ CONFERE=false; });
+}
+function mostraLogin(m,manter){ TK=''; if(!manter){ try{ localStorage.removeItem('dd_jwt'); localStorage.removeItem('dd_user'); }catch(e){} } try{ document.documentElement.classList.remove('dd-ret'); }catch(e){} $('login').classList.add('on'); document.body.classList.add('lgon'); $('lgM').textContent=m||''; }
 function entrar(){
   var e=$('lgE').value.trim(), s=$('lgS').value; if(!e||!s){ $('lgM').textContent='Digite o e-mail e a senha.'; return; }
   var b=$('lgB'); b.disabled=true; b.textContent='Entrando…'; $('lgM').textContent='';
@@ -413,10 +419,11 @@ function prioSobe(id){
 }
 function prioTira(id){ delete PRIO[id]; prioGrava(); pinta(); }
 function busca(){
-  if(!TK){ mostraLogin(''); return; } if(BUSY) return; BUSY=1;
+  if(!TK){ if(!$('login').classList.contains('on')) mostraLogin('',true); return; } if(BUSY) return; BUSY=1;
   var _est=EST; fetch(API+'/painel/cozinha?est='+_est,{headers:hdr()}).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ d._h=r.status; return d; }); }).then(function(d){
     BUSY=0; if(_est!==EST) return;
-    if(d._h===401||d._h===403){ mostraLogin('Entre de novo.'); return; }
+    if(d._h===401){ confereSessao(); return; }
+    if(d._h===403){ mostraLogin(d.mensagem||'Este acesso não abre a cozinha.',true); return; }   /* sem permissão aqui não apaga o login das outras telas */
     if(!d||!d.ok) return;
     OFF=(d.agora||Date.now())-Date.now(); CLI=d.cli||CLI; try{ window.GiroMarca&&GiroMarca.set(CLI); }catch(e){} lojaTipo(CLI); if(d.empresa){ EMP=d.empresa; marcaEst(); } if(CLI&&!$('lo').getAttribute('src')){ $('lo').onerror=function(){ this.style.display='none'; }; $('lo').onload=function(){ this.style.display=''; try{ if(window.GiroMarca&&GiroMarca.ajusta) GiroMarca.ajusta(this,'claro'); }catch(e){} }; $('lo').src=API+'/food/foto/'+encodeURIComponent(CLI)+'/_logop'; }
     var novo=0; d.pedidos.forEach(function(p){ if(!VISTO[p.id]){ VISTO[p.id]=1; if(INIT&&p.estado==='') novo++; } });

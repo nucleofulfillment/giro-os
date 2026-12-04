@@ -3234,7 +3234,7 @@ function ddMostrarLogin(){ document.documentElement.classList.remove('dd-ret'); 
         u=u.replace(/([?&])key=[^&]*&?/,'$1').replace(/[?&]$/,'');
         o=o||{}; var h={}; var h0=o.headers||{}; for(var k in h0){ h[k]=h0[k]; }
         h['Authorization']='Bearer '+DD_TOKEN; o.headers=h;
-        return f0(u,o).then(function(r){ if(r.status===401){ ddSessaoExpirou(); } return r; });
+        return f0(u,o).then(function(r){ if(r.status===401){ ddConferirSessao(f0); } return r; });
       }
     }catch(e){}
     return f0(u,o);
@@ -3285,6 +3285,15 @@ function ddMostrarLogin(){ document.documentElement.classList.remove('dd-ret'); 
   setTimeout(function(){ try{ if(DD_TOKEN) mpLiveCarregar(function(){}); }catch(e){} },4000);   /* deixa o personagem pronto antes do primeiro salvamento */
 })();
 function ddGuardar(tk,us){ DD_TOKEN=tk||''; DD_USER=us||null; try{ if(tk){ localStorage.setItem('dd_jwt',tk); localStorage.setItem('dd_user',JSON.stringify(us||null)); } else { localStorage.removeItem('dd_jwt'); localStorage.removeItem('dd_user'); } }catch(e){} }
+/* (434) uma recusa isolada não desloga: confere a sessão no servidor, duas vezes, antes de sair */
+var DD_CONFERE=false;
+function ddConferirSessao(f0){
+  if(DD_CONFERE||!DD_TOKEN) return; DD_CONFERE=true;
+  var tk=DD_TOKEN, ver=function(){ return f0(DELTADIS_API+'/auth/me',{headers:{'Authorization':'Bearer '+tk},cache:'no-store'}).then(function(r){ return r.status; }); };
+  ver().then(function(s){ if(s!==401) return s; return new Promise(function(ok){ setTimeout(ok,1500); }).then(ver); })
+    .then(function(s){ DD_CONFERE=false; if(s===401&&tk===DD_TOKEN) ddSessaoExpirou(); })
+    .catch(function(){ DD_CONFERE=false; });
+}
 function ddSessaoExpirou(){ if(!DD_TOKEN) return; ddGuardar('',null); sair(); var m=el('lg-msg'); if(m) m.textContent='Sua sessão acabou. Entre de novo.'; }
 /* rastreio automático só pros pacotes com problema (não gasta com o que foi entregue no mesmo dia):
    tentativa 1/2/3, devolvido, extraviado, ou não entregue há mais de RASTREIO_DIAS dias. Vale pra Anjun e J&T. */
@@ -4735,13 +4744,15 @@ function sair(){
   el('login').style.display='';
 }
 /* já tem sessão guardada? confere no servidor e entra direto */
-function retomarSessao(){
+function retomarSessao(vez){
   if(!DD_TOKEN){ ddMostrarLogin(); return; }
-  fetch(DELTADIS_API+'/auth/me').then(function(r){return r.json().catch(function(){return null;});}).then(function(d){
+  /* (434) servidor ocupado ou sem rede ao abrir: tenta de novo antes de pedir a senha (o login continua guardado) */
+  var depois=function(){ var n=vez||0; if(n<3){ setTimeout(function(){ retomarSessao(n+1); },[1500,3000,6000][n]); return; } ddMostrarLogin(); var m=el('lg-msg'); if(m) m.textContent='Não consegui conferir sua sessão agora. Atualize a página.'; };
+  fetch(DELTADIS_API+'/auth/me').then(function(r){ if(r.status>=500) throw new Error('ocupado'); return r.json().catch(function(){return null;});}).then(function(d){
     if(d&&d.ok&&d.usuario&&(d.usuario.perfil==='garcom'||d.usuario.perfil==='atendente')){ location.href='atendimento.html'; return; }
     if(d&&d.ok&&d.usuario&&(d.usuario.perfil==='dono'||d.usuario.perfil==='gerente')){ DD_USER=d.usuario; try{localStorage.setItem('dd_user',JSON.stringify(d.usuario));}catch(e){} abrirApp(); }
     ddMostrarLogin();
-  }).catch(function(){ ddMostrarLogin(); });
+  }).catch(depois);
 }
 function relogio(){
   var d=new Date();
