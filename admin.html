@@ -1388,7 +1388,9 @@ function ppDesenha(l,hook){
     +(hook?'<label>Webhook (copie e cole no Portal do Cliente PinPDV, em Configurações &gt; Configuração &gt; Webhook; já vai sem o https://)</label><input readonly value="'+esc(String(hook).replace(/^https?:\/\//i,''))+'" onclick="this.select()">':'')
     +'<hr style="border:0;border-top:1px solid #e7e0d8;margin:14px 0"><div class="sub2"><b>Cobrança de teste</b>. Salve antes. <b>Fora da simulação, a cobrança é de verdade.</b></div>'
     +'<label>Maquininha</label><select id="pp-tt"></select><label>Valor (R$)</label><input id="pp-vl" type="number" step="0.01" value="1.00">'
-    +'<div class="acoes" style="justify-content:flex-start"><button class="btn" id="pp-bt" onclick="ppTeste()">Cobrar de teste</button><button class="btn" id="pp-dg" onclick="ppDiag()">Ver resposta do PinPDV</button></div><div id="pp-res"></div><div id="pp-diag"></div>';
+    +'<div class="acoes" style="justify-content:flex-start"><button class="btn" id="pp-bt" onclick="ppTeste()">Cobrar de teste</button><button class="btn" id="pp-dg" onclick="ppDiag()">Ver resposta do PinPDV</button></div><div id="pp-res"></div><div id="pp-diag"></div>'
+    +'<hr style="border:0;border-top:1px solid #e7e0d8;margin:14px 0"><div class="sub2"><b>Cardápio na maquininha (teste)</b>. Envia o produto <b>Teste LiveFood (R$ 1,00)</b> e, se quiser, até 10 produtos desta loja, numa categoria "LiveFood teste" dentro do app PinPDV. <b>Use numa loja de teste: quem usa a maquininha vê e pode vender esses itens.</b></div>'
+    +'<div class="acoes" style="justify-content:flex-start"><button class="btn" id="pp-cb" onclick="ppCardapio()">Escolher produtos</button><button class="btn" id="pp-vb" onclick="ppVendas()">Ver vendas de hoje</button></div><div id="pp-card"></div><div id="pp-vend"></div>';
   ppLista();
 }
 function ppLista(){
@@ -1426,6 +1428,71 @@ function ppDiag(){
   }).catch(function(){ b.disabled=false; d.innerHTML='<div class="erro">Erro de conexão.</div>'; });
 }
 function ppDiagCopia(){ var t=el('pp-dtx'); t.select(); var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} toast(ok?'Copiado.':'Selecione o texto e aperte Ctrl+C.',!ok); }
+/* (432) teste do cardápio dentro do app PinPDV */
+var PP_PRODS=[];
+function ppCardapio(){
+  var b=el('pp-cb'), d=el('pp-card'), cli=el('pp-cli').value; b.disabled=true; d.innerHTML='<div class="sub2">Lendo o cardápio...</div>';
+  chamar('GET','/admin/pinpdv/cardapio?cli='+encodeURIComponent(cli)).then(function(r){
+    b.disabled=false;
+    if(!r.ok){ d.innerHTML='<div class="erro">'+esc(r.mensagem||'Não carregou. O Worker 432 já está no ar?')+'</div>'; return; }
+    PP_PRODS=r.produtos||[];
+    d.innerHTML=(PP_PRODS.length?'<label>Produtos para mandar junto (opcional, até 10)</label><div style="max-height:220px;overflow:auto;border:1px solid #e7e0d8;border-radius:8px;padding:6px 10px">'+PP_PRODS.map(function(p,i){ return '<label style="display:flex;gap:8px;align-items:center;margin:3px 0;font-weight:400"><input type="checkbox" class="pp-pr" value="'+i+'" style="width:auto"> <span style="flex:1">'+esc(p.nome)+' <span class="sub2">'+esc(p.categoria||'')+(p.foto?' · com foto':'')+'</span></span><span>R$ '+(+p.preco).toFixed(2).replace('.',',')+'</span></label>'; }).join('')+'</div>':'<div class="sub2">Esta loja não tem produto com preço fixo. Vai só o produto de teste.</div>')
+      +(r.fora?'<div class="sub2">'+r.fora+' produto(s) ficam fora: sem preço, com tamanho ou com sabores.</div>':'')
+      +'<div class="acoes" style="justify-content:flex-start"><button class="btn pri" id="pp-env" onclick="ppEnvia()">Enviar para o PinPDV</button><button class="btn" id="pp-rem" onclick="ppRemove()">Remover o que enviei</button></div><div id="pp-cres"></div>';
+    ppMostraEnviados(r.enviados||[]);
+  }).catch(function(){ b.disabled=false; d.innerHTML='<div class="erro">Erro de conexão.</div>'; });
+}
+function ppMostraEnviados(l,extra){
+  var d=el('pp-cres'); if(!d) return;
+  d.innerHTML=(extra||'')+'<div class="sub2">'+(l.length?'<b>No PinPDV agora ('+l.length+'):</b> '+l.map(function(x){ return esc(x.nome); }).join(', '):'Nada enviado por este teste.')+'</div>';
+}
+/* o PinPDV não aceita WEBP: a foto vira JPG 512 x 512 aqui no navegador */
+function ppFoto(cli,id){
+  return fetch(API+'/food/foto/'+encodeURIComponent(cli)+'/'+encodeURIComponent(id),{cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('sem foto'); return r.blob(); }).then(function(bl){ return createImageBitmap(bl); }).then(function(im){
+    var c=document.createElement('canvas'); c.width=c.height=512; var x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,512,512);
+    var k=Math.min(512/im.width,512/im.height), lw=im.width*k, al=im.height*k; x.drawImage(im,(512-lw)/2,(512-al)/2,lw,al);
+    return c.toDataURL('image/jpeg',0.85);
+  }).catch(function(){ return ''; });
+}
+function ppEnvia(){
+  var cli=el('pp-cli').value, b=el('pp-env'), sel=[].slice.call(document.querySelectorAll('.pp-pr:checked')).map(function(c){ return PP_PRODS[+c.value]; });
+  if(sel.length>10){ toast('Escolha no máximo 10 produtos.',true); return; }
+  if(!confirm('Enviar o produto de teste'+(sel.length?' e mais '+sel.length+' produto(s)':'')+' para o app PinPDV desta loja?')) return;
+  b.disabled=true; el('pp-cres').innerHTML='<div class="sub2">Enviando (pode levar alguns segundos)...</div>';
+  var imagens={};
+  Promise.all(sel.map(function(p){ return p.foto?ppFoto(cli,p.id).then(function(u){ if(u) imagens[p.id]=u; }):null; })).then(function(){
+    return chamar('POST','/admin/pinpdv/cardapio',{cli:cli,produtos:sel.map(function(p){ return p.id; }),imagens:imagens});
+  }).then(function(r){
+    b.disabled=false;
+    var falhas=(r.falhas||[]).map(function(f){ return '<div class="erro">'+esc(f.nome)+': '+esc(f.motivo)+'</div>'; }).join('');
+    if(!r.ok){ el('pp-cres').innerHTML='<div class="erro">'+esc(r.mensagem||'Não enviou.')+'</div>'+falhas; return; }
+    ppMostraEnviados(r.enviados||[],falhas); toast(r.feitos.length+' produto(s) enviado(s). Atualize os produtos na maquininha.');
+  }).catch(function(){ b.disabled=false; el('pp-cres').innerHTML='<div class="erro">Erro de conexão.</div>'; });
+}
+function ppRemove(){
+  var cli=el('pp-cli').value, b=el('pp-rem');
+  if(!confirm('Apagar do PinPDV os produtos que este teste enviou?')) return;
+  b.disabled=true; el('pp-cres').innerHTML='<div class="sub2">Removendo...</div>';
+  chamar('POST','/admin/pinpdv/cardapio-remover',{cli:cli}).then(function(r){
+    b.disabled=false;
+    var av=(r.ok?'':'<div class="erro">'+esc(r.mensagem||'Não removeu.')+'</div>')+(r.categoria_ficou?'<div class="sub2">A categoria "LiveFood teste" não saiu: '+esc(r.categoria_ficou)+' Clique em Remover de novo em um minuto.</div>':'');
+    ppMostraEnviados(r.enviados||[],av); if(r.ok) toast(r.removidos+' produto(s) removido(s).');
+  }).catch(function(){ b.disabled=false; el('pp-cres').innerHTML='<div class="erro">Erro de conexão.</div>'; });
+}
+function ppVendas(){
+  var b=el('pp-vb'), d=el('pp-vend'), cli=el('pp-cli').value; b.disabled=true; d.innerHTML='<div class="sub2">Consultando o PinPDV...</div>';
+  chamar('GET','/admin/pinpdv/vendas?cli='+encodeURIComponent(cli)).then(function(r){
+    b.disabled=false;
+    if(!r.ok){ d.innerHTML='<div class="erro">'+esc(r.mensagem||'Não consultou. O Worker 432 já está no ar?')+'</div>'; return; }
+    d.innerHTML=((r.vendas||[]).length?r.vendas.map(function(v){
+      return '<div style="border:1px solid #e7e0d8;border-radius:8px;padding:6px 10px;margin-top:6px"><b>R$ '+(+v.valor||0).toFixed(2).replace('.',',')+'</b> · '+esc(v.tipo)+' · '+esc(v.status)+(v.bandeira?' · '+esc(v.bandeira):'')+(v.nsu?' · NSU '+esc(v.nsu):'')
+        +'<div class="sub2">'+(v.itens.length?'<b>Itens:</b> '+v.itens.map(function(i){ return esc((i.qtd==null?'':i.qtd+'x ')+(i.nome||i.identificador||'item'))+(i.do_livefood?' ✓':''); }).join(', '):'veio sem itens')+'</div></div>';
+    }).join(''):'<div class="sub2">Nenhuma venda hoje neste estabelecimento.</div>')
+      +'<label>Resposta completa (para conferir)</label><textarea id="pp-vtx" readonly rows="10" style="width:100%;font-family:monospace;font-size:11px">'+esc(JSON.stringify({venda:ppLegivel(r.resposta_crua),webhook:r.webhook_recebido},null,1))+'</textarea><div class="acoes" style="justify-content:flex-start"><button class="btn peq" onclick="ppVendasCopia()">Copiar</button></div>';
+  }).catch(function(){ b.disabled=false; d.innerHTML='<div class="erro">Erro de conexão.</div>'; });
+}
+function ppLegivel(t){ try{ return JSON.parse(t); }catch(e){ return t; } }
+function ppVendasCopia(){ var t=el('pp-vtx'); t.select(); var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} toast(ok?'Copiado.':'Selecione o texto e aperte Ctrl+C.',!ok); }
 function ppTeste(){
   var b=el('pp-bt'), r=el('pp-res'); clearTimeout(PP_POLL);
   if(!el('pp-sm').checked&&!confirm('Esta cobrança é de verdade na maquininha. Continuar?')) return;
