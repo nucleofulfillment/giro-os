@@ -3,9 +3,9 @@
 (function(){
   var E={d:null,vez:0};
   var ROT={'NOME EMPRESARIAL':'razao','LOGRADOURO':'log','NUMERO':'num','COMPLEMENTO':'comp','CEP':'cep','BAIRRO/DISTRITO':'bairro','MUNICIPIO':'cidade','UF':'uf','ENDERECO ELETRONICO':'email','TELEFONE':'fone','SITUACAO CADASTRAL':'situacao'};
-  var OUTROS=/^(TITULO DO ESTABELECIMENTO|PORTE$|CODIGO E DESCRICAO|NUMERO DE INSCRICAO|DATA DE ABERTURA|DATA DA SITUACAO|MOTIVO DE SITUACAO|ENTE FEDERATIVO|SITUACAO ESPECIAL|DATA DA SITUACAO ESPECIAL|COMPROVANTE DE INSCRICAO|CADASTRO NACIONAL|REPUBLICA FEDERATIVA)/;
+  var OUTROS=/^(TITULO DO ESTAB|PORTE$|CODIGO E DESCRICAO|NUMERO DE INSCRICAO|DATA DE ABERTURA|DATA DA SITUACAO|MOTIVO DE SITUACAO|ENTE FEDERATIVO|SITUACAO ESPECIAL|DATA DA SITUACAO ESPECIAL|COMPROVANTE DE INSCRICAO|CADASTRO NACIONAL|REPUBLICA FEDERATIVA)/;
   function norm(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/\s+/g,' ').trim(); }
-  function chave(t){ var n=norm(t); if(ROT[n]) return ROT[n]; if(n.indexOf('TITULO DO ESTABELECIMENTO')===0) return 'fantasia'; return OUTROS.test(n)?'-':''; }
+  function chave(t){ var n=norm(t); if(ROT[n]) return ROT[n]; if(n.indexOf('TITULO DO ESTAB')===0) return 'fantasia'; return OUTROS.test(n)?'-':''; }
   /* itens = [{s,x,y,w}] de todas as páginas. O cartão tem o rótulo em cima e o valor logo abaixo, na mesma coluna. */
   function lerItens(itens){
     var linhas=[];
@@ -29,7 +29,7 @@
           var dentro=x.c.filter(function(k){ return k.x>=rot.x-8&&k.x<fim-8; });
           if(dentro.some(function(k){ return k.k; })) break;
           if(!dentro.length) continue;
-          if(val.length&&(ult-x.y>11||x.c.some(function(k){ return k.k; }))) break;
+          if(val.length&&(ult-x.y>14||x.c.some(function(k){ return k.k; }))) break;   /* nome comprido continua na linha de baixo */
           val.push(dentro.map(function(k){ return k.s; }).join(' ')); ult=x.y; if(val.length>1) break;
         }
         var v=val.join(' ').trim(); r[rot.k]=/^[*\s]*$/.test(v)?'':v;
@@ -65,10 +65,13 @@
     poe('cl-n',r.razao,ficou,'nome'); poe('cl-f',foneDe(r.fone),ficou,'celular'); poe('cl-e',email,ficou,'e-mail'); poe('cl-o',r.fantasia?'Fantasia: '+r.fantasia:'',ficou);
     var temEnd=['cl-rua','cl-num','cl-comp','cl-bai'].some(function(i){ return el(i)&&el(i).value.trim(); });
     if(!temEnd){ poe('cl-rua',r.log,ficou); poe('cl-num',r.num,ficou); poe('cl-comp',r.comp,ficou); poe('cl-bai',r.bairro,ficou); } else if(r.log) ficou.push('endereço de entrega');
+    /* diz por que o contato ficou vazio: o cadastro na Receita pode vir sem e-mail ou com telefone antigo, faltando número */
+    var falta=[]; if(!email) falta.push(r.email?'o e-mail do cadastro ('+r.email+') não é válido':'o cadastro não traz e-mail');
+    if(!foneDe(r.fone)) falta.push(String(r.fone||'').replace(/\D/g,'')?'o telefone do cadastro ('+String(r.fone).trim()+') está incompleto':'o cadastro não traz telefone');
     var t=tipoRua(r.log);
     E.d={doc:r.doc,razao:String(r.razao||'').slice(0,60),email:email,fone:foneDe(r.fone),cep:String(r.cep||'').replace(/\D/g,''),tlog:t[0],log:t[1],num:r.num||'S/N',comp:r.comp||'',bairro:r.bairro||'',cidade:r.cidade||'',uf:String(r.uf||'').toUpperCase(),ibge:String(r.ibge||''),indIE:'',ie:''};
     pintaNf(r);
-    msg('Ficha preenchida. Confira e salve o cliente.'+(ficou.length?' Mantive o que já estava em: '+ficou.join(', ')+'.':''),1);
+    msg('Ficha preenchida. Confira e salve o cliente.'+(ficou.length?' Mantive o que já estava em: '+ficou.join(', ')+'.':'')+(falta.length?' Atenção: '+falta.join(' e ')+'; peça ao cliente.':''),1);
     completa(E.d);
   }
   /* código da cidade pelo CEP e, se a empresa já recebeu NF-e, a inscrição estadual guardada */
