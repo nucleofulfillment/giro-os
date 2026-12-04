@@ -8897,8 +8897,7 @@ function clbSalvar(){
 function cdPreco(v){ var n=Number(String(v==null?'':v).replace(/\./g,'').replace(',','.')); if(String(v).indexOf(',')<0&&String(v).indexOf('.')>=0) n=Number(String(v)); return isFinite(n)&&n>=0?n:0; }
 function cdCarregar(){
   var l=el('cd-lista'); if(l&&!CD.carregou) l.innerHTML='<div style="padding:24px;text-align:center;color:var(--muted)">Carregando…</div>';
-  return CD.pCarga=fetch(DELTADIS_API+'/painel/cardapio',{headers:cdHdr()}).then(function(r){ return r.json(); }).then(function(d){
-    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não deu');
+  return CD.pCarga=cdInsiste(function(){ return fetch(DELTADIS_API+'/painel/cardapio',{headers:cdHdr()}).then(function(r){ return r.json(); }).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não deu'); return d; }); }).then(function(d){
     CD.cats=d.cats||[]; CD.prods=d.prods||[]; CD.ofs=d.ofertas||[]; CD.cli=d.cli||CD.cli; CD.slug=d.slug||CD.slug; CD.carregou=true; cdPintar();
   }).catch(function(e){ CD.pCarga=null; CD.erroCarga=e.message; if(l) l.innerHTML='<div style="padding:24px;text-align:center;color:var(--red)">Não consegui abrir o cardápio: '+esc(e.message)+'</div>'; });
 }
@@ -8972,8 +8971,20 @@ function cdPintar(){
 /* (114) clicar no cartão do produto abre a edição (menos nos botões e na caixinha de seleção) */
 function cdLinhaClique(e,id){ if(e.target.closest('button,input,a,label')) return; cdEditar(id); }
 function cdProd(id){ var i; for(i=0;i<CD.prods.length;i++) if(CD.prods[i].id===id) return CD.prods[i]; return null; }
+/* (436b) banco ocupado ou queda de rede: tenta de novo sozinho, esperando um pouco mais a cada vez */
+var CD_ESPERAS=[1500,4000,9000,20000];
+function cdPassageiro(m){ return /overload|queued|D1_ERROR|ocupado|failed to fetch|networkerror|load failed|unexpected token|not valid json|unexpected end/i.test(String(m||'')); }
+function cdInsiste(fn){
+  var n=0;
+  function vai(){ return fn().catch(function(e){ if(n>=CD_ESPERAS.length||!cdPassageiro(e&&e.message)) throw e; var t=CD_ESPERAS[n++]; return new Promise(function(ok){ setTimeout(ok,t); }).then(vai); }); }
+  return vai();
+}
+function cdNovoId(tipo){ return (tipo==='cat'?'k':'p')+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 function cdSalvarApi(tipo,item){
-  return fetch(DELTADIS_API+'/painel/cardapio-salvar',{method:'POST',headers:cdHdr(),body:JSON.stringify({tipo:tipo,item:item})}).then(function(r){ return r.json(); }).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não salvou'); return d; });
+  /* produto ou categoria nova já vai com o código: repetir o envio grava no mesmo registro, sem duplicar */
+  if((tipo==='prod'||tipo==='cat')&&!item.id){ item=JSON.parse(JSON.stringify(item)); item.id=cdNovoId(tipo); }
+  var corpo=JSON.stringify({tipo:tipo,item:item});
+  return cdInsiste(function(){ return fetch(DELTADIS_API+'/painel/cardapio-salvar',{method:'POST',headers:cdHdr(),body:corpo}).then(function(r){ return r.json(); }).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não salvou'); return d; }); });
 }
 function cdAlternar(id){
   var p=cdProd(id); if(!p) return;
@@ -12706,13 +12717,15 @@ function cdPintarImport(av){
 }
 function cdImportar(){
   var lista=CD.imp; if(!lista||!lista.length) return; var b=el('cd-imp-go'), er=el('cd-imp-erro'); b.disabled=true; er.textContent='';
+  if(!CD.carregou){ er.textContent='O cardápio da loja ainda não carregou. Espere um instante e toque de novo.'; b.disabled=false; cdCarregar(); return; }
   var catId={}, k; CD.cats.forEach(function(c){ catId[cdNorm(c.nome)]=c.id; });
   var feitos=0;
   function prog(t){ b.textContent=t; }
   function catDe(nome){
     if(!nome) return Promise.resolve('');
     var kk=cdNorm(nome); if(catId[kk]) return Promise.resolve(catId[kk]);
-    return cdSalvarApi('cat',{nome:nome}).then(function(d){ catId[kk]=d.id; return d.id; });
+    CD.impCat=CD.impCat||{}; CD.impCat[kk]=CD.impCat[kk]||cdNovoId('cat');
+    return cdSalvarApi('cat',{id:CD.impCat[kk],nome:nome}).then(function(d){ catId[kk]=d.id; return d.id; });
   }
   function um(i){
     if(i>=lista.length) return Promise.resolve();
@@ -12728,7 +12741,8 @@ function cdImportar(){
         sabs.push({id:id,nome:sx.nome,desc:sx.desc,grupo:sx.grupo,extra4:sx.extra4,novidade:sx.novidade,balcao:sx.balcao,foto:(e&&e.foto)?'1':'',precos:pr});
       });
       var it={nome:o.nome,barras:o.barras||(ex&&ex.barras)||'',preco:(o.preco>0||o.tams.length||!ex)?o.preco:(ex.preco||0),cat:cid,desc:o.desc,desenho:o.des||(ex&&ex.desenho)||'',desconto:(ex&&ex.desconto)||null,foto:(ex&&ex.foto)||'',adicionais:o.ads,tamanhos:tams,sabores:sabs,ativo:o.ativo,delivery:(o.del===null||o.del===undefined)?!(ex&&ex.delivery===false):o.del,ncm:o.ncm||(ex&&ex.ncm)||'',destaque:!!(ex&&ex.destaque),biblioteca:!!(ex&&ex.biblioteca),totem:(o.tot===null||o.tot===undefined)?!!(ex&&ex.totem):o.tot,clube:(ex&&ex.clube)||null,vid:(ex&&ex.vid)||'',vtipo:(ex&&ex.vtipo)||'video/mp4'};   /* (317) NCM da planilha; atualizar por planilha não apaga mais destaque, preço do clube e vídeo */
-      if(ex){ it.id=ex.id; it.ordem=ex.ordem; }
+      if(ex){ it.id=ex.id; it.ordem=ex.ordem; it.cest=ex.cest||''; it.un=ex.un||'UN'; it.fis=ex.fis||''; it.livre=ex.livre||0; }
+      else { o._id=o._id||cdNovoId('prod'); it.id=o._id; }
       return cdSalvarApi('prod',it).then(function(){ feitos++; });
     }).then(function(){ return um(i+1); });
   }
