@@ -2432,9 +2432,9 @@ function fotoGrande(src){ var o=document.createElement('div'); o.style.cssText='
    O cliente paga no aparelho; esta tela espera o resultado e só então registra o pedido ou fecha a conta, como se fosse o "Pagamento aprovado".
    VISUAL: é a mesma tela de cobrança do app da maquininha (TELA-DE-COBRANCA.md / CobrancaActivity.kt): fundo branco, Roboto, título cinza,
    valor laranja 44, ícone emoji 64, mensagem 22 negrito, botões de 64 de altura e cantos 14. Mesmos textos e cores, sem mascote e sem nome de provedor. ── */
-var PY={ativa:false,sim:false,terminais:[],t:null,id:'',valor:0,forma:'livre',fn:null,nao:null,ord:null};
+var PY={ativa:false,sim:false,terminais:[],minha:'',tid:'',t:null,id:'',valor:0,forma:'livre',fn:null,nao:null,ord:null};
 var PY_TIT={credito:'Cobrança no crédito',debito:'Cobrança no débito',cartao:'Cobrança no cartão',pix:'Cobrança no Pix',livre:'Cobrança na maquininha'};
-function pyInfo(){ api('/painel/payer-info').then(function(r){ if(r&&r.ok){ PY.ativa=!!r.ativa; PY.sim=!!r.simulado; PY.terminais=r.terminais||[]; } }); }
+function pyInfo(){ api('/painel/payer-info').then(function(r){ if(r&&r.ok){ PY.ativa=!!r.ativa; PY.sim=!!r.simulado; PY.terminais=r.terminais||[]; PY.minha=r.minha||''; } }); }
 function pyBt(t,cls,ac){ return '<button type="button" class="pbt'+(cls?' '+cls:'')+'" onclick="'+ac+'">'+t+'</button>'; }
 /* o = {i: ícone, m: mensagem, cor: cor da mensagem, h: miolo extra, b: botões, tit: título no lugar do padrão} */
 function pyTela(o){
@@ -2444,39 +2444,58 @@ function pyTela(o){
 function pyFecha(){ clearTimeout(PY.t); PY.t=null; var n=PY.nao; PY.nao=null; var d=$('pyz'); if(d) d.remove(); if(n) n({ok:false,cancelado:true}); }   /* sair sem concluir avisa quem pediu a cobrança (o botão da comanda volta a ficar ativo) */
 function pyCobrar(valor,forma,quando,nao){
   PY.valor=Math.round(Number(valor)*100)/100; PY.forma=forma; PY.fn=quando; PY.nao=nao||null; PY.id=''; PY.ord=null;
-  if(PY.terminais.length>1){
-    var h=''; PY.terminais.forEach(function(t){ h+=pyBt((t.tipo==='totem'?'🖥 ':'💳 ')+esc(t.nome||t.id),'','pyEnvia(\''+esc(t.id)+'\')'); });
-    pyTela({tit:'Qual maquininha?',i:'💳',m:'Escolha onde o cliente vai pagar',b:h+pyBt('Voltar','','pyFecha()')});
-  } else pyEnvia(PY.terminais[0]?PY.terminais[0].id:'');
+  /* (427) usuário com maquininha vinculada vai direto para ela */
+  if(PY.terminais.length>1){ if(pyTerm(PY.minha)) pyEnvia(PY.minha); else pyEscolhe(); }
+  else pyEnvia(PY.terminais[0]?PY.terminais[0].id:'');
 }
-function pyErroTela(msg,tenta){
-  pyTela({i:'⚠️',m:esc(msg),cor:'#DC2626',b:(tenta?pyBt('Tentar de novo','lj','pyCobrar(PY.valor,PY.forma,PY.fn,PY.nao)'):'')+pyBt('Voltar','','pyFecha()')});
+function pyTerm(id){ return id?PY.terminais.filter(function(t){ return String(t.id)===String(id); })[0]||null:null; }
+function pyEscolhe(){
+  clearTimeout(PY.t); PY.id='';
+  var h=''; PY.terminais.forEach(function(t){ h+=pyBt((t.tipo==='totem'?'🖥 ':'💳 ')+esc(t.nome||t.id)+(String(t.id)===String(PY.minha)?' (a sua)':''),'','pyEnvia(\''+esc(t.id)+'\')'); });
+  pyTela({tit:'Qual maquininha?',i:'💳',m:'Escolha onde o cliente vai pagar',b:h+pyBt('Voltar','','pyFecha()')});
+}
+/* com a cobrança já enviada: cancela primeiro e só mostra a lista se o cancelamento for confirmado */
+function pyTroca(){
+  var id=PY.id; clearTimeout(PY.t); PY.id='';
+  pyTela({i:'💳',m:'Cancelando nesta maquininha…'});
+  api('/painel/payer-abortar',{id:id}).then(function(r){
+    if(r._h===401){ pyFecha(); mostraLogin('Entre de novo.'); return; }
+    if(!$('pyz')) return;
+    if(r.ok){ pyEscolhe(); pyConfere(id,0); return; }
+    toast(r.erro==='ja_resolvida'?'Essa cobrança já terminou.':(r.mensagem||'Não consegui cancelar.')); PY.id=id; pyEspera();
+  });
+}
+function pyErroTela(msg,tenta,outra){
+  pyTela({i:'⚠️',m:esc(msg),cor:'#DC2626',b:(tenta?pyBt('Tentar de novo','lj',outra&&pyTerm(PY.minha)&&pyTerm(PY.tid)?'pyEnvia(PY.tid)':'pyCobrar(PY.valor,PY.forma,PY.fn,PY.nao)'):'')+(outra&&PY.terminais.length>1?pyBt('Usar outra maquininha','','pyEscolhe()'):'')+pyBt('Voltar','','pyFecha()')});
 }
 function pyEnvia(tid){
+  PY.tid=tid;
   pyTela({i:PY.forma==='pix'?'▦':'💳',m:'Preparando…',b:pyBt('Cancelar','','pyFecha()')});
   api('/painel/payer-cobrar',{terminal:tid,valor:PY.valor,forma:PY.forma,ref_tipo:'atend'}).then(function(r){
     if(r._h===401){ pyFecha(); mostraLogin('Entre de novo.'); return; }
-    if(!r.ok){ pyErroTela(r.mensagem||'Não consegui enviar para a maquininha.',r.erro!=='terminal_ocupado'); return; }
+    if(!r.ok){ pyErroTela(r.mensagem||'Não consegui enviar para a maquininha.',r.erro!=='terminal_ocupado',true); return; }
     PY.id=r.correlation_id; pyEspera();
   });
 }
 function pyEspera(){
   var msg=PY.forma==='pix'?'Peça para o cliente ler o QR Code':(PY.forma==='credito'||PY.forma==='debito'?'Aproxime, insira ou passe o cartão':'Siga as instruções na tela da maquininha');
-  pyTela({i:PY.forma==='pix'?'▦':'💳',m:msg,b:pyBt('Cancelar','','pyAborta()')});
+  var tm=PY.terminais.length>1?pyTerm(PY.tid):null;
+  pyTela({i:PY.forma==='pix'?'▦':'💳',m:msg,h:tm?'<div style="margin-top:8px;color:#6B7280">'+esc(tm.nome||tm.id)+'</div>':'',b:(tm?pyBt('Usar outra maquininha','','pyTroca()'):'')+pyBt('Cancelar','','pyAborta()')});
   pyPoll();
 }
 function pyPoll(){
   clearTimeout(PY.t);
   PY.t=setTimeout(function(){
     if(!$('pyz')||!PY.id) return;
-    api('/painel/payer-status?id='+encodeURIComponent(PY.id)).then(function(r){
-      if(!$('pyz')) return;
+    var id=PY.id;
+    api('/painel/payer-status?id='+encodeURIComponent(id)).then(function(r){
+      if(!$('pyz')||PY.id!==id) return;
       if(r._h===401){ pyFecha(); mostraLogin('Entre de novo.'); return; }
       var o=r.ok&&r.ordem; if(!o){ pyPoll(); return; }
       if(o.status==='aprovada'){ pyAprovada(o); return; }
-      if(o.status==='recusada') { pyErroTela(o.motivo?('O pagamento não foi confirmado: '+o.motivo):'Pagamento recusado. Peça outro cartão ou outra forma de pagamento.',true); return; }
-      if(o.status==='erro') { pyErroTela(o.motivo||'Erro ao enviar para a maquininha.',true); return; }
-      if(o.status==='abortada') { pyErroTela('Cobrança cancelada. Nada foi cobrado.',true); return; }
+      if(o.status==='recusada') { pyErroTela(o.motivo?('O pagamento não foi confirmado: '+o.motivo):'Pagamento recusado. Peça outro cartão ou outra forma de pagamento.',true,true); return; }
+      if(o.status==='erro') { pyErroTela(o.motivo||'Erro ao enviar para a maquininha.',true,true); return; }
+      if(o.status==='abortada') { pyErroTela('Cobrança cancelada. Nada foi cobrado.',true,true); return; }
       if(o.status==='sem_resposta'){ pyErroTela('A maquininha não respondeu. Confira no aparelho antes de cobrar de novo.',false); return; }
       pyPoll();
     });

@@ -9796,7 +9796,7 @@ function gaPintaLista(d){
   var gs=d.garcons||[], h='', at=0;
   gs.forEach(function(g){ if(g.ativo) at++;
     var af=g.a_fechar||{}, r=g.regra||rl;
-    h+='<tr'+(g.ativo?'':' style="opacity:.6"')+'><td><b>'+esc(g.nome)+'</b>'+(g.ativo?'':' <span class="badge b-no">Inativo</span>')+'<br><span style="font-size:11.5px;color:var(--muted);word-break:break-all">'+esc(g.email||'')+'</span></td>'+
+    h+='<tr'+(g.ativo?'':' style="opacity:.6"')+'><td><b>'+esc(g.nome)+'</b>'+(g.ativo?'':' <span class="badge b-no">Inativo</span>')+'<br><span style="font-size:11.5px;color:var(--muted);word-break:break-all">'+esc(g.email||'')+'</span>'+(g.maquininha?'<br><span style="font-size:11.5px;color:var(--muted2)">💳 '+esc(gaMaqNome(d,g.maquininha))+'</span>':'')+'</td>'+
       '<td><b>'+moeda(g.vendas)+'</b><br><span style="font-size:11.5px;color:var(--muted)">'+g.n+(g.n===1?' pedido':' pedidos')+' · '+g.dias+(g.dias===1?' dia':' dias')+'</span>'+(g.servico>0?'<br><span style="font-size:11.5px;color:var(--muted)">+ '+moeda(g.servico)+' de taxa do garçom</span>':'')+gaFormasChips(g.formas)+'</td>'+
       '<td>'+(g.n_aberto?moeda(g.aberto)+'<br><span style="font-size:11.5px;color:var(--muted)">'+g.n_aberto+(g.n_aberto===1?' pedido':' pedidos')+'</span>':'<span style="color:var(--muted)">—</span>')+'</td>'+
       '<td>'+esc(gaRegraTxt(r))+'<br><span style="font-size:11.5px;color:var(--muted)">'+(r.propria?'regra própria':'regra da loja')+'</span></td>'+
@@ -9806,6 +9806,7 @@ function gaPintaLista(d){
         '<button class="btn sec sm" data-id="'+esc(g.id)+'" onclick="gaConciliar(this.getAttribute(\'data-id\'))" title="Conferir com o relatório da maquininha">📷 Conciliar</button>'+
         '<button class="btn sec sm" data-id="'+esc(g.id)+'" onclick="gaExcel(this.getAttribute(\'data-id\'))" title="Vendas deste garçom no período, com itens">⬇ Excel</button>'+
         '<button class="btn sec sm" data-id="'+esc(g.id)+'" onclick="gaRegra(this.getAttribute(\'data-id\'))">Regra</button>'+
+        ((d.maquininhas||[]).length?'<button class="btn sec sm" data-id="'+esc(g.id)+'" onclick="gaMaq(this.getAttribute(\'data-id\'))">Maquininha</button>':'')+
         '<button class="btn sec sm" data-id="'+esc(g.id)+'" onclick="gaEditar(this.getAttribute(\'data-id\'))">Editar</button>'+
         '<button class="btn sec sm" data-id="'+esc(g.id)+'" onclick="usuNovaSenha(this.getAttribute(\'data-id\'))">Nova senha</button>'+
         '<button class="btn sec sm" data-id="'+esc(g.id)+'" data-at="'+(g.ativo?0:1)+'" onclick="gaAtivo(this.getAttribute(\'data-id\'),this.getAttribute(\'data-at\'))">'+(g.ativo?'Desativar':'Ativar')+'</button>'+
@@ -9918,6 +9919,23 @@ function gaRegraGarcom(){
   if(t==='pct'&&v>100){ m.textContent='A porcentagem vai de 0 a 100.'; return; }
   b.disabled=true;
   mzApi('/painel/garcons-regra',{uid:GA.edit,tipo:t,valor:v}).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não salvou.'); fecharTudo(); aviso('Regra salva ✅'); gaCarregar(); })
+  .catch(function(e){ b.disabled=false; m.textContent=e.message||'Não salvou.'; });
+}
+/* (427) maquininha do garçom: no Atendimento a cobrança dele vai direto para ela */
+function gaMaqNome(d,id){ var l=(d&&d.maquininhas)||[]; for(var i=0;i<l.length;i++) if(l[i].id===id) return l[i].nome; return id; }
+function gaMaq(id){
+  var g=gaG(id); if(!g) return; var d=GA.d||{}; GA.edit=id;
+  var ops='<option value="">Perguntar a cada cobrança</option>'+(d.maquininhas||[]).map(function(m){
+    var com=(d.garcons||[]).filter(function(x){ return x.id!==id&&x.maquininha===m.id; }).map(function(x){ return x.nome; });
+    return '<option value="'+esc(m.id)+'">'+esc(m.nome)+(com.length?' (também de '+esc(com.join(', '))+')':'')+'</option>'; }).join('');
+  gaSheet('Maquininha de '+g.nome,'<p style="margin:0 0 12px;font-size:13px;line-height:1.55;color:var(--muted2)">No Atendimento, a cobrança deste garçom vai direto para a maquininha escolhida. Na hora ele ainda pode usar outra. Depois de salvar, ele precisa recarregar o Atendimento.</p>'+
+    '<div class="field"><label>Maquininha</label><select class="inp" id="gm-term">'+ops+'</select></div>'+
+    '<div id="gm-msg" style="font-size:13px;font-weight:700;color:var(--red);min-height:18px;margin-bottom:6px"></div><button class="btn pri wide" id="gm-bt" type="button" onclick="gaMaqSalvar()">Salvar</button>');
+  el('gm-term').value=g.maquininha||'';
+}
+function gaMaqSalvar(){
+  var m=el('gm-msg'), b=el('gm-bt'); m.textContent=''; b.disabled=true;
+  mzApi('/painel/garcons-maquininha',{uid:GA.edit,terminal:el('gm-term').value}).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não salvou. Publique o Worker 427.'); fecharTudo(); aviso('Maquininha salva ✅'); gaCarregar(); })
   .catch(function(e){ b.disabled=false; m.textContent=e.message||'Não salvou.'; });
 }
 /* cadastro: cria/edita o usuário com perfil Garçom (só o Atendimento) */
