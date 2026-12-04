@@ -991,7 +991,21 @@
     if (!im || im.tagName !== 'IMG' || im.id === 'pix-qr' || im.closest('.loja-logo') || im.closest('#assinatura') || im.classList.contains('voa')) return;
     if (im.id === 'fp-img') { im.style.display = 'none'; const sf = $('#fp-sem'); sf.style.display = ''; return; }
     const sp = document.createElement('span'); sp.className = 'sem-foto'; sp.textContent = '🍽️'; im.replaceWith(sp);
+    insisteFoto(sp, im);
   }, true);
+  // internet ruim ou servidor ocupado: a foto é pedida de novo, com esperas cada vez maiores, e volta sozinha para o lugar
+  function insisteFoto(sp, im) {
+    const url = (im.getAttribute('src') || '').replace(/[?&]r=\d+$/, ''), n = Number(im.dataset.tent || 0);
+    if (url.indexOf('/food/foto/') < 0 || n >= 12) return;
+    im.dataset.tent = n + 1;
+    setTimeout(() => {
+      if (!sp.isConnected) return; // a lista foi redesenhada: a imagem nova cuida de si
+      const nova = url + (url.indexOf('?') < 0 ? '?' : '&') + 'r=' + (n + 1), teste = new Image();
+      teste.onload = () => { if (sp.isConnected) { im.src = nova; sp.replaceWith(im); } };
+      teste.onerror = () => { im.setAttribute('src', nova); insisteFoto(sp, im); };
+      teste.src = nova;
+    }, [2000, 5000, 10000, 20000, 30000][n] || 60000);
+  }
   function recomeca() {
     clearTimeout(tFim); E.carrinho = []; E.pagar = ''; E.cat = 0; E.modo = ''; E.nome = ''; E.digitando = ''; abre(null); tudo(); $('#lista').scrollTop = 0;
     totem.classList.remove('em-cardapio'); window.Totem.estado.modo = 'standby';
