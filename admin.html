@@ -1383,6 +1383,7 @@ function ppDesenha(l,hook){
     +(l.empresa?'<div class="sub2">Token da empresa <b>'+esc(l.empresa.nome)+'</b> · CNPJ '+esc(l.empresa.cnpj)+'</div>':'')
     +chk('pp-at',l.ativo,'PinPDV ligado nesta loja (aparece o Cobrar na maquininha)')
     +chk('pp-sm',l.simulado,'<b>Modo simulação</b> (sem maquininha): aprova sozinho em 3 segundos; valor terminado em ,99 é recusado.')
+    +chk('pp-vp',l.venda_pedido,'<b>Venda feita na maquininha vira pedido pago</b> (venda pelo cardápio do app PinPDV). Vale para vendas feitas depois de ligar.')
     +'<div class="acoes" style="justify-content:flex-start"><button class="btn pri" onclick="ppSalva()">Salvar</button><button class="btn" onclick="ppBusca()">Buscar maquininhas</button></div>'
     +'<div id="pp-terms"></div>'
     +(hook?'<label>Webhook (copie e cole no Portal do Cliente PinPDV, em Configurações &gt; Configuração &gt; Webhook; já vai sem o https://)</label><input readonly value="'+esc(String(hook).replace(/^https?:\/\//i,''))+'" onclick="this.select()">':'')
@@ -1400,10 +1401,10 @@ function ppLista(){
 }
 function ppSalva(depois){
   var cli=el('pp-cli').value;
-  chamar('POST','/admin/pinpdv/loja',{cli:cli,token:el('pp-tk').value.trim(),ativo:el('pp-at').checked,simulado:el('pp-sm').checked,terminais:PP_TERMS}).then(function(d){
+  chamar('POST','/admin/pinpdv/loja',{cli:cli,token:el('pp-tk').value.trim(),ativo:el('pp-at').checked,simulado:el('pp-sm').checked,venda_pedido:el('pp-vp').checked,terminais:PP_TERMS}).then(function(d){
     if(!d.ok){ toast(d.mensagem||'Não salvou.',true); return; }
     var falta=el('pp-at').checked&&!d.completa;
-    ppDesenha(d.loja||{},d.webhook||''); toast(falta?'Salvo. Para ligar faltam o token e ao menos uma maquininha.':'Salvo.',falta);
+    ppDesenha(d.loja||{},d.webhook||''); if(d.aviso_venda){ toast('Salvo, mas a venda na maquininha não ligou: '+d.aviso_venda,true); return; } toast(falta?'Salvo. Para ligar faltam o token e ao menos uma maquininha.':'Salvo.',falta);
     if(typeof depois==='function') depois();
   }).catch(function(){ toast('Erro de conexão.',true); });
 }
@@ -1484,8 +1485,9 @@ function ppVendas(){
   chamar('GET','/admin/pinpdv/vendas?cli='+encodeURIComponent(cli)).then(function(r){
     b.disabled=false;
     if(!r.ok){ d.innerHTML='<div class="erro">'+esc(r.mensagem||'Não consultou. O Worker 432 já está no ar?')+'</div>'; return; }
-    d.innerHTML=((r.vendas||[]).length?r.vendas.map(function(v){
-      return '<div style="border:1px solid #e7e0d8;border-radius:8px;padding:6px 10px;margin-top:6px"><b>R$ '+(+v.valor||0).toFixed(2).replace('.',',')+'</b> · '+esc(v.tipo)+' · '+esc(v.status)+(v.bandeira?' · '+esc(v.bandeira):'')+(v.nsu?' · NSU '+esc(v.nsu):'')
+    var sy=r.sync||{}, av=(sy.erro?'<div class="erro">Não virou pedido: '+esc(sy.erro)+'</div>':'')+((sy.falhas||[]).length?'<div class="erro">Não virou pedido: '+esc(sy.falhas[0])+'</div>':'');
+    d.innerHTML=av+((r.vendas||[]).length?r.vendas.map(function(v){
+      return '<div style="border:1px solid #e7e0d8;border-radius:8px;padding:6px 10px;margin-top:6px"><b>R$ '+(+v.valor||0).toFixed(2).replace('.',',')+'</b> · '+esc(v.tipo)+' · '+esc(v.status)+(v.bandeira?' · '+esc(v.bandeira):'')+(v.nsu?' · NSU '+esc(v.nsu):'')+(v.pedido?' · <b>Pedido '+esc(v.pedido)+'</b>':'')
         +'<div class="sub2">'+(v.itens.length?'<b>Itens:</b> '+v.itens.map(function(i){ return esc((i.qtd==null?'':i.qtd+'x ')+(i.nome||i.identificador||'item'))+(i.do_livefood?' ✓':''); }).join(', '):'veio sem itens')+'</div></div>';
     }).join(''):'<div class="sub2">Nenhuma venda hoje neste estabelecimento.</div>')
       +'<label>Resposta completa (para conferir)</label><textarea id="pp-vtx" readonly rows="10" style="width:100%;font-family:monospace;font-size:11px">'+esc(JSON.stringify({venda:ppLegivel(r.resposta_crua),webhook:r.webhook_recebido},null,1))+'</textarea><div class="acoes" style="justify-content:flex-start"><button class="btn peq" onclick="ppVendasCopia()">Copiar</button></div>';
