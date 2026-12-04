@@ -554,7 +554,7 @@ function nfaPinta(foco){
     if(q&&!(String(p.num).indexOf(q)===0||String(p.nome||'').toLowerCase().indexOf(q)>=0||(qd.length>=3&&String(p.doc||'').indexOf(qd)>=0))) return; n++;
     var f=p.nf, s=f?f.status:'', st=f?(NFA_ST[s]||[s,'#6b7280']):null, hr=new Date(p.hora), bt='';
     if(!f||s==='REJEITADO'||s==='FALHOU'||s==='CANCELADO') bt='<button type="button" style="'+bs+'" onclick="nfaDoc('+i+')">'+(p.doc?'Trocar CPF/CNPJ':'CPF/CNPJ na nota')+'</button> '+(p.doc&&p.doc.length===14?'<button type="button" style="'+bs+'" onclick="nfaDest('+i+')">Dados da empresa</button> ':'')+'<button type="button" style="'+bp+'" onclick="nfaEmitir('+i+')">'+(f?'Emitir de novo':'Emitir nota')+'</button>';
-    else if(s==='CONCLUIDO') bt=(p.doc?'':'<button type="button" style="'+bs+'" onclick="nfaTrocar('+i+')">Pôr CPF/CNPJ</button> ')+'<button type="button" style="'+bs+'" onclick="nfaImprimir('+i+')">Imprimir</button> <button type="button" style="'+bs+'" onclick="nfaVer('+i+')">Ver nota</button>';
+    else if(s==='CONCLUIDO') bt=(p.doc?'':'<button type="button" style="'+bs+'" onclick="nfaTrocar('+i+')">Pôr CPF/CNPJ</button> ')+'<button type="button" style="'+bs+'" onclick="nfaImprimir('+i+')">Imprimir</button> <button type="button" style="'+bs+'" onclick="nfaVer('+i+')">Ver nota</button> <button type="button" style="'+bs+'" onclick="nfaBaixar('+i+')">Baixar PDF</button> <button type="button" style="'+bs+'" onclick="nfaWhats('+i+')">Enviar por WhatsApp</button>';
     else bt='<button type="button" style="'+bs+'" onclick="nfaStatus('+i+')">Atualizar</button>';
     h+='<div style="margin-top:10px;padding:12px;border:1px solid var(--b2);border-radius:12px"><div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="font-size:15px">Pedido '+esc(String(p.num))+(p.sub?'.'+esc(String(p.sub)):'')+'</b><span style="font-size:12.5px;color:var(--mu)">'+('0'+hr.getHours()).slice(-2)+':'+('0'+hr.getMinutes()).slice(-2)+' · '+esc(NFA_FORMA[p.forma]||p.forma||'')+(p.nome?' · '+esc(p.nome):'')+(p.doc?' · '+esc(nfaDocFmt(p.doc)):'')+'</span><b style="margin-left:auto;font-size:15px">'+brl(p.total)+'</b></div>'
      +'<div style="margin-top:6px;font-size:13px;font-weight:800;color:'+(st?st[1]:'var(--mu)')+'">'+(st?(f.modelo==='55'?'NF-e · ':'')+esc(st[0])+(f.numero?' · nº '+esc(f.numero):'')+(f.producao?'':' · teste'):(p.doc&&p.doc.length===14?'Sem nota · sai como NF-e':'Sem nota'))+'</div>'
@@ -596,6 +596,16 @@ function nfaVer(i){
   var p=NFA.l[i], w=window.open('','_blank');
   fetch(API+'/painel/nfce/arquivo?tipo=pdf&pedido='+encodeURIComponent(p.id),{headers:{Authorization:'Bearer '+TK}}).then(function(r){ if(!r.ok) throw new Error('x'); return r.blob(); }).then(function(b){ var u=URL.createObjectURL(b); if(w) w.location=u; else window.open(u,'_blank'); setTimeout(function(){ URL.revokeObjectURL(u); },60000); }).catch(function(){ if(w) w.close(); nfaMsg(i,'Não consegui abrir a nota agora.'); });
 }
+/* PDF da nota: baixar ou mandar por WhatsApp */
+function nfaPdfDados(i){
+  var p=NFA.l[i], f=p.nf||{}, tipo=f.modelo==='55'?'NF-e':'NFC-e';
+  return { nome:tipo+(f.numero?'-'+f.numero:'')+'-pedido-'+p.num+(p.sub?'.'+p.sub:'')+'.pdf', doc:p.doc,
+    texto:'Segue a '+tipo+(f.numero?' nº '+f.numero:'')+' do pedido '+p.num+', no valor de '+brl(p.total)+'.',
+    chamar:function(r){ return api(r); }, aviso:function(t,bom){ nfaMsg(i,t,bom); },
+    buscar:function(){ return fetch(API+'/painel/nfce/arquivo?tipo=pdf&pedido='+encodeURIComponent(p.id),{headers:{Authorization:'Bearer '+TK}}).then(function(r){ if(!r.ok) throw new Error('Não consegui baixar a nota agora.'); return r.blob(); },function(){ throw new Error('Não consegui baixar a nota. Confira a internet.'); }); } };
+}
+function nfaBaixar(i){ nfPdfBaixar(nfaPdfDados(i)); }
+function nfaWhats(i){ nfPdfWhats(nfaPdfDados(i)); }
 /* ── entrada ── */
 function mostraLogin(m){ TK=''; try{ localStorage.removeItem('dd_jwt'); localStorage.removeItem('dd_user'); }catch(e){} try{ document.documentElement.classList.remove('dd-ret'); }catch(e){} $('login').classList.remove('hide'); $('app').classList.add('hide'); $('lgM').textContent=m||''; }
 function entrar(){
@@ -3442,5 +3452,6 @@ if(TK) inicio(); else mostraLogin('');
 })();
 </script>
 <script src="nf-empresa.js?v=1"></script>
+<script src="nf-pdf.js?v=1"></script>
 </body>
 </html>

@@ -11413,7 +11413,7 @@ function nfNotasPinta(){
     if(n&&n.status==='ENVIANDO') bt+='<button class="btn sec sm" type="button" onclick="nfNotasAbrir()">Atualizar</button>';
     else if(!n||n.status==='REJEITADO'||n.status==='FALHOU'||n.status==='CANCELADO') bt+=(n&&n.status==='CANCELADO'?'<button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'pdf\')">Ver nota</button> ':'')+'<button class="btn sec sm" type="button" onclick="nfDoc('+i+')">'+(p.doc?'Trocar CPF/CNPJ':'CPF/CNPJ na nota')+'</button> <button class="btn sec sm" type="button" onclick="nfPrevia('+i+')">Conferir</button><button class="btn pri sm" type="button" onclick="nfEmitir('+i+')">'+(n?'Emitir de novo':'Emitir nota')+'</button>';
     else if(n.status==='ENVIADA'||n.status==='CANCELANDO') bt+='<button class="btn sec sm" type="button" onclick="nfStatus('+i+')">Atualizar</button>';
-    else if(n.status==='CONCLUIDO') bt+=(p.doc?'':'<button class="btn sec sm" type="button" onclick="nfTrocarDoc('+i+')">Pôr CPF/CNPJ</button> ')+'<button class="btn sec sm" type="button" onclick="nfImprimir('+i+')">Imprimir</button><button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'pdf\')">Ver nota</button> <button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'xml\')">XML</button> <button class="btn sec sm" type="button" onclick="nfCancelar('+i+')">Cancelar</button>';
+    else if(n.status==='CONCLUIDO') bt+=(p.doc?'':'<button class="btn sec sm" type="button" onclick="nfTrocarDoc('+i+')">Pôr CPF/CNPJ</button> ')+'<button class="btn sec sm" type="button" onclick="nfImprimir('+i+')">Imprimir</button><button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'pdf\')">Ver nota</button> <button class="btn sec sm" type="button" onclick="nfBaixar('+i+')">Baixar PDF</button> <button class="btn sec sm" type="button" onclick="nfWhats('+i+')">Enviar por WhatsApp</button> <button class="btn sec sm" type="button" onclick="nfArquivo('+i+',\'xml\')">XML</button> <button class="btn sec sm" type="button" onclick="nfCancelar('+i+')">Cancelar</button>';
     h+='<div style="margin-top:10px;padding:12px;border:1px solid var(--border);border-radius:12px"><div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">'+ck+'<b style="font-size:14px">Pedido '+esc(String(p.num))+(p.sub?'.'+esc(String(p.sub)):'')+'</b><span style="font-size:12.5px;color:var(--muted)">'+(varios?('0'+hr.getDate()).slice(-2)+'/'+('0'+(hr.getMonth()+1)).slice(-2)+' ':'')+('0'+hr.getHours()).slice(-2)+':'+('0'+hr.getMinutes()).slice(-2)+' · '+esc(NF_FORMA_TXT[p.forma]||p.forma||'')+(p.nome?' · '+esc(p.nome):'')+(p.doc?' · '+(p.doc.length===14?'CNPJ ':'CPF ')+esc(nfDocFmt(p.doc)):'')+'</span>'+(NF_JOIA&&p.sit?'<span style="font-size:11.5px;font-weight:800;color:#fff;border-radius:10px;padding:2px 9px;background:'+(p.sit==='pago'?'#16a34a':p.sit==='faturado'?'#2563eb':'#8b5cf6')+'">'+(p.sit==='pago'?'Pago':p.sit==='faturado'?'Faturado':'Pendurado')+'</span>':'')+'<b style="margin-left:auto;font-size:14px">'+moeda(p.total)+'</b></div>'
      +'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><span style="font-size:12.5px;font-weight:700;color:'+(st?st[1]:'var(--muted)')+'">'+(st?(n.modelo==='55'?'NF-e · ':'')+esc(st[0])+(n.numero?' · nº '+esc(n.numero):'')+(n.producao?'':' · teste'):(p.doc&&p.doc.length===14?'Sem nota · sai como NF-e':'Sem nota'))+'</span>'+(p.doc&&p.doc.length===14&&nfPodeEmitir(p)?'<button class="btn sec sm" type="button" onclick="nfDest('+i+')">Dados da empresa</button>':'')+'<span style="margin-left:auto">'+bt+'</span></div>'
      +((n&&n.mensagem&&n.status!=='CONCLUIDO')?'<div style="font-size:12px;color:var(--muted2);margin-top:6px;line-height:1.4">'+esc(n.mensagem)+'</div>':'')+'<div id="nf-l-'+i+'" style="font-size:12.5px;line-height:1.45"></div></div>';
@@ -11478,6 +11478,16 @@ function nfArquivo(i,tipo){
     setTimeout(function(){ URL.revokeObjectURL(u); },60000);
   }).catch(function(e){ if(w) w.close(); nfLinha(i,esc(e.message||'Não consegui baixar.')); });
 }
+/* PDF da nota: baixar ou mandar por WhatsApp */
+function nfPdfDados(i){
+  var p=NF_LISTA[i], n=p.nf||{}, tipo=n.modelo==='55'?'NF-e':'NFC-e';
+  return { nome:tipo+(n.numero?'-'+n.numero:'')+'-pedido-'+p.num+(p.sub?'.'+p.sub:'')+'.pdf', doc:p.doc,
+    texto:'Segue a '+tipo+(n.numero?' nº '+n.numero:'')+' do pedido '+p.num+', no valor de '+moeda(p.total)+'.',
+    chamar:function(r){ return nfChama(r); }, aviso:function(t,bom){ nfLinha(i,esc(t),bom); },
+    buscar:function(){ return fetch(DELTADIS_API+'/painel/nfce/arquivo?tipo=pdf&pedido='+encodeURIComponent(p.id),{headers:cdHdr()}).then(function(r){ if(!r.ok) return r.json().then(function(d){ throw new Error((d&&d.mensagem)||'Não consegui baixar a nota agora.'); },function(){ throw new Error('Não consegui baixar a nota agora.'); }); return r.blob(); },function(){ throw new Error('Não consegui baixar a nota. Confira a internet.'); }); } };
+}
+function nfBaixar(i){ nfPdfBaixar(nfPdfDados(i)); }
+function nfWhats(i){ nfPdfWhats(nfPdfDados(i)); }
 /* (378) cupom na impressora da loja */
 function nfImprimir(i){
   var p=NF_LISTA[i], nomes={caixa:'do caixa',bar:'do bar',cozinha:'da cozinha',fiscal:'da nota'}; nfLinha(i,'Mandando para a impressora…',1);
@@ -13019,6 +13029,7 @@ function cfSeqGrava(id){
 <script src="cliente-pdf.js?v=2"></script>
 <script src="cliente-fatura.js?v=1"></script>
 <script src="nf-empresa.js?v=1"></script>
+<script src="nf-pdf.js?v=1"></script>
 <script src="bipador.js?v=1"></script>
 <script src="lojas.js"></script>
 <script src="espaco.js"></script>
