@@ -120,8 +120,8 @@
       + tit('Cobrança')
       + '<div style="margin-top:12px">' + sel('cobrar', [['totem', 'Cobrar no totem: o cliente escolhe a forma de pagamento'], ['direto', 'Enviar direto: sem pagamento na tela, vai para a cozinha e o bar']]) + '</div>'
       + (C.cobrar === 'totem'
-        ? chkPg('caixa', 'Pagar no caixa') + chkPg('pix', 'Pix, com QR Code na tela do totem') + chkPg('credito', 'Cartão de crédito, na maquininha do totem') + chkPg('debito', 'Cartão de débito, na maquininha do totem')
-          + nota('O Pix usa a conta de pagamento do cardápio da loja e é confirmado sozinho. Com a Payer ligada para a loja (Admin), o cartão é cobrado na maquininha do totem e o pedido só entra depois de aprovado. Sem ela, no crédito e no débito o pedido entra na cozinha com a forma anotada e a equipe confere o pagamento.')
+        ? chkPg('caixa', 'Pagar no caixa') + chkPg('pix', 'Pix') + chkPg('credito', 'Cartão de crédito, na maquininha do totem') + chkPg('debito', 'Cartão de débito, na maquininha do totem')
+          + nota('Com o pagamento do cardápio ativado na loja, o Pix aparece com QR Code na tela do totem. Sem ele, o Pix é cobrado na maquininha (PinPDV). Com a Payer ligada para a loja (Admin), o cartão é cobrado na maquininha do totem e o pedido só entra depois de aprovado. Sem ela, no crédito e no débito o pedido entra na cozinha com a forma anotada e a equipe confere o pagamento.')
         : '')
       + nota('No tablet de mesa o pedido sempre entra na conta da mesa, sem cobrança na tela.')
       + tit('Impressão no totem')
