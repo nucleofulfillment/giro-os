@@ -471,6 +471,10 @@ html,body{background:var(--hx-bg)}
         <div class="sub2">Pagamentos na mesa e na maquininha (ambiente de teste da Vileve / PayStore).</div>
       </div>
       <div class="card">
+        <h3><span>PinPDV (Multiplus Card)</span><span class="dir"><span class="lnk" onclick="abrirPinpdv()">Configurar e testar</span></span></h3>
+        <div class="sub2">Totem e balcão cobram na maquininha do próprio estabelecimento. Tem modo simulação.</div>
+      </div>
+      <div class="card">
         <h3><span>Payer</span><span class="dir"><span class="lnk" onclick="abrirPayer()">Configurar e testar</span><span class="lnk" onclick="abrirPyOrdens()">Últimas cobranças</span></span></h3>
         <div class="sub2">Segunda opção de pagamento (maquininha Gertec e totem). Tem modo simulação, para demonstrar sem equipamento.</div>
       </div>
@@ -1357,6 +1361,82 @@ function abrirPaytime(){
       :'<div class="aviso">Nenhum estabelecimento no sandbox ainda. Peça à Paytime um estabelecimento de teste aprovado.</div>');
     if(es.length) ptGateways();
   }).catch(function(){ var c=el('pt-corpo'); if(c) c.textContent='Erro de conexão.'; });
+}
+/* ── (417) PinPDV (Multiplus Card): token da loja, maquininhas (vêm da própria API), cobrança de teste ── */
+var PP_POLL=null, PP_TERMS=[];
+function abrirPinpdv(){
+  clearTimeout(PP_POLL);
+  abrirModal('<h3>PinPDV · totem e balcão</h3><p class="sub">A cobrança vai para a maquininha do próprio estabelecimento, com o app PinPDV. O token é gerado no Portal do Cliente PinPDV. Estorno é feito na maquininha.</p><label>Loja</label><select id="pp-cli" onchange="ppCarrega()"><option value="">Escolha a loja…</option>'+CLIENTES.map(function(x){ return '<option value="'+esc(x.id)+'">'+esc(x.nome||x.id)+'</option>'; }).join('')+'</select><div id="pp-loja"></div><div class="acoes"><button class="btn" onclick="fechar()">Fechar</button></div>');
+}
+function ppCarrega(){
+  clearTimeout(PP_POLL);
+  var cli=el('pp-cli').value, b=el('pp-loja'); if(!cli){ b.innerHTML=''; return; }
+  chamar('GET','/admin/pinpdv/loja?cli='+encodeURIComponent(cli)).then(function(d){
+    if(!d.ok){ b.innerHTML='<div class="erro">'+esc(d.mensagem||'Não carregou. O Worker 417 já está no ar?')+'</div>'; return; }
+    ppDesenha(d.loja||{},d.webhook||'');
+  }).catch(function(){ b.textContent='Erro de conexão.'; });
+}
+function ppDesenha(l,hook){
+  PP_TERMS=(l.terminais||[]).slice();
+  var chk=function(id,on,t){ return '<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+' style="width:auto"> <span>'+t+'</span></label>'; };
+  el('pp-loja').innerHTML='<label>Token da loja'+(l.tem_token?' (já salvo; deixe em branco para manter)':'')+'</label><input id="pp-tk" type="password" autocomplete="off" placeholder="'+(l.tem_token?'••••••••':'cole o token')+'">'
+    +(l.empresa?'<div class="sub2">Token da empresa <b>'+esc(l.empresa.nome)+'</b> · CNPJ '+esc(l.empresa.cnpj)+'</div>':'')
+    +chk('pp-at',l.ativo,'PinPDV ligado nesta loja (aparece o Cobrar na maquininha)')
+    +chk('pp-sm',l.simulado,'<b>Modo simulação</b> (sem maquininha): aprova sozinho em 3 segundos; valor terminado em ,99 é recusado.')
+    +'<div class="acoes" style="justify-content:flex-start"><button class="btn pri" onclick="ppSalva()">Salvar</button><button class="btn" onclick="ppBusca()">Buscar maquininhas</button></div>'
+    +'<div id="pp-terms"></div>'
+    +(hook?'<label>Webhook (colar no Portal do Cliente PinPDV, em Configurações &gt; Webhook)</label><input readonly value="'+esc(hook)+'" onclick="this.select()">':'')
+    +'<hr style="border:0;border-top:1px solid #e7e0d8;margin:14px 0"><div class="sub2"><b>Cobrança de teste</b>. Salve antes. <b>Fora da simulação, a cobrança é de verdade.</b></div>'
+    +'<label>Maquininha</label><select id="pp-tt"></select><label>Valor (R$)</label><input id="pp-vl" type="number" step="0.01" value="1.00">'
+    +'<div class="acoes" style="justify-content:flex-start"><button class="btn" id="pp-bt" onclick="ppTeste()">Cobrar de teste</button></div><div id="pp-res"></div>';
+  ppLista();
+}
+function ppLista(){
+  var d=el('pp-terms'); if(!d) return;
+  d.innerHTML='<label>Maquininhas desta loja</label>'+(PP_TERMS.length?PP_TERMS.map(function(t,i){ return '<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1">'+esc(t.nome||'Maquininha')+' <span class="sub2">nº '+esc(t.id)+'</span></span><select style="width:auto" onchange="PP_TERMS['+i+'].tipo=this.value"><option value="maquininha">Balcão</option><option value="totem"'+(t.tipo==='totem'?' selected':'')+'>Totem</option></select><button class="btn peq" onclick="PP_TERMS.splice('+i+',1);ppLista()">Remover</button></div>'; }).join(''):'<div class="sub2">Nenhuma. Cole o token, salve e clique em Buscar maquininhas.</div>');
+  var s=el('pp-tt'); if(s) s.innerHTML=PP_TERMS.map(function(t){ return '<option value="'+esc(t.id)+'">'+esc(t.nome||t.id)+'</option>'; }).join('');
+}
+function ppSalva(depois){
+  var cli=el('pp-cli').value;
+  chamar('POST','/admin/pinpdv/loja',{cli:cli,token:el('pp-tk').value.trim(),ativo:el('pp-at').checked,simulado:el('pp-sm').checked,terminais:PP_TERMS}).then(function(d){
+    if(!d.ok){ toast(d.mensagem||'Não salvou.',true); return; }
+    var falta=el('pp-at').checked&&!d.completa;
+    ppDesenha(d.loja||{},d.webhook||''); toast(falta?'Salvo. Para ligar faltam o token e ao menos uma maquininha.':'Salvo.',falta);
+    if(typeof depois==='function') depois();
+  }).catch(function(){ toast('Erro de conexão.',true); });
+}
+function ppBusca(){
+  ppSalva(function(){
+    var cli=el('pp-cli').value;
+    chamar('GET','/admin/pinpdv/dispositivos?cli='+encodeURIComponent(cli)).then(function(d){
+      if(!d.ok){ toast(d.mensagem||'Não consegui buscar.',true); return; }
+      var novas=0;
+      (d.dispositivos||[]).forEach(function(x){ if(!PP_TERMS.some(function(t){ return String(t.id)===x.id; })){ PP_TERMS.push({id:x.id,nome:x.nome||x.codigo,tipo:/totem/i.test(x.nome)?'totem':'maquininha'}); novas++; } });
+      ppLista(); toast((d.dispositivos||[]).length?(novas+' maquininha(s) nova(s). Escolha Balcão ou Totem e clique em Salvar.'):'O PinPDV não devolveu nenhuma maquininha para este token.');
+    }).catch(function(){ toast('Erro de conexão.',true); });
+  });
+}
+function ppTeste(){
+  var b=el('pp-bt'), r=el('pp-res'); clearTimeout(PP_POLL);
+  if(!el('pp-sm').checked&&!confirm('Esta cobrança é de verdade na maquininha. Continuar?')) return;
+  b.disabled=true; r.innerHTML='<div class="sub2">Enviando...</div>';
+  chamar('POST','/admin/pinpdv/cobrar-teste',{cli:el('pp-cli').value,terminal:el('pp-tt').value,valor:+el('pp-vl').value}).then(function(d){
+    if(!d.ok){ b.disabled=false; r.innerHTML='<div class="erro">'+esc(d.mensagem||'Não enviou.')+'</div>'; return; }
+    ppAcompanha(d.correlation_id,0);
+  }).catch(function(){ b.disabled=false; });
+}
+function ppCancela(id){
+  chamar('POST','/admin/pinpdv/abortar',{cli:el('pp-cli').value,id:id}).then(function(d){ toast(d.ok?'Cobrança cancelada.':(d.mensagem||'Não cancelou.'),!d.ok); }).catch(function(){});
+}
+function ppAcompanha(id,n){
+  PP_POLL=setTimeout(function(){
+    chamar('GET','/admin/pinpdv/status?id='+encodeURIComponent(id)).then(function(d){
+      var r=el('pp-res'), b=el('pp-bt'); if(!r) return; var o=d.ordem||{};
+      if(['aprovada','recusada','erro','abortada','sem_resposta'].indexOf(o.status)>=0||n>60){ b.disabled=false;
+        r.innerHTML='<div class="aviso">'+(o.status==='aprovada'?'✅ <b>Aprovada</b>':'<b>'+esc(o.status||'sem retorno')+'</b>')+(o.motivo?' · '+esc(o.motivo):'')+'<br>R$ '+esc(o.valor)+' · '+esc(o.adquirente||'-')+' · '+esc(o.bandeira||'-')+' · NSU '+esc(o.nsu||'-')+'</div>'; return; }
+      r.innerHTML='<div class="sub2">Aguardando a maquininha... <button class="btn peq" onclick="ppCancela(\''+esc(id)+'\')">Cancelar</button></div>'; ppAcompanha(id,n+1);
+    }).catch(function(){ ppAcompanha(id,n+1); });
+  },2500);
 }
 /* ── (303) Payer: testa o login, cadastra a loja (companyId, storeId, automationName e terminais, que vêm do onboarding da Payer) e faz uma cobrança de teste no simulador ── */
 var PY_POLL=null;

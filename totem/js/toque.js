@@ -660,9 +660,22 @@
       const espera3 = () => maqTela({ t: rot, v: valor, i: '💳', m: msgCartao, b: [['Cancelar', '', cancela]] });
       const erro = (msg, tenta) => { clearTimeout(tm); maqTela({ t: rot, v: valor, i: '⚠️', m: msg, cor: '#DC2626', b: [].concat(tenta ? [['Tentar de novo', 'lj', inicia]] : [], [['Voltar', '', () => sai({ ok: false, cancelado: true })]]) }); };
       const aprovado = (d) => { clearTimeout(tm); maqTela({ t: rot, v: valor, i: '✅', m: 'Pagamento aprovado!', cor: '#16A34A' }); tm = setTimeout(() => sai(Object.assign({ ok: true }, d)), 1500); };
-      function cancela() { const eraId = id; vivo = false; clearTimeout(tm); if (eraId) pPost('/live/payer-abortar', { id: eraId }); resolve({ ok: false, cancelado: true }); }
+      let volta = null, cancelando = false, falhas = 0;
+      function cancela() {
+        if (cancelando) return;
+        clearTimeout(tm);
+        if (!ENVIA || !id) { sai({ ok: false, cancelado: true }); return; } // ainda sem cobrança no servidor: a resposta dela, se vier, é abortada abaixo
+        const eraId = id; cancelando = true; maqTela({ t: rot, v: valor, i: '💳', m: 'Cancelando…', b: [] });
+        pPost('/live/payer-abortar', { id: eraId }).then((r) => {
+          cancelando = false;
+          if (!vivo) return;
+          if (r && r.ok) return sai({ ok: false, cancelado: true });
+          if (r && r.erro !== 'em_andamento' && r.erro !== 'ja_resolvida' && ++falhas >= 2) return erro('Não consegui cancelar. Chame um atendente.', false);
+          espera3(); tm = setTimeout(volta, 800); // pagamento já em andamento ou concluído: o resultado decide
+        });
+      }
       function inicia() {
-        vivo = true; id = '';
+        vivo = true; id = ''; cancelando = false; falhas = 0;
         maqTela({ t: rot, v: valor, i: '💳', m: 'Preparando…', b: [['Cancelar', '', cancela]] });
         if (!ENVIA) { // simulação local: aprova em 3,5 s; valor terminado em ,99 é recusado para mostrar a tela de erro
           espera3();
@@ -677,10 +690,10 @@
           if (!r.ok) { if (vivo) erro(r.mensagem || 'Não consegui falar com a maquininha.', r.erro !== 'terminal_ocupado'); return; }
           if (!vivo) { pPost('/live/payer-abortar', { id: r.correlation_id }); return; } // o cliente cancelou enquanto a cobrança era enviada
           id = r.correlation_id; espera3();
-          const volta = async () => {
-            if (!vivo) return;
+          volta = async () => {
+            if (!vivo || cancelando) return;
             const d = await pGet('/live/payer-status?id=' + encodeURIComponent(id));
-            if (!vivo) return;
+            if (!vivo || cancelando) return;
             const o = d && d.ok && d.ordem;
             if (o) {
               if (o.status === 'aprovada') return aprovado({ bandeira: o.bandeira, nsu: o.nsu, aut: o.aut, final4: '', simulado: PAYER.simulado });
