@@ -733,7 +733,7 @@
     const prepL = E.carrinho.filter((l) => preparoDe(l.pid)), proL = E.carrinho.filter((l) => !preparoDe(l.pid));
     if (prepL.length && proL.length) { linhas.push(cen('== PRONTO PARA RETIRAR ==')); proL.forEach(item); linhas.push(cen('== EM PREPARO ==')); prepL.forEach(item); }
     else E.carrinho.forEach(item);
-    linhas.push(tr, par('TOTAL', R$(total())), `${nomeForma(forma)} ${pg.bandeira || ''} ${pg.final4 ? '**** ' + pg.final4 : ''}`.trim(), `NSU ${pg.nsu || '-'}  AUT ${pg.aut || '-'}`, tr, cen('Pagamento aprovado'));
+    linhas.push(tr, par('TOTAL', R$(total())), `${nomeForma(forma)} ${pg.bandeira || ''} ${pg.final4 ? '**** ' + pg.final4 : ''}`.trim(), ...(forma === 'pix' ? [] : [`NSU ${pg.nsu || '-'}  AUT ${pg.aut || '-'}`]), tr, cen('Pagamento aprovado'));
     if (!prepL.length) linhas.push(cen('PEDIDO PRONTO'), cen('Entregue este ticket'), cen('no balcao para retirar'));
     else { linhas.push(cen('Aguarde a sua senha ser'), cen('chamada e retire no balcao')); if (proL.length) linhas.push(cen('Itens prontos: retire ja')); linhas.push(cen('Guarde este ticket')); }
     if (r.teste || pg.simulado) linhas.push('', cen('*** SIMULACAO ***'), cen('nada foi cobrado de verdade'));
@@ -754,10 +754,12 @@
   function ticketDados(r, forma, pg) {
     const prepL = E.carrinho.filter((l) => preparoDe(l.pid)), proL = E.carrinho.filter((l) => !preparoDe(l.pid));
     const pagto = pg ? `${nomeForma(forma)} ${pg.bandeira || ''} ${pg.final4 ? '**** ' + pg.final4 : ''}`.trim() : forma === 'pix' ? 'Pix pago' : 'PAGAR NO CAIXA';
-    return { lab: r.num, modo: E.modo, nome: E.nome || '', total: R$(r.total || total()), pagto, nsu: (pg && pg.nsu) || '', aut: (pg && pg.aut) || '', soPronto: prepL.length ? 0 : 1, misto: prepL.length && proL.length ? 1 : 0, sim: (r.teste || (pg && pg.simulado)) ? 1 : 0,
+    return { lab: r.num, modo: E.modo, nome: E.nome || '', total: R$(r.total || total()), pagto, nsu: (pg && forma !== 'pix' && pg.nsu) || '', aut: (pg && forma !== 'pix' && pg.aut) || '', soPronto: prepL.length ? 0 : 1, misto: prepL.length && proL.length ? 1 : 0, sim: (r.teste || (pg && pg.simulado)) ? 1 : 0,
       itens: E.carrinho.map((l) => ({ qty: l.qtd, nome: PRODS[l.pid].nome, desc: descLinha(l), preco: R$(M.precoLinha(l)), grupo: preparoDe(l.pid) ? 'preparo' : 'pronto' })) };
   }
-  // desenha o papel saindo da impressora do totem; o ticket do cliente também é mandado para a impressora da maquininha (ou simulado pelo Worker)
+  // manda o ticket do cliente para onde a loja escolheu: impressora da loja (programa de impressão) ou da maquininha
+  const enviaTicket = (r, forma, pg, texto) => (C.tktVia === 'loja' ? pPost('/live/ticket', ticketDados(r, forma, pg)) : PAYER.ativa ? pPost('/live/payer-imprimir', { texto }) : Promise.resolve(null));
+  // desenha o papel saindo da impressora (só no teste, na simulação ou quando a impressão de verdade falha)
   function imprimeCupom(r, forma, pg, papel) {
     return new Promise((resolve) => {
       const texto = papel ? papel.texto : cupomTexto(r, forma, pg);
@@ -766,16 +768,16 @@
       let t1 = null, t2 = null;
       const sai = () => { clearTimeout(t1); clearTimeout(t2); resolve(); };
       $('#cp-ok').onclick = sai;
-      t1 = setTimeout(() => { const h = $('#cp-t'); if (h && !h.dataset.erro) h.textContent = papel ? 'Comanda impressa na cozinha!' : 'Ticket impresso!'; }, 4400);
-      t2 = setTimeout(sai, papel ? 5000 : 7500);
-      const via = !ENVIA || papel ? null : C.tktVia === 'loja' ? pPost('/live/ticket', ticketDados(r, forma, pg)) : PAYER.ativa ? pPost('/live/payer-imprimir', { texto }) : null; // onde sai o ticket: impressora da loja (programa de impressão) ou da maquininha (Payer)
-      if (via) via.then((d) => { if (d && d.ok === false) { const h = $('#cp-t'); if (h) { h.dataset.erro = '1'; h.textContent = 'Não consegui imprimir. Chame um atendente.'; } } });
+      const falhou = !!(papel && papel.falha);
+      if (!falhou) t1 = setTimeout(() => { const h = $('#cp-t'); if (h) h.textContent = papel ? 'Comanda impressa na cozinha!' : 'Ticket impresso!'; }, 4400);
+      t2 = setTimeout(sai, falhou ? 30000 : papel ? 5000 : 7500);
     });
   }
   // cartão: cobra primeiro; só com o pagamento aprovado o pedido entra na cozinha; depois sai o ticket do cliente e vem a senha
   async function fluxoCartao(forma) {
     const pg = await cobraNaMaquina(forma, total());
     if (!pg.ok) { abrePedido(); return; }
+    if (forma === 'pix') pg.bandeira = ''; // evita "Pix PIX" no ticket, na observação e na senha
     carregando(true);
     let r;
     try {
@@ -792,14 +794,21 @@
       maqTela({ t: 'Pagamento aprovado', v: total(), i: '⚠️', m: `O pedido não foi registrado. Chame um atendente. NSU ${pg.nsu || '-'}`, cor: '#DC2626', b: [['Voltar ao início', 'lj', () => recomeca()]] });
       return;
     }
-    carregando(false);
     // No papel: (1) o TICKET DO CLIENTE sai sempre, com a senha; (2) se o pedido tem item de preparo, a COMANDA sai na cozinha ou no bar com a mesma senha
     // (pelo programa de impressão da loja; em simulação aparece aqui). Quando o pedido fica pronto, o operador confere a comanda com o ticket do cliente.
     // Pedido só de produto pronto: não há comanda, o cliente entrega o ticket no balcão e retira.
     const sim = !ENVIA || PAYER.simulado, prep = temPreparo();
     E.soPronto = !prep;
-    await imprimeCupom(r, forma, pg);
-    if (sim && prep) await imprimeCupom(r, forma, pg, { texto: comandaTexto(r), tit: 'Imprimindo a comanda da cozinha…', sub: 'Simulação: é isto que sai na impressora da cozinha ou do bar' });
+    if (sim) { // teste ou simulação: o papel aparece desenhado na tela
+      if (ENVIA) enviaTicket(r, forma, pg, cupomTexto(r, forma, pg));
+      carregando(false);
+      await imprimeCupom(r, forma, pg);
+      if (prep) await imprimeCupom(r, forma, pg, { texto: comandaTexto(r), tit: 'Imprimindo a comanda da cozinha…', sub: 'Simulação: é isto que sai na impressora da cozinha ou do bar' });
+    } else { // venda de verdade: só manda imprimir e vai direto para a senha; o ticket só aparece na tela se a impressão falhar
+      const d = await Promise.race([enviaTicket(r, forma, pg, cupomTexto(r, forma, pg)), espera(8000)]);
+      carregando(false);
+      if (d && d.ok === false) await imprimeCupom(r, forma, pg, { falha: 1, texto: cupomTexto(r, forma, pg), tit: 'Não consegui imprimir o ticket', sub: 'Mostre esta tela a um atendente' });
+    }
     fim(r, forma, pg);
   }
   function abrePedido() {
