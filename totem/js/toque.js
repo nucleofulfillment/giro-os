@@ -614,7 +614,7 @@
   // Pix: com o pagamento do cardápio ativado na loja, QR na tela; sem ele, cobra na maquininha. Sem nenhum dos dois, o botão Pix não aparece.
   const pixNaMaquina = () => ENVIA && !MESA && PAYER.ativa && PAYER.pix && PAYER.pixTela === false;
   const cartaoNaMaquina = (f) => (ehCartao(f) && !MESA && (!ENVIA || PAYER.ativa)) || (f === 'pix' && pixNaMaquina());
-  const formasPg = () => { const l = C.pg.filter((p) => p !== 'pix' || !(ENVIA && PAYER.pixTela === false && !PAYER.pix)); return l.length ? l : C.pg; };
+  const formasPg = () => { const l = C.pg.filter((p) => p !== 'pix' || !(ENVIA && PAYER.pixTela === false && !PAYER.pix)); return (l.length ? l : C.pg).slice().sort((a, b) => (b === 'credito') - (a === 'credito')); }; // crédito sempre na frente
   const nomeForma = (f) => (f === 'debito' ? 'Débito' : f === 'pix' ? 'Pix' : 'Crédito');
   const noNa = (f) => (f === 'debito' ? 'no débito' : f === 'pix' ? 'no Pix' : 'no crédito');
   const pPost = (rota, c) => fetch(M.api + rota, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ loja: M.codigo, k: KEY }, c)) }).then((r) => r.json()).catch(() => ({ ok: false, mensagem: 'Sem conexão com o servidor.' }));
@@ -814,7 +814,7 @@
   function abrePedido() {
     aquece();
     const formas = formasPg();
-    if (cobraNaTela()) { if (formas.length === 1) E.pagar = formas[0]; if (!formas.includes(E.pagar)) E.pagar = ''; }
+    if (cobraNaTela()) { if (formas.length === 1) E.pagar = formas[0]; if (!formas.includes(E.pagar)) E.pagar = formas.includes('credito') ? 'credito' : ''; } // crédito já vem marcado; o cliente pode trocar
     const rol = $('#f-ped .corpo').scrollTop;
     $('#ped-itens').innerHTML = E.carrinho.map((l, k) => { const p = PRODS[l.pid], d = descLinha(l); return `<div class="item">${fotoOuEmoji(p)}<div><b class="n">${esc(p.nome)}</b>${d ? `<small>${esc(d)}</small>` : ''}<em>${R$(M.precoLinha(l))}</em></div>
       <span class="qt"><button type="button" data-it="${k}" data-d="-1" aria-label="Tirar um">−</button><b>${l.qtd}</b><button type="button" data-it="${k}" data-d="1" aria-label="Mais um">+</button></span>
