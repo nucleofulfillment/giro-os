@@ -9478,7 +9478,8 @@ function clEndGuarda(){ var e=clEndLe(); if(CLE.length) CLE[0]=e; else if(clEndT
 function clEndPrincipal(i){ clEndGuarda(); var x=CLE.splice(i,1)[0]; CLE.unshift(x); if(CLE[1]&&!clEndTem(CLE[1])) CLE.splice(1,1); el('cl-ends').innerHTML=clEndsDentro(); }
 function clEndTira(i){ clEndGuarda(); CLE.splice(i,1); el('cl-ends').innerHTML=clEndsDentro(); }
 function clForm(s,novo){
-  return '<label style="font-size:12px;color:var(--muted)">Número do cliente</label><input class="inp" id="cl-j" inputmode="numeric" value="'+esc(s.joia||'')+'" '+(novo?'':'readonly style="opacity:.7"')+' style="margin-bottom:10px">'
+  return (window.clCnpjHtml?clCnpjHtml(s):'')   /* (416) cartão CNPJ: cnpj-ficha.js */
+   +'<label style="font-size:12px;color:var(--muted)">Número do cliente</label><input class="inp" id="cl-j" inputmode="numeric" value="'+esc(s.joia||'')+'" '+(novo?'':'readonly style="opacity:.7"')+' style="margin-bottom:10px">'
    +'<label style="font-size:12px;color:var(--muted)">Nome</label><input class="inp" id="cl-n" maxlength="80" value="'+esc(s.nome||'')+'" style="margin-bottom:10px">'
    +'<label style="font-size:12px;color:var(--muted)">Celular (com DDD)</label><input class="inp" id="cl-f" inputmode="tel" value="'+esc(clFone(s.fone))+'" style="margin-bottom:10px">'
    +'<label style="font-size:12px;color:var(--muted)">CPF ou CNPJ (sai na nota e no boleto)</label><input class="inp" id="cl-d" inputmode="numeric" maxlength="20" value="'+esc(s.doc||'')+'" '+(s.joia&&s.doc===undefined?'disabled placeholder="Carregando…" ':'')+'style="margin-bottom:10px">'
@@ -9513,7 +9514,9 @@ function clSalvar(novo){
   if(novo&&CL.lista.some(function(x){ return String(x.joia)===String(b.joia); })){ er.textContent='Já existe um cliente com esse número.'; return; }
   var pe=clEndLe(); if(clEndTem(pe)&&!pe.rua){ er.textContent='Escreva a rua do endereço, ou apague os outros campos do endereço.'; el('cl-rua').focus(); return; }
   b.ends=(pe.rua?[pe]:[]).concat(CLE.slice(1));
-  clApi('/painel/atend-socio-salvar',b).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não salvou'); fecharTudo(); aviso(novo?'Cliente cadastrado':'Cliente atualizado'); clCarregar(); })
+  var nf=window.clCnpjDados?clCnpjDados(b.doc):null; if(nf&&nf.erro){ er.textContent=nf.erro; return; }   /* (416) dados da NF-e vindos do cartão CNPJ */
+  clApi('/painel/atend-socio-salvar',b).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não salvou'); fecharTudo(); var ok=novo?'Cliente cadastrado':'Cliente atualizado'; aviso(ok); clCarregar();
+    if(nf) clApi('/painel/nfce/destinatario',{dados:nf.dados}).then(function(x){ aviso(x&&x.ok?ok+' e dados da NF-e guardados':ok+', mas os dados da NF-e não: '+((x&&x.mensagem)||'tente na hora da nota')); }).catch(function(){ aviso(ok+', mas os dados da NF-e não foram guardados'); }); })
   .catch(function(e){ er.textContent=e.message||'Não salvou'; });
 }
 /* ── (276) CARTÃO DO CLIENTE (NFC/RFID) na ficha do cliente: cadastrar, recarregar, bloquear e ver o extrato.
@@ -13030,6 +13033,7 @@ function cfSeqGrava(id){
 <script src="cliente-fatura.js?v=1"></script>
 <script src="nf-empresa.js?v=1"></script>
 <script src="nf-pdf.js?v=1"></script>
+<script src="cnpj-ficha.js?v=1"></script>
 <script src="bipador.js?v=1"></script>
 <script src="lojas.js"></script>
 <script src="espaco.js"></script>
