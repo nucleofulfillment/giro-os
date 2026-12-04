@@ -166,7 +166,9 @@
     const categorias = (d.cats || []).map((c) => ({ id: c.id, nome: c.nome, dest: c.dest || '', prep: c.prep ? 1 : 0, pronto: c.pronto ? 1 : 0 })); // dest/prep: o totem de toque decide o ticket do cliente (preparo x bebida pronta)
     const nomeCat = (id) => (categorias.find((c) => c.id === id) || {}).nome || '';
     const itens = [];
-    for (const p of Object.values(d.produtos || {})) {
+    // (436) marca Totem no cadastro do produto: se a loja marcou algum, o totem mostra só os marcados; sem nenhum, mostra tudo
+    const todos = Object.values(d.produtos || {}), marcados = todos.filter((p) => p.totem);
+    for (const p of marcados.length ? marcados : todos) {
       const ads = Array.isArray(p.adicionais) ? p.adicionais.map((a) => ({ nome: a.nome, preco: Number(a.preco) || 0 })) : [];
       const comum = {
         pid: p.id, produto: p.nome, categoria: p.cat || '', descricao: p.desc || '', promo: p.promo || null,
