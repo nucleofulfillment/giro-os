@@ -696,7 +696,7 @@
             if (!vivo || cancelando) return;
             const o = d && d.ok && d.ordem;
             if (o) {
-              if (o.status === 'aprovada') return aprovado({ bandeira: o.bandeira, nsu: o.nsu, aut: o.aut, final4: '', simulado: PAYER.simulado });
+              if (o.status === 'aprovada') return aprovado({ ordem: o.id, bandeira: o.bandeira, nsu: o.nsu, aut: o.aut, final4: '', simulado: PAYER.simulado });
               if (o.status === 'recusada') return erro(o.motivo ? 'O pagamento não foi confirmado: ' + o.motivo : 'Pagamento recusado. Peça outro cartão ou outra forma de pagamento.', true);
               if (o.status === 'erro') return erro(o.motivo || 'Erro ao falar com a maquininha.', true);
               if (o.status === 'abortada') return erro('Cobrança cancelada. Nada foi cobrado.', true);
@@ -777,7 +777,7 @@
       if (!ENVIA) { await espera(300); r = { num: 100 + Math.floor(Math.random() * 900), teste: true, sim: true }; }
       else {
         const onde = E.modo === 'levar' ? ' Para levar.' : E.modo === 'aqui' ? ' Consumir no local.' : '';
-        const op = { modo: 'retirada', pagto: 'maquina', maqTipo: forma, obs: `Totem de toque.${onde} Cartão ${forma === 'debito' ? 'débito' : 'crédito'} pago na maquininha (NSU ${pg.nsu || '-'}).` };
+        const op = { modo: 'retirada', pagto: 'maquina', maqTipo: forma, maqOrdem: pg.ordem || '', obs: `Totem de toque.${onde} Cartão ${forma === 'debito' ? 'débito' : 'crédito'}${pg.bandeira ? ' ' + pg.bandeira : ''} pago na maquininha (NSU ${pg.nsu || '-'}).` };
         if (E.nome) { op.nome = E.nome; op.obs = 'Cliente: ' + E.nome + '. ' + op.obs; }
         r = await M.enviarPedido(E.carrinho.map((l) => ({ id: l.id, qtd: l.qtd, sab: l.sab, adds: l.adds, obs: '' })), op);
         if (!r.ok) throw new Error(r.mensagem || 'Não consegui enviar o pedido.');

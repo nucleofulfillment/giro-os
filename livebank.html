@@ -244,8 +244,9 @@ function aplicar(d,a,p,comp){
   if(d.erro==='sem_livebank'||d.erro==='sem_permissao'){ fechado(d.mensagem); return; }
   if(!d.ok){ aviso('er','Não consegui buscar as vendas agora. Tente de novo em instantes.'); return; }
   if(d.taxas) EST.taxas=d.taxas;
+  var nt=$('nota'); if(nt){ if(!nt.dataset.base) nt.dataset.base=nt.textContent; nt.textContent=(d.vendas||[]).some(function(v){ return v.integ; })?'Cancelamentos e devoluções são feitos na própria maquininha. O líquido é uma estimativa pela tabela de taxas do LiveBank.':nt.dataset.base; }   /* (431) */
   if(d.pronto){ EST.demo=false; DEMO_MOT=null; EST.vendas=d.vendas||[]; EST.ant=a&&a.pronto?(a.vendas||[]):null; EST.origem=d.origem||'';
-    if(EST.origem==='painel') aviso('','<b>Vendas lançadas no seu painel LiveFood.</b> Aqui entram o Pix e o cartão que você registrou nos pedidos. Quando a maquininha chegar, as vendas passam a vir direto dela.'); else aviso(); }
+    if(EST.origem==='painel') aviso('',EST.vendas.some(function(v){ return v.integ; })?'<b>Vendas da maquininha e do painel LiveFood.</b> As cobranças enviadas à maquininha entram com bandeira e NSU. As outras são o Pix e o cartão que você registrou nos pedidos.':'<b>Vendas lançadas no seu painel LiveFood.</b> Aqui entram o Pix e o cartão que você registrou nos pedidos. Quando a maquininha chegar, as vendas passam a vir direto dela.'); else aviso(); }
   else {
     EST.demo=true; DEMO_MOT=d.motivo||'sem_token'; EST.vendas=exemplo(p.de,p.ate,1); EST.ant=comp?exemplo(comp,comp,0.85):null;
     if(DEMO_MOT==='token_recusado'||DEMO_MOT==='falha') aviso('er','<b>A Vileve não respondeu.</b> Os números abaixo são só um exemplo. Se continuar, avise o suporte do LiveFood.');
@@ -367,6 +368,7 @@ function lista(){
     var d=hBR(v.quando), hr=d?(um?d.toISOString().slice(11,16):diaCurto(d.toISOString().slice(0,10))+' '+d.toISOString().slice(11,16)):'—', b=bandeira(v);
     var tit=v.forma==='pix'?'Pix':(FORMAS[v.forma]?FORMAS[v.forma].n:'Cartão')+(v.parcelas>1?' · '+v.parcelas+'x':'')+(v.final?' · final '+esc(v.final):'');
     var det=v.forma==='pix'?'pago pelo QR Code':[v.parcelas>1?'parcelado':'à vista',leitura(v.leitura),v.aut?'aut. '+esc(v.aut):''].filter(Boolean).join(' · ');
+    if(v.integ) det=[v.forma==='pix'?'pago na maquininha':det,v.nsu?'NSU '+esc(v.nsu):''].filter(Boolean).join(' · ');   /* (431) cobrança integrada (PinPDV / Payer) */
     var st=cancelada(v)?'<span class="st ca">↩ '+(v.situacao==='desfeita'?'Desfeita':'Estornada')+'</span>':v.situacao==='aprovada'?'<span class="st ap">✓ Aprovada</span>':v.situacao==='negada'?'<span class="st ca">✕ Negada</span>':'<span class="st pe">… Pendente</span>';
     var riscado=cancelada(v)||v.situacao==='negada';
     var stm=riscado?'<span class="stm ca">'+(v.situacao==='negada'?'negada':'cancelada')+'</span>':v.situacao==='aprovada'?'':'<span class="stm pe">pendente</span>';
