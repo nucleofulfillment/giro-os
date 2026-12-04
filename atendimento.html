@@ -1883,13 +1883,13 @@ function pendRegistra(){
   api(p.rota,p.corpo).then(function(r){
     if(r.ok&&(p.rota!=='/painel/atend-pedido'||r.pago)){
       pendTira(); fecha();
-      if(p.ped){ p.ped.num=r.num; p.ped.sub=r.sub||0; if(!p.ped.mesa&&!p.semMesa) p.ped.mesa=r.mesa||''; imprimeAuto(p.ped); }
+      if(p.ped){ p.ped.num=r.num; p.ped.sub=r.sub||0; if(!p.ped.mesa&&!p.semMesa) p.ped.mesa=r.mesa||''; p.ped.tk=tkDoPedido(r,p.corpo.tef); imprimeAuto(p.ped); }
       toast('Venda registrada'+(r.num?' · pedido #'+plab(r):'')+' · '+brl(r.total)); carregaCom(); if(ABA==='com') vendasAbre(); return;
     }
     b.disabled=false; $('pdEr').textContent=r._h===0?'Sem rede agora. Tente de novo.':(r.mensagem||'Não consegui registrar.');
   });
 }
-function posTef(r){ var v=r.venda||{}; return {gk:v.gk||'',forma:v.forma||'',valor:v.valor||0,nsu:v.nsu||'',aut:v.aut||'',bandeira:v.bandeira||'',final:v.final||'',ref:v.ref||'',quando:v.quando||Date.now()}; }   /* ref = número que o LiveFood mandou à maquininha (aparece nas vendas da PayStore) */
+function posTef(r){ var v=r.venda||{}; return {gk:v.gk||'',ordem:v.ordem||'',forma:v.forma||'',valor:v.valor||0,nsu:v.nsu||'',aut:v.aut||'',bandeira:v.bandeira||'',final:v.final||'',ref:v.ref||'',quando:v.quando||Date.now()}; }   /* ref = número que o LiveFood mandou à maquininha (aparece nas vendas da PayStore) */
 function posVoltar(){ if($('sh')&&$('sh').style.display==='flex'){ fecha(); return true; } return false; }   /* botão "voltar" da maquininha fecha a janela aberta */
 /* o botão Fechar aparece sempre: fora da maquininha abre direto a taxa de serviço; nela, abre o menu com a taxa e a maquininha */
 /* ── (ATEND-76) botão Fechar do topo: relatório da taxa de serviço (os 10% que o cliente aceita pagar) e, na maquininha, o menu dela ── */
@@ -2128,12 +2128,12 @@ function fcConfirma(){
   }
   b.disabled=true; var tx0=b.textContent; b.textContent='Enviando…'; $('rzErr').textContent='';
   api('/painel/atend-pedido',fcCorpo()).then(function(r){
-    if(r.ok&&r.pago){ envioOk(); FC.tef=null; FC.geo=null; pendTira();
+    if(r.ok&&r.pago){ envioOk(); var tkv=tkDoPedido(r,FC.tef); FC.tef=null; FC.geo=null; pendTira();
       if(PRAIA&&(FOTOL.img||(GEO.ref||'').trim())) api('/painel/atend-local-foto',{joia:COM.joia,mesa:(r.mesa||COM.mesa),img:FOTOL.img||undefined,obs:(GEO.ref||'').trim()}); FOTOL.img=''; GEO.ref='';
       var ped={num:r.num,sub:r.sub||0,destino:dnVal()||undefined,mesa:COM.mesa||(COM.sm?'':r.mesa)||'',joia:COM.joia,nome:COM.nome,atend:D.usuario,chamar:chamarAtivo()?CHAMAR.trim():'',criado:Date.now(),obs:FC.obs,modo:COM.modo,copos:FC.copos,l:CART.map(function(i){ return {p:i.p,nome:i.nome,qty:i.qty,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs}; })};
-      var x=FC_FORMAS[FC.forma]||['','',''], tot=r.total; if(FC.forma==='misto') x=['🔀',(FC.partes||[]).map(function(pt){ return (FC_FORMAS[pt.f]||['',pt.f])[1]+' '+brl(pt.v); }).join(' + ')]; fcFechaTela(); CART=[]; COPOS=null; FC.partes=null; FC.copos=0; cartBar(); if(FC.imp) imprimeAuto(ped);
+      var x=FC_FORMAS[FC.forma]||['','',''], tot=r.total; if(FC.forma==='misto') x=['🔀',(FC.partes||[]).map(function(pt){ return (FC_FORMAS[pt.f]||['',pt.f])[1]+' '+brl(pt.v); }).join(' + ')]; ped.tk=tkv; fcFechaTela(); CART=[]; COPOS=null; FC.partes=null; FC.copos=0; cartBar(); if(FC.imp) imprimeAuto(ped);
       zeraComanda();
-      if(window.LiveApp) LiveApp.comemorar({titulo:FC.forma==='marcar'?'Marcado na conta!':'Pedido #'+plab(r)+' pago!',valor:brl(tot),forma:x[0]+' '+x[1],sub:(r.cartao?(r.cartao.modo==='pre'?'Saldo do cartão: '+brl(r.cartao.saldo):'Na conta de '+(r.cartao.nome||'cliente'))+' · ':'')+'Já foi para a cozinha 🍳',ms:2200}); else toast('Pedido #'+plab(r)+' pago · '+brl(tot));
+      if(window.LiveApp) LiveApp.comemorar({titulo:FC.forma==='marcar'?'Marcado na conta!':'Pedido #'+plab(r)+' pago!',valor:brl(tot),forma:x[0]+' '+x[1],sub:(r.cartao?(r.cartao.modo==='pre'?'Saldo do cartão: '+brl(r.cartao.saldo):'Na conta de '+(r.cartao.nome||'cliente'))+' · ':'')+(tkv?(tkv.linhas.every(Boolean)?'Saindo os tickets 🎟️':'Tickets e comanda saindo 🎟️'):'Já foi para a cozinha 🍳'),ms:2200}); else toast('Pedido #'+plab(r)+' pago · '+brl(tot));
       return;
     }
     if(r._h===401){ mostraLogin('Entre de novo.'); return; }
@@ -2533,7 +2533,7 @@ function pyWhats(){
 function posWeb(){ return !posTem()&&PY.ativa; }
 function posCobraWeb(forma,valor,fim,ex){
   var fm={credito:'credito',debito:'debito',pix:'pix'}[forma]||'livre';
-  pyCobrar(valor,fm,function(o){ fim({ok:true,venda:{gk:o.id_payer||o.id||'',forma:forma,valor:Math.round(valor*100),nsu:o.nsu||'',aut:o.aut||'',bandeira:o.bandeira||'',final:'',ref:(ex&&ex.ref)||'',quando:Date.now()}}); },fim);
+  pyCobrar(valor,fm,function(o){ fim({ok:true,venda:{gk:o.id_payer||o.id||'',ordem:o.id||'',forma:forma,valor:Math.round(valor*100),nsu:o.nsu||'',aut:o.aut||'',bandeira:o.bandeira||'',final:'',ref:(ex&&ex.ref)||'',quando:Date.now()}}); },fim);
 }
 /* ── comandas em aberto + fechamento ── */
 var COMS=[];
@@ -3168,17 +3168,48 @@ function imprime(p){ imprimeFila(p,filaSetor(p)); }
 /* (ATEND-37) impressão automática: manda para a fila do Worker (o programa do restaurante imprime em cada impressora); se o programa não está ligado, imprime pelo navegador como antes */
 function imprimeAuto(p,fim){ fim=fim||function(){}; if(p.chamar&&!p.nomeNaObs) p=Object.assign({},p,{obs:['NOME: '+p.chamar.toUpperCase(),p.obs].filter(Boolean).join(' | '),nomeNaObs:1});
   var fila=filaSetor(p);
-  if(PY.sim&&!posTem()){ fim('fila'); setTimeout(function(){ pyPreviaPedido(p,fila); },2400); return; }   /* (305) loja em modo simulação: o pedido sai na impressora aqui na tela, depois da comemoração */
-  api('/painel/atend-imprimir',{lab:plab(p),mesa:ehSMM(p.mesa)?'':p.mesa,modo:p.modo,joia:p.joia,nome:p.nome,atend:p.atend,criado:p.criado,obs:p.obs,reimp:p.reimp?1:0,empresa:D.empresa||'',fila:fila.map(function(x){ return {setor:x[0],l:x[1],grupo:x[2]||undefined,copos:x[3]||undefined}; })}).then(function(r){
+  if(p.reimp&&p.tk) p=Object.assign({},p,{tk:null});
+  if(PY.sim&&!posTem()){ fim('fila'); setTimeout(function(){ if(p.tk) tkPrevia(p); else pyPreviaPedido(p,fila); },2400); return; }   /* (305) loja em modo simulação: o pedido sai na impressora aqui na tela, depois da comemoração */
+  api('/painel/atend-imprimir',{ordem:(p.tk&&p.tk.ordem)||undefined,lab:plab(p),mesa:ehSMM(p.mesa)?'':p.mesa,modo:p.modo,joia:p.joia,nome:p.nome,atend:p.atend,criado:p.criado,obs:p.obs,reimp:p.reimp?1:0,empresa:D.empresa||'',fila:fila.map(function(x){ return {setor:x[0],l:x[1],grupo:x[2]||undefined,copos:x[3]||undefined}; })}).then(function(r){
+    if(r&&r.ok&&r.tk) tkAviso(p,r.tk);
     if(r&&r.ok&&r.agente){ if(p.reimp){ fim('fila'); toast('Pedido #'+plab(p)+' enviado para a impressora'); } return; }
-    if(r&&r.ok){ fim('aparelho'); if(p.reimp) toast('Programa de impressão desligado: imprimindo por este aparelho'); imprimeFila(destAplica(p),fila); return; }   /* o programa de impressão do restaurante está desligado: imprime pelo navegador, como antes */
+    if(r&&r.ok){ fim('aparelho'); if(p.reimp) toast('Programa de impressão desligado: imprimindo por este aparelho'); if(r.tk){ var resto=tkResto(p,r.tk.linhas), tks=r.tk.destino==='aparelho'?tkSlips(p,r.tk.linhas):[]; if(resto.length||tks.length) imprimeFila(destAplica(p),resto,tks); return; } imprimeFila(destAplica(p),fila); return; }   /* o programa de impressão do restaurante está desligado: imprime pelo navegador, como antes */
     /* (246) sem rede ou erro: o pedido já está no servidor e a fila imprime sozinha em até 1 minuto (Worker 246). Reimpressão pedida à mão precisa ser repetida. */
     fim('erro'); if(p.reimp) toast(r&&r._h===0?'Sem rede: não deu para reimprimir. Tente de novo.':'Não consegui reimprimir agora. Tente de novo.');   /* pedido novo: sem aviso, a fila imprime sozinha (decisão do usuário 09/11) */
   });
 }
-function imprimeFila(p,fila){
+/* ── (418) TICKETS NA VENDA PAGA (opção da loja): o servidor diz quais linhas viram ticket; elas não saem na comanda ── */
+function tkDoPedido(r,tef){ return r&&r.tickets&&r.tickets.linhas?{onde:r.tickets.onde,linhas:r.tickets.linhas,ordem:(tef&&tef.ordem)||''}:null; }
+function tkResto(p,linhas){ var l=(p.l||[]).filter(function(x,i){ return !linhas[i]; }); return l.length?filaSetor(Object.assign({},p,{l:l,copos:0})):[]; }
+function tkSlips(p,linhas){
+  var u=[]; (p.l||[]).forEach(function(l,i){ if(linhas[i]) for(var n=0;n<(Number(l.qty)||1);n++) u.push(l); });
+  return u.map(function(l,i){ var d=linhaTxt(l);
+    return '<div class="c"><div class="emp">'+esc(D.empresa||'')+'</div><div class="sub">TICKET · VALE 1 ITEM</div></div><div class="sp"></div><div class="mesa" style="font-size:22px">'+esc(l.nome)+'</div>'+(d?'<div class="po">'+esc(d)+'</div>':'')+'<div class="sp"></div><div class="row"><span>Pedido '+esc(plab(p))+' · '+hrBR(p.criado)+'</span><span>'+(i+1)+' de '+u.length+'</span></div>'; });
+}
+/* loja em modo simulação: os tickets e o que sobrou de comanda aparecem na tela */
+function tkPrevia(p){
+  var pags=tkSlips(p,p.tk.linhas), n=pags.length; tkResto(p,p.tk.linhas).forEach(function(x){ pags.push(slipSetor(p,x[0],x[1],x[2],x[3])); });
+  var html='<!doctype html><html><head><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;padding:6px 8px;width:302px;font-family:Arial,Helvetica,sans-serif;color:#000}.slip{border-bottom:2px dotted #999;padding-bottom:14px;margin-bottom:14px}'+CSS_SLIP+'</style></head><body>'+pags.map(function(s){ return '<div class="slip">'+s+'</div>'; }).join('')+'</body></html>';
+  pyPapel(n+(n>1?' tickets':' ticket')+(p.tk.onde==='maquininha'?' na maquininha':p.tk.onde==='bar'?' na impressora do bar':' na impressora do caixa'),'<iframe class="ppf" srcdoc="'+esc(html)+'"></iframe>');
+}
+function tkAviso(p,t){
+  var q=t.qtd+(t.qtd>1?' tickets':' ticket');
+  if(t.destino==='maquininha') toast(q+' na impressora da maquininha');
+  else if(t.destino==='loja') toast(q+' na impressora da loja');
+  else if(t.destino==='falhou') setTimeout(function(){ TKF={p:p,t:t}; folha('Tickets não impressos','<div style="font-size:15px;line-height:1.45">'+esc(t.mensagem||'A maquininha não imprimiu.')+'<br>Confira o que saiu no aparelho antes de imprimir de novo: pedido <b>#'+esc(plab(p))+'</b>, '+q+'.</div><div class="er" id="tkEr"></div>','<button class="bt" id="tkBt" style="margin:0" onclick="tkNaLoja()">Imprimir na impressora da loja</button>'); },2400);
+}
+var TKF=null;
+function tkNaLoja(){
+  var b=$('tkBt'); if(!b||!TKF||b.disabled) return; b.disabled=true; $('tkEr').textContent='';
+  api('/painel/atend-tickets',{lab:plab(TKF.p),empresa:D.empresa||''}).then(function(r){
+    if(r.ok){ fecha(); if(r.destino==='aparelho') imprimeFila(TKF.p,[],tkSlips(TKF.p,r.linhas)); else toast('Tickets na impressora da loja'); return; }
+    b.disabled=false; $('tkEr').textContent=r._h===0?'Sem rede agora. Tente de novo.':(r.mensagem||'Não consegui imprimir.');
+  });
+}
+function imprimeFila(p,fila,extras){
   var pags=[];
   fila.forEach(function(x){ pags.push(slipSetor(p,x[0],x[1],x[2],x[3])); });
+  if(extras) pags=extras.concat(pags);
   /* (ATEND-57) L300 (Android antigo): a ficha sai ampliada e cortada; fica desligada nela até o app corrigir a impressão. A impressora da loja não muda. */
   if(posTem()&&document.documentElement.classList.contains('velho')){ if(p.reimp) toast('Impressão da ficha nesta maquininha está desligada por enquanto.'); return; }
   if(posTem()&&window.LiveFoodPOS.imprimir&&posInfo().bobina>0){   /* (ATEND-49) maquininha: bobina de 58 mm, uma ficha por setor */
