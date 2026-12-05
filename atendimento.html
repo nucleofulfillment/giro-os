@@ -347,7 +347,8 @@ body.hubsemnav{overflow:auto !important;height:auto !important;padding-bottom:0}
  #lRec .sec,#lRec p,#lRec>.bt{grid-column:1/-1}
 }
 @media(min-width:600px) and (max-width:899px){.grid{grid-template-columns:repeat(4,1fr)}}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(130px + 0px);bottom:calc(130px + env(safe-area-inset-bottom));background:#1C1C1E;color:#fff;border-radius:12px;padding:11px 16px;font-weight:700;font-size:14px;z-index:60;display:none;max-width:90%;text-align:center}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(130px + 0px);bottom:calc(130px + env(safe-area-inset-bottom));background:#1C1C1E;color:#fff;border-radius:12px;padding:11px 16px;font-weight:700;font-size:14px;z-index:2147483005;display:none;max-width:90%;text-align:center}
+#pyz.pyok{z-index:2147483003}#pyz.pyok~#pyp{z-index:2147483004}   /* (ATEND-87) o "aprovado" fica por cima da comemoração */
 /* ── mapa do garçom (Atender via mapa) ── */
 
 #mp{--bg:#f6f4f1;--card:#fff;--ink:#1f1b16;--mut:#7a7168;--line:#e6e1da;--acc:#ff5a00;--acc-soft:#fff0e6;--ok:#1f9d55;--ok-soft:#e5f6ec;--warn:#d99100;--warn-soft:#fff6dd;--bad:#d6336c;--mesa:#ece8e2;--mesa-line:#cfc8bf;--chao:#fbfaf8;--parede:#d9d3ca;--peca:#e3ded6;--f-disp:'Manrope',system-ui,sans-serif;--f-body:'Manrope',system-ui,sans-serif;position:fixed;top:0;right:0;bottom:0;left:0;inset:0;z-index:60;background:var(--bg);color:var(--ink);font-family:var(--f-body);display:none;flex-direction:column;padding:8px 6px 0;padding:max(8px,env(safe-area-inset-top)) 6px 0}
@@ -469,7 +470,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
 </div>
 
 <div id="app" class="hide">
-  <div id="top" data-versao="ATEND-86"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:13px;font-weight:800;padding:8px 12px" title="Fechamento: taxa de serviço e maquininha" onclick="cartaoMenu()">Fechar</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
+  <div id="top" data-versao="ATEND-87"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:13px;font-weight:800;padding:8px 12px" title="Fechamento: taxa de serviço e maquininha" onclick="cartaoMenu()">Fechar</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
   <div id="chip" class="hide"><div class="t"><b id="chipT"></b><small id="chipS"></small></div><button id="nfcChip" class="hide" onclick="nfcChipToggle()" title="Gravar o pedido no cartão NFC do cliente">💳 Cartão NFC: desligado</button><button onclick="trocaComanda()">Trocar</button></div>
 
   <!-- PEDIDO -->
@@ -1898,10 +1899,28 @@ function pendGrava(p){ try{ localStorage.setItem(PEND,JSON.stringify(p)); }catch
 function pendTira(){ try{ localStorage.removeItem(PEND); }catch(e){} }
 function pendTef(tef){ var p=pendLer(); if(p){ p.corpo.tef=tef; p.pago=1; pendGrava(p); } }
 function pendMostra(){
-  var p=pendLer(); if(!p||!posTem()) return;
+  var p=pendLer(); if(!p) return;
+  if(!posTem()){ pendWeb(0); return; }
+  pendFolha(p);
+}
+/* (ATEND-87) pelo navegador: pergunta ao servidor como terminou a cobrança que ficou para trás */
+function pendWeb(n){
+  var p=pendLer(); if(!p||!p.ordem||$('pyz')) return;
+  if(p.pago){ pendFolha(p); return; }
+  var id=p.ordem;
+  api('/painel/payer-status?id='+encodeURIComponent(id)).then(function(r){
+    var q=pendLer(); if(!q||q.ordem!==id||$('pyz')) return;
+    var o=r&&r.ok&&r.ordem, s=o?o.status:'';
+    if(s==='aprovada'){ pendTef(posTef(pyVenda(o,q.forma,q.valor,q.desc))); pendFolha(pendLer()); return; }
+    if(s==='recusada'||s==='erro'||s==='abortada'){ pendTira(); return; }
+    if(s==='sem_resposta'){ pendFolha(q); return; }
+    if(n<60) setTimeout(function(){ pendWeb(n+1); },5000);
+  });
+}
+function pendFolha(p){
   var forma={credito:'Crédito',debito:'Débito',cartao:'Cartão',pix:'Pix'}[p.forma]||p.forma;
   var h='<div style="font-size:15px;line-height:1.45">'+(p.pago?'A maquininha <b>aprovou</b> este pagamento, mas a venda não foi registrada.':'Uma cobrança foi interrompida. <b>Confira o comprovante</b> ou o painel da maquininha: o pagamento foi aprovado?')+'</div>'
-    +'<div style="font-size:30px;font-weight:800;color:var(--pri);margin:8px 0 2px">'+brl(p.valor)+'</div><div style="font-size:13.5px;color:var(--mu2);font-weight:700">'+esc(forma+' · '+hrBR(p.t)+(p.desc?' · '+p.desc:''))+'</div><div class="er" id="pdEr"></div>';
+    +'<div style="font-size:30px;font-weight:800;color:var(--pri);margin:8px 0 2px">'+brl(p.valor)+'</div><div style="font-size:13.5px;color:var(--mu2);font-weight:700">'+esc(forma+' · '+hrBR(p.t)+(p.desc?' · '+p.desc:''))+'</div>'+(p.rota==='/painel/atend-fechar'?'<div style="font-size:13px;color:var(--mu2);margin-top:6px">Antes de registrar, confira se a conta continua nesse valor.</div>':'')+'<div class="er" id="pdEr"></div>';
   folha('Venda sem registro',h,'<button class="bt g" id="pdOk" style="margin:0" onclick="pendRegistra()">'+(p.pago?'Registrar a venda':'Sim, foi aprovado: registrar')+'</button>'+(p.pago?'':'<button class="bt s" style="margin:8px 0 0" onclick="pendDescarta()">Não foi aprovado</button>'));
 }
 function pendDescarta(){ if(!confirm('Apagar este pedido? Faça isso só se o pagamento NÃO foi aprovado.')) return; pendTira(); fecha(); }
@@ -2155,7 +2174,7 @@ function fcConfirma(){
   }
   b.disabled=true; var tx0=b.textContent; b.textContent='Enviando…'; $('rzErr').textContent='';
   api('/painel/atend-pedido',fcCorpo()).then(function(r){
-    if(r.ok&&r.pago){ envioOk(); var tkv=tkDoPedido(r,FC.tef); FC.tef=null; FC.geo=null; pendTira();
+    if(r.ok&&r.pago){ envioOk(); var tkv=tkDoPedido(r,FC.tef); FC.tef=null; FC.geo=null; pendTira(); pyReg(true);
       if(PRAIA&&(FOTOL.img||(GEO.ref||'').trim())) api('/painel/atend-local-foto',{joia:COM.joia,mesa:(r.mesa||COM.mesa),img:FOTOL.img||undefined,obs:(GEO.ref||'').trim()}); FOTOL.img=''; GEO.ref='';
       var ped={num:r.num,sub:r.sub||0,destino:dnVal()||undefined,mesa:COM.mesa||(COM.sm?'':r.mesa)||'',joia:COM.joia,nome:COM.nome,atend:D.usuario,chamar:chamarAtivo()?CHAMAR.trim():'',criado:Date.now(),obs:FC.obs,modo:COM.modo,copos:FC.copos,l:CART.map(function(i){ return {p:i.p,nome:i.nome,qty:i.qty,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs}; })};
       var x=FC_FORMAS[FC.forma]||['','',''], tot=r.total; if(FC.forma==='misto') x=['🔀',(FC.partes||[]).map(function(pt){ return (FC_FORMAS[pt.f]||['',pt.f])[1]+' '+brl(pt.v); }).join(' + ')]; ped.tk=tkv; fcFechaTela(); CART=[]; COPOS=null; FC.partes=null; FC.copos=0; cartBar(); if(FC.imp) imprimeAuto(ped);
@@ -2163,8 +2182,8 @@ function fcConfirma(){
       if(window.LiveApp) LiveApp.comemorar({titulo:FC.forma==='marcar'?'Marcado na conta!':'Pedido #'+plab(r)+' pago!',valor:brl(tot),forma:x[0]+' '+x[1],sub:(r.cartao?(r.cartao.modo==='pre'?'Saldo do cartão: '+brl(r.cartao.saldo):'Na conta de '+(r.cartao.nome||'cliente'))+' · ':'')+(tkv?(tkv.linhas.every(Boolean)?'Saindo os tickets 🎟️':'Tickets e comanda saindo 🎟️'):'Já foi para a cozinha 🍳'),ms:2200}); else toast('Pedido #'+plab(r)+' pago · '+brl(tot));
       return;
     }
-    if(r._h===401){ mostraLogin('Entre de novo.'); return; }
-    b.disabled=false; b.textContent=tx0;
+    if(r._h===401){ pyFecha(); mostraLogin('Entre de novo.'); return; }
+    b.disabled=false; b.textContent=tx0; pyReg(false,r._h===0?'Sem rede.':r.mensagem);
     $('rzErr').innerHTML=r.ok?'O servidor ainda não tem o "cobrar na hora". Publique o Worker 228.':esc(r._h===0?SEM_REDE:(r.mensagem||'Não consegui enviar.'))+(r.erro==='bloqueado'&&r.pode_liberar?'<br><button class="bt mini r" style="margin-top:8px" onclick="COM.liberar=true;fcConfirma()">Liberar mesmo assim</button>':'');
   });
 }
@@ -2496,7 +2515,8 @@ function pyEnvia(tid){
   api('/painel/payer-cobrar',{terminal:tid,valor:PY.valor,forma:PY.forma,ref_tipo:'atend'}).then(function(r){
     if(r._h===401){ pyFecha(); mostraLogin('Entre de novo.'); return; }
     if(!r.ok){ pyErroTela(r.mensagem||'Não consegui enviar para a maquininha.',r.erro!=='terminal_ocupado',true); return; }
-    PY.id=r.correlation_id; pyEspera();
+    PY.id=r.correlation_id; var q=pendLer(); if(q&&!q.pago){ q.ordem=PY.id; pendGrava(q); }   /* (ATEND-87) para achar a cobrança se a tela se perder */
+    pyEspera();
   });
 }
 function pyEspera(){
@@ -2541,10 +2561,14 @@ function pyConfere(id,n){
     if((o.status==='enviada'||o.status==='a_confirmar'||o.status==='aborto_enviado')&&n<6) pyConfere(id,n+1);
   }); },3000);
 }
+/* (ATEND-87) aprovou, a venda é registrada NA HORA (antes dependia de tocar em Concluir e a comanda ficava aberta). O Concluir só fecha esta tela. */
 function pyAprovada(o){
-  clearTimeout(PY.t); PY.ord=o;
-  pyTela({i:'✅',m:'Pagamento aprovado!',cor:'#16A34A',b:pyBt('Concluir','vd','pyConcluir()')+(o.metodo==='PIX'?'':pyBt('Imprimir via do cliente','','pyImprime()'))+pyBt('📲 Enviar comprovante no WhatsApp','wp','pyWhats()')});
+  clearTimeout(PY.t); PY.ord=o; var f=PY.fn; PY.fn=null; PY.nao=null;
+  pyTela({i:'✅',m:'Pagamento aprovado!',cor:'#16A34A',h:f?'<div id="pyReg" style="margin-top:8px;color:#6B7280;font-weight:700">Registrando a venda…</div>':'',b:pyBt('Concluir','vd','pyConcluir()')+(o.metodo==='PIX'?'':pyBt('Imprimir via do cliente','','pyImprime()'))+pyBt('📲 Enviar comprovante no WhatsApp','wp','pyWhats()')});
+  var z=$('pyz'); if(z) z.className='pyok';
+  if(f) f(o);
 }
+function pyReg(ok,msg){ var e=$('pyReg'); if(!e) return; e.style.color=ok?'#16A34A':'#DC2626'; e.textContent=ok?'Venda registrada ✓':'Pago, mas a venda NÃO foi registrada. '+(msg?msg+' ':'')+'Toque em Concluir e tente de novo: não cobra outra vez.'; }
 /* via do cliente na impressora da maquininha (modo simulação: o cupom aparece na tela) */
 function pyImprime(){
   var id=PY.ord&&PY.ord.id; if(!id) return; toast('Imprimindo a via do cliente…');
@@ -2566,7 +2590,7 @@ function pyPreviaPedido(p,fila){
   var html='<!doctype html><html><head><meta charset="utf-8"><style>*{box-sizing:border-box}body{margin:0;padding:6px 8px;width:302px;font-family:Arial,Helvetica,sans-serif;color:#000}.slip{border-bottom:2px dotted #999;padding-bottom:14px;margin-bottom:14px}'+CSS_SLIP+'</style></head><body>'+pags.map(function(s){ return '<div class="slip">'+s+'</div>'; }).join('')+'</body></html>';
   pyPapel('Pedido '+plab(p)+' na impressora','<iframe class="ppf" srcdoc="'+esc(html)+'"></iframe>');
 }
-function pyConcluir(){ var f=PY.fn, o=PY.ord; PY.nao=null; pyFecha(); if(f) f(o); }
+function pyConcluir(){ PY.nao=null; pyFecha(); }
 /* comprovante digital: abre o WhatsApp com a mensagem pronta para o cliente */
 function pyWhats(){
   var o=PY.ord||{}, n=String(prompt('Celular do cliente (com DDD)','')||'').replace(/\D/g,'');
@@ -2579,8 +2603,9 @@ function pyWhats(){
 function posWeb(){ return !posTem()&&PY.ativa; }
 function posCobraWeb(forma,valor,fim,ex){
   var fm={credito:'credito',debito:'debito',pix:'pix'}[forma]||'livre';
-  pyCobrar(valor,fm,function(o){ fim({ok:true,venda:{gk:o.id_payer||o.id||'',ordem:o.id||'',forma:forma,valor:Math.round(valor*100),nsu:o.nsu||'',aut:o.aut||'',bandeira:o.bandeira||'',final:'',ref:(ex&&ex.ref)||'',quando:Date.now()}}); },fim);
+  pyCobrar(valor,fm,function(o){ fim(pyVenda(o,forma,valor,(ex&&ex.ref)||'')); },fim);
 }
+function pyVenda(o,forma,valor,ref){ return {ok:true,venda:{gk:o.id_payer||o.id||'',ordem:o.id||'',forma:forma,valor:Math.round(valor*100),nsu:o.nsu||'',aut:o.aut||'',bandeira:o.bandeira||'',final:'',ref:ref,quando:Date.now()}}; }
 /* ── comandas em aberto + fechamento ── */
 var COMS=[];
 /* (281) comandas aparecem NA HORA: mostra a última lista guardada e busca a nova por trás (só redesenha se mudou).
@@ -2972,12 +2997,13 @@ function fechaFazer(i,forma,partes,cartao){
   }
   var bOk=$('dvOk'); if(bOk){ bOk.disabled=true; bOk.textContent='Fechando…'; }
   api('/painel/atend-fechar',{mesa:c.mesa,joia:c.joia,juntas:jun,esperado:esp,forma:forma,tef:pj&&!partes?pj.tef:undefined,cartao:cartao||undefined,partes:partes?partes.map(function(pt){ return {f:pt.f,v:pt.v}; }):undefined}).then(function(r){
-    if(r.ok){ _ab=0; fecha(); delete POS.fech[pk]; rcTira(comChave(c)); if(c.juntas){ c.keys.forEach(rcTira); JT=null; VJ=null; } pendTira();
+    if(r.ok){ _ab=0; fecha(); delete POS.fech[pk]; rcTira(comChave(c)); if(c.juntas){ c.keys.forEach(rcTira); JT=null; VJ=null; } pendTira(); pyReg(true);
       /* conta fechada: valor grande + forma de pagamento; a tela fica até tocar em NOVO PEDIDO */
       var FP={pix:'▦ Pix',cartao:'💳 Cartão',credito:'💳 Crédito',debito:'💳 Débito',dinheiro:'💵 Dinheiro',marcar:'📒 Marcado na conta',cartao_cliente:'💳 Cliente Crédito'};
       if(forma==='misto') FP.misto='🔀 '+(partes||[]).map(function(pt){ return FP[pt.f].replace(/^\S+ /,'')+' '+brl(pt.v); }).join(' + ');
       if(window.LiveApp){ LiveApp.comemorar({titulo:forma==='marcar'?'Marcado na conta!':'Conta fechada!',valor:brl(r.total),forma:FP[forma]||'',sub:c.juntas?c.tit:forma==='marcar'?(c.nome||'Cliente'):(ehSMM(c.mesa)?smTit(c.mesa):c.avulso||ehBalM(c.mesa)?'Cliente Balcão':(c.mesa?'Mesa '+c.mesa:'')),botao:{texto:balcaoTela()?'VOLTAR ÀS COMANDAS':'NOVO PEDIDO',acao:function(){ if(COM.avulso||COM.mesa||COM.joia) zeraComanda(); aba(balcaoTela()?'com':'ped'); }}}); carregaCom(); return; } else toast(forma==='marcar'?'Marcado na conta de '+(c.nome||'cliente')+' · '+brl(r.total):'Conta fechada · '+brl(r.total)); carregaCom(); return; }
-    if(r._h===401){ mostraLogin('Entre de novo.'); return; } if(bOk){ bOk.disabled=false; bOk.textContent='Confirmar'; dvConta(); } var rcB=$('rcOk'); if(rcB) rcB.disabled=false;
+    pyReg(false,r._h===0?'Sem rede.':r.mensagem);
+    if(r._h===401){ pyFecha(); mostraLogin('Entre de novo.'); return; } if(bOk){ bOk.disabled=false; bOk.textContent='Confirmar'; dvConta(); } var rcB=$('rcOk'); if(rcB) rcB.disabled=false;
     if(r.erro==='mudou') carregaCom();
     $('fcErr').textContent=(jun&&r.erro==='dados'&&/não identificada/.test(r.mensagem||''))?'O servidor ainda não junta contas. Publique o Worker 392.':(r.erro==='dados'&&forma==='misto'&&!jun)?'O servidor ainda não aceita pagamento dividido. Publique o Worker 250.':(r.mensagem||'Não consegui fechar.');
   });
