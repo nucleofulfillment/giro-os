@@ -1006,7 +1006,7 @@ function comDet(i){
       +(ab?'<div class="cdv">'+ks.map(function(j){ return cdPedido(c,i,j); }).join('')+'</div>':'');
   }).join('');
   var b=function(a,n,cl){ return '<button class="bt '+(cl||'s')+'" type="button" onclick="comAcao('+q+',\''+a+'\')">'+n+'</button>'; };
-  var acs=b('trocar','Trocar mesa')+b('pedido','+ Pedido')+(bfCfg()?b('buffet','Buffet'):'')+(COMS.filter(function(x){ return !x.pago; }).length>1?'<button class="bt s" type="button" onclick="jtAbre('+q+')">☑ Juntar contas</button>':'');
+  var acs=b('trocar','Trocar mesa')+b('pedido','+ Pedido')+(bfCfg()?b('buffet','Buffet'):'')+(COMS.filter(function(x){ return !x.pago; }).length>1?'<button class="bt s" type="button" onclick="jtAbre('+q+')">☑ Juntar contas</button>':'')+ctBotao(c,q);
   var fch='<button class="bt g fc" type="button" onclick="comAcao('+q+',\'fechar\')">Fechar conta · '+brl(c.total)+'</button>';
   var h='<i id="detMk" data-k="'+esc(k)+'"></i><div class="cd2"><div class="cde">'
     +'<div class="cdr"><span>'+quem+'</span><span style="margin-left:auto">'+(n?n+(n===1?' item':' itens')+' · ':'')+c.pedidos.length+(c.pedidos.length===1?' pedido':' pedidos')+'</span></div>'
@@ -1023,6 +1023,18 @@ function comDet(i){
   if(TIRA){ $('shEx').style.display='block'; $('shEx').onclick=function(){ excAbre(k); }; }
   $('cdM').onclick=function(){ $('shB').scrollTop+=$('shB').clientHeight-80; };
   $('shB').onscroll=cdMais; $('shB').scrollTop=y; setTimeout(cdMais,60);
+}
+/* (ATEND-88) conta com mais de um pedido: sai num papel só, itens iguais somados, valor de cada linha e total (exige Worker 439) */
+function ctBotao(c,q,extra){ return c&&c.pedidos&&c.pedidos.length>1?'<button class="bt s" type="button"'+(extra||'')+' onclick="ctImprimir('+q+',this)">🖨 Conta num papel só</button>':''; }
+function ctImprimir(k,b){
+  var c=comAt(comIdx(k)); if(!c) return; if(b){ if(b.disabled) return; b.disabled=true; b.textContent='Enviando…'; }
+  var fim=function(t){ if(!b) return; b.textContent=t||'🖨 Conta num papel só'; setTimeout(function(){ b.disabled=false; b.textContent='🖨 Conta num papel só'; },t?3500:0); };
+  api('/painel/atend-conta-imprimir',{ids:c.pedidos.map(function(p){ return p.id; }),empresa:D.empresa||''}).then(function(r){
+    if(r._h===401){ mostraLogin('Entre de novo.'); return; }
+    if(!r.ok){ fim(); toast(r.erro==='rota_nao_encontrada'?'Publique o Worker 439 para imprimir a conta num papel só.':r._h===0?'Sem rede: não deu para imprimir.':(r.mensagem||'Não consegui imprimir.')); if(r.erro==='mudou') carregaCom(); return; }
+    if(r.papel){ fim('Aberto ✓'); toast('Programa de impressão desligado: imprimindo por este aparelho'); var p=r.papel; p.num=r.num; p.sub=0; imprimeFila(p,[['caixa',p.l,'',0]]); return; }
+    fim('Enviado ✓'); toast('Conta enviada para a impressora');
+  });
 }
 /* aviso de que a lista continua para baixo: sem ele dá para achar que um item não foi lançado */
 function cdMais(){ var m=$('cdM'), b=$('shB'), h=$('cdH'); if(!m||!b||!h) return; m.style.display='none'; var fim=h.offsetTop-b.offsetTop; m.style.display=fim-b.scrollTop-b.clientHeight>30?'block':'none'; }
@@ -2976,7 +2988,7 @@ function trocaFaz(para,juntar){
 /* (159) mesmo desenho das opções de pagamento do cliente na mesa: cartão com ícone, claro que dá para tocar */
 function fechaOpc(i,forma,ic,tit,sub){ return '<button type="button" class="pgop" onclick="fechaFazer('+i+',\''+forma+'\')"><span class="ic">'+ic+'</span><span class="n"><b>'+tit+'</b><small>'+sub+'</small></span><span class="ch">›</span></button>'; }
 function fechaForm(i){
-  var c=comAt(i); if(!c) return; var h='<div style="font-size:15px;margin:6px 0 10px"><b>'+comTit(c)+(c.joia?' '+pill(c.joia):'')+'</b>'+(c.juntas?'<div style="margin:6px 0 2px">'+c.lista.map(function(x){ return '<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;padding:2px 0"><span>'+(comTit(x)||esc(comRot(x).slice(0,2).join(' ')))+'</span><span>'+brl(x.total)+'</span></div>'; }).join('')+'</div>':ehBalM(c.mesa)||ehSMM(c.mesa)?'':' · '+esc(c.nome||''))+(c.servico>0?'<div style="font-size:13.5px;color:var(--mu2);margin-top:6px">Consumo '+brl(Math.round((c.total-c.servico)*100)/100)+' + Serviço do garçom '+brl(c.servico)+'</div>':'<br>')+'<span style="font-size:22px;font-weight:800;color:var(--pri)">'+brl(c.total)+'</span></div><div class="sec">Forma de pagamento</div>';
+  var c=comAt(i); if(!c) return; var h='<div style="font-size:15px;margin:6px 0 10px"><b>'+comTit(c)+(c.joia?' '+pill(c.joia):'')+'</b>'+(c.juntas?'<div style="margin:6px 0 2px">'+c.lista.map(function(x){ return '<div style="display:flex;justify-content:space-between;font-size:14px;font-weight:700;padding:2px 0"><span>'+(comTit(x)||esc(comRot(x).slice(0,2).join(' ')))+'</span><span>'+brl(x.total)+'</span></div>'; }).join('')+'</div>':ehBalM(c.mesa)||ehSMM(c.mesa)?'':' · '+esc(c.nome||''))+(c.servico>0?'<div style="font-size:13.5px;color:var(--mu2);margin-top:6px">Consumo '+brl(Math.round((c.total-c.servico)*100)/100)+' + Serviço do garçom '+brl(c.servico)+'</div>':'<br>')+'<span style="font-size:22px;font-weight:800;color:var(--pri)">'+brl(c.total)+'</span></div>'+ctBotao(c,"'"+esc(comChave(c))+"'",' style="margin:0 0 10px"')+'<div class="sec">Forma de pagamento</div>';
   ((D.cfg.cartao_tipo&&D.cfg.dividir)?[['credito','Crédito','💳'],['debito','Débito','💳']]:[['cartao','Cartão','💳']]).concat([['pix','Pix','▦'],['dinheiro','Dinheiro','💵']]).forEach(function(f){ h+=fechaOpc(i,f[0],f[2],f[1],'Pagou agora'); });   /* (250) crédito e débito separados também aqui (exige Worker 250) */
   if(D.cfg.dividir) h+='<button type="button" class="pgop" onclick="fechaDividir('+i+')"><span class="ic">🔀</span><span class="n"><b>Dividir o pagamento</b><small>Parte no cartão, parte no Pix ou em dinheiro</small></span><span class="ch">›</span></button>';
   if(D.cfg.dividir&&c.total>0) h+='<button type="button" class="pgop" onclick="rcAbrir('+i+')"><span class="ic">👥</span><span class="n"><b>Rachar a conta</b><small>Por igual ou cada um paga os seus itens</small></span><span class="ch">›</span></button>';
