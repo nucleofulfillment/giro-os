@@ -133,6 +133,8 @@ td{padding:12px;border-bottom:1px solid var(--ln);vertical-align:middle}
   .hero{padding-bottom:86px}.liveZ{position:absolute;right:0;top:6px}.liveZ .lv{width:78px}.bal{display:none}.hero>div:first-child{padding-right:86px}
   .per{width:100%}.per button{flex:1;padding:9px 6px}.kpi b{font-size:21px}.bl{padding:16px}td,th{padding:10px 8px}.sit,.cx small{display:none}.stm{display:block!important}.cx .lgB{width:38px}}
 @media (prefers-reduced-motion:reduce){.bal{transition:none}}
+.asa{display:inline-flex;align-items:center;gap:6px;font-weight:800;color:#0030B9}.asaIc{height:18px;width:auto;vertical-align:middle}.asa.cel{display:none;font-size:12px;margin-left:8px}.maq .ico .asaIc{height:22px}
+@media(max-width:900px){.asa.cel{display:inline-flex}}
 </style>
 </head>
 <body>
@@ -196,11 +198,12 @@ function hBR(iso){ var t=Date.parse(iso); if(isNaN(t)) return null; return new D
 function diaCurto(s){ var p=s.split('-'); return p[2]+'/'+p[1]; }
 
 var EST={pedido:0,taxas:null,per:'hoje',de:'',ate:'',vendas:[],ant:null,demo:false,filtro:'todas',busca:'',limite:25,timer:null};
-var FORMAS={credito:{n:'Crédito',c:'#2563EB'},parcelado:{n:'Crédito parcelado',c:'#F59E0B'},debito:{n:'Débito',c:'#9333EA'},pix:{n:'Pix',c:'#32BCAD'},voucher:{n:'Vale-refeição',c:'#0EA5E9'},outro:{n:'Outros',c:'#94A3B8'}};
-var BANDS={visa:'Visa',mastercard:'Mastercard',elo:'Elo',amex:'American Express',hipercard:'Hipercard',diners:'Diners',pix:'Pix',cartao:'Outras'};
-function bandeira(v){ if(v.forma==='pix') return 'pix'; var b=String(v.bandeira||'').toUpperCase();
+var FORMAS={credito:{n:'Crédito',c:'#2563EB'},parcelado:{n:'Crédito parcelado',c:'#F59E0B'},debito:{n:'Débito',c:'#9333EA'},pix:{n:'Pix',c:'#32BCAD'},dinheiro:{n:'Dinheiro',c:'#16A34A'},voucher:{n:'Vale-refeição',c:'#0EA5E9'},outro:{n:'Outros',c:'#94A3B8'}};
+var BANDS={visa:'Visa',mastercard:'Mastercard',elo:'Elo',amex:'American Express',hipercard:'Hipercard',diners:'Diners',pix:'Pix',dinheiro:'Dinheiro',cartao:'Outras'};
+function bandeira(v){ if(v.forma==='pix') return 'pix'; if(v.forma==='dinheiro') return 'dinheiro'; var b=String(v.bandeira||'').toUpperCase();
   if(b.indexOf('MASTER')>=0||b.indexOf('MAESTRO')>=0) return 'mastercard'; if(b.indexOf('VISA')>=0||b.indexOf('ELECTRON')>=0) return 'visa'; if(b.indexOf('ELO')>=0) return 'elo';
   if(b.indexOf('AMEX')>=0||b.indexOf('AMERICAN')>=0) return 'amex'; if(b.indexOf('HIPER')>=0) return 'hipercard'; if(b.indexOf('DINERS')>=0) return 'diners'; return 'cartao'; }
+var ASAAS_IC='<img class="asaIc" src="site/img/asaas.png" alt="" onerror="this.remove()">';   /* logo oficial do Asaas */
 function logo(k){ return '<img src="site/img/bandeiras/'+k+'.svg" alt="'+esc(BANDS[k]||'')+'" loading="lazy">'; }
 function formaDe(v){ return v.forma==='credito'&&v.parcelas>1?'parcelado':(FORMAS[v.forma]?v.forma:'outro'); }
 var TAXA_EX={debito:1.39,credito:2.99,parc2_6:3.79,parc7_12:4.49,pix:0.99,voucher:3.5};   /* só no exemplo */
@@ -209,7 +212,8 @@ var TAXA_PADRAO={padrao:1,pix:1.25,debito:1.25,credito:3.29,voucher:'',
   parc:[3.29,5.13,5.93,6.69,7.46,8.24,9.40,10.20,11.00,11.82,11.90,12.29,14.57,15.41,16.26,17.11,18.00,18.88,19.78,20.67,21.55],
   parcO:[3.49,6.45,7.24,7.99,8.75,9.52,10.72,11.50,12.30,13.11,13.91,14.74,15.64,16.46,17.29,18.17,19.04,19.88,20.78,21.66,22.54]};
 function tabTaxas(){ var t=EST.taxas; if(t&&Object.keys(t).some(function(k){ return t[k]!==''&&t[k]!=null; })) return t; return TAXA_PADRAO; }
-function taxaPct(v){ var t=tabTaxas(); if(!t) return null; var x;
+function taxaPct(v){ if(v.asaas||v.forma==='dinheiro') return null;   /* (LB-04) a tabela é das maquininhas */
+  var t=tabTaxas(); if(!t) return null; var x;
   if(v.forma==='pix') x=t.pix; else if(v.forma==='debito') x=t.debito; else if(v.forma==='voucher') x=t.voucher;
   else if(v.forma==='credito'){ if(t.parc){ var bd=bandeira(v), ar=(bd==='elo'||bd==='hipercard'||bd==='amex')?t.parcO:t.parc; x=ar[Math.min(Math.max(v.parcelas||1,1),ar.length)-1]; } else x=v.parcelas>1?(v.parcelas<=6?t.parc2_6:t.parc7_12):t.credito; } else x=null;
   x=parseFloat(String(x==null?'':x).replace(',','.')); return isNaN(x)?null:x; }
@@ -220,7 +224,7 @@ function pct(x){ return x.toLocaleString('pt-BR',{minimumFractionDigits:2,maximu
 function valida(v){ return v.situacao==='aprovada'&&!v.estorno; }
 function cancelada(v){ return !v.estorno&&(v.situacao==='estornada'||v.situacao==='desfeita'); }
 function leitura(c){ return {'01':'digitado','02':'tarja','03':'chip e senha','04':'aproximação','05':'QR Code','06':'aproximação'}[c]||''; }
-function nomeMaq(v){ var m=String(v.modelo||'').replace(/positivo/i,'').trim()||'Maquininha'; var s=String(v.maquina||''); return m+(s?' · nº '+s.slice(-6):''); }
+function nomeMaq(v){ if(v.asaas) return 'Asaas'; if(v.forma==='dinheiro') return 'Dinheiro no caixa'; var m=String(v.modelo||'').replace(/positivo/i,'').trim()||'Maquininha'; var s=String(v.maquina||''); return m+(s?' · nº '+s.slice(-6):''); }
 
 /* ── período ── */
 function periodo(p){
@@ -246,7 +250,7 @@ function aplicar(d,a,p,comp){
   if(d.taxas) EST.taxas=d.taxas;
   var nt=$('nota'); if(nt){ if(!nt.dataset.base) nt.dataset.base=nt.textContent; nt.textContent=(d.vendas||[]).some(function(v){ return v.integ; })?'Cancelamentos e devoluções são feitos na própria maquininha. O líquido é uma estimativa pela tabela de taxas do LiveBank.':nt.dataset.base; }   /* (431) */
   if(d.pronto){ EST.demo=false; DEMO_MOT=null; EST.vendas=d.vendas||[]; EST.ant=a&&a.pronto?(a.vendas||[]):null; EST.origem=d.origem||'';
-    if(EST.origem==='painel') aviso('',EST.vendas.some(function(v){ return v.integ; })?'<b>Vendas da maquininha e do painel LiveFood.</b> As cobranças enviadas à maquininha entram com bandeira e NSU. As outras são o Pix e o cartão que você registrou nos pedidos.':'<b>Vendas lançadas no seu painel LiveFood.</b> Aqui entram o Pix e o cartão que você registrou nos pedidos. Quando a maquininha chegar, as vendas passam a vir direto dela.'); else aviso(); }
+    if(EST.origem==='painel') aviso('',EST.vendas.some(function(v){ return v.integ; })?'<b>Vendas da maquininha e do painel LiveFood.</b> As cobranças enviadas à maquininha entram com bandeira e NSU. As outras são o Pix, o cartão e o dinheiro que você registrou nos pedidos, e o que foi pago online pelo Asaas. Dinheiro e Asaas entram sem desconto de taxa.':'<b>Vendas lançadas no seu painel LiveFood.</b> Aqui entram o Pix, o cartão e o dinheiro que você registrou nos pedidos, e o que foi pago online pelo Asaas. Quando a maquininha chegar, as vendas passam a vir direto dela.'); else aviso(); }
   else {
     EST.demo=true; DEMO_MOT=d.motivo||'sem_token'; EST.vendas=exemplo(p.de,p.ate,1); EST.ant=comp?exemplo(comp,comp,0.85):null;
     if(DEMO_MOT==='token_recusado'||DEMO_MOT==='falha') aviso('er','<b>A Vileve não respondeu.</b> Os números abaixo são só um exemplo. Se continuar, avise o suporte do LiveFood.');
@@ -342,12 +346,12 @@ function maquinas(ok){
   var ks=Object.keys(g).sort(function(a,b){ return g[b].v-g[a].v; });
   if(!ks.length){ $('maqs').innerHTML='<div class="vazio">Nenhuma maquininha vendeu neste período.</div>'; return; }
   $('maqs').innerHTML=ks.map(function(k){ var m=g[k], d=hBR(m.ult), q=d?(EST.de===EST.ate?'última venda '+d.toISOString().slice(11,16):'última em '+diaCurto(d.toISOString().slice(0,10))):'';
-    return '<div class="maq"><span class="ico">📟</span><div><b>'+esc(nomeMaq(m.x))+'</b><small>'+esc(q)+'</small></div><div class="v"><b>'+brlC(m.v)+'</b><small>'+m.n+(m.n===1?' venda':' vendas')+'</small></div></div>'; }).join('');
+    return '<div class="maq"><span class="ico">'+(m.x.asaas?ASAAS_IC:m.x.forma==='dinheiro'?'💵':'📟')+'</span><div><b>'+esc(nomeMaq(m.x))+'</b><small>'+esc(q)+'</small></div><div class="v"><b>'+brlC(m.v)+'</b><small>'+m.n+(m.n===1?' venda':' vendas')+'</small></div></div>'; }).join('');
 }
 function filtros(){
-  var V=EST.vendas.filter(function(v){ return !v.estorno; }), c={todas:V.length,credito:0,debito:0,pix:0,cancel:0};
-  V.forEach(function(v){ if(cancelada(v)) c.cancel++; else if(v.forma==='credito') c.credito++; else if(v.forma==='debito') c.debito++; else if(v.forma==='pix') c.pix++; });
-  var nomes={todas:'Todas',credito:'Crédito',debito:'Débito',pix:'Pix',cancel:'Cancelamentos'};
+  var V=EST.vendas.filter(function(v){ return !v.estorno; }), c={todas:V.length,credito:0,debito:0,pix:0,dinheiro:0,asaas:0,cancel:0};
+  V.forEach(function(v){ if(cancelada(v)) c.cancel++; else if(v.forma==='credito') c.credito++; else if(v.forma==='debito') c.debito++; else if(v.forma==='pix') c.pix++; else if(v.forma==='dinheiro') c.dinheiro++; if(v.asaas&&!cancelada(v)) c.asaas++; });
+  var nomes={todas:'Todas',credito:'Crédito',debito:'Débito',pix:'Pix',dinheiro:'Dinheiro',asaas:'Asaas',cancel:'Cancelamentos'};
   $('filtros').innerHTML=Object.keys(nomes).filter(function(k){ return k==='todas'||c[k]; }).map(function(k){ return '<button class="fch'+(EST.filtro===k?' on':'')+'" data-f="'+k+'">'+nomes[k]+' '+c[k]+'</button>'; }).join('');
 }
 function filtradas(){
@@ -355,7 +359,7 @@ function filtradas(){
   return EST.vendas.filter(function(v){
     if(v.estorno) return false;
     if(EST.filtro==='cancel'&&!cancelada(v)) return false;
-    if(EST.filtro!=='todas'&&EST.filtro!=='cancel'&&(v.forma!==EST.filtro||cancelada(v))) return false;
+    if(EST.filtro!=='todas'&&EST.filtro!=='cancel'&&((EST.filtro==='asaas'?!v.asaas:v.forma!==EST.filtro)||cancelada(v))) return false;
     if(!q) return true;
     var val=(v.valor/100).toFixed(2);
     return val.indexOf(qn)===0||(v.final||'').indexOf(q)>=0||(v.aut||'').indexOf(q)>=0||(v.nsu||'').indexOf(q)>=0||(BANDS[bandeira(v)]||'').toLowerCase().indexOf(q)>=0;
@@ -366,20 +370,21 @@ function lista(){
   if(!L.length){ $('lista').innerHTML='<tr><td colspan="6"><div class="vazio">'+(EST.vendas.length?'Nada encontrado com esse filtro.':'Nenhuma venda neste período.')+'</div></td></tr>'; $('bMais').hidden=true; return; }
   $('lista').innerHTML=L.slice(0,EST.limite).map(function(v){
     var d=hBR(v.quando), hr=d?(um?d.toISOString().slice(11,16):diaCurto(d.toISOString().slice(0,10))+' '+d.toISOString().slice(11,16)):'—', b=bandeira(v);
-    var tit=v.forma==='pix'?'Pix':(FORMAS[v.forma]?FORMAS[v.forma].n:'Cartão')+(v.parcelas>1?' · '+v.parcelas+'x':'')+(v.final?' · final '+esc(v.final):'');
+    var tit=v.forma==='pix'?'Pix':v.forma==='dinheiro'?'Dinheiro':(FORMAS[v.forma]?FORMAS[v.forma].n:'Cartão')+(v.parcelas>1?' · '+v.parcelas+'x':'')+(v.final?' · final '+esc(v.final):'');
     var det=v.forma==='pix'?'pago pelo QR Code':[v.parcelas>1?'parcelado':'à vista',leitura(v.leitura),v.aut?'aut. '+esc(v.aut):''].filter(Boolean).join(' · ');
     if(v.integ) det=[v.forma==='pix'?'pago na maquininha':det,v.nsu?'NSU '+esc(v.nsu):''].filter(Boolean).join(' · ');   /* (431) cobrança integrada (PinPDV / Payer) */
+    if(v.forma==='dinheiro') det='recebido no caixa'; if(v.asaas) det=(v.forma==='pix'?'Pix':'cartão')+' pago online';
     var st=cancelada(v)?'<span class="st ca">↩ '+(v.situacao==='desfeita'?'Desfeita':'Estornada')+'</span>':v.situacao==='aprovada'?'<span class="st ap">✓ Aprovada</span>':v.situacao==='negada'?'<span class="st ca">✕ Negada</span>':'<span class="st pe">… Pendente</span>';
     var riscado=cancelada(v)||v.situacao==='negada';
     var stm=riscado?'<span class="stm ca">'+(v.situacao==='negada'?'negada':'cancelada')+'</span>':v.situacao==='aprovada'?'':'<span class="stm pe">pendente</span>';
-    return '<tr><td>'+hr+'</td><td><div class="cx"><span class="lgB">'+logo(b)+'</span><div><b>'+tit+'</b><small>'+det+'</small></div></div></td>'
-      +'<td class="hide">'+(/^LF-/.test(v.ref||'')?'<span class="tag">LiveFood</span>':'<span class="tag av">avulsa</span>')+'</td><td class="hide">'+esc(nomeMaq(v))+'</td><td class="sit">'+st+'</td>'
+    return '<tr><td>'+hr+'</td><td><div class="cx"><span class="lgB">'+logo(b)+'</span><div><b>'+tit+'</b>'+(v.asaas?'<span class="asa cel">'+ASAAS_IC+'Asaas</span>':'')+'<small>'+det+'</small></div></div></td>'
+      +'<td class="hide">'+(v.asaas?'<span class="tag">Cardápio digital</span>':/^LF-/.test(v.ref||'')?'<span class="tag">LiveFood</span>':'<span class="tag av">avulsa</span>')+'</td><td class="hide">'+(v.asaas?'<span class="asa">'+ASAAS_IC+'Asaas</span>':esc(nomeMaq(v)))+'</td><td class="sit">'+st+'</td>'
       +'<td style="text-align:right"><b'+(riscado?' style="text-decoration:line-through;color:#8E8E93"':'')+'>'+brl(v.valor)+'</b>'+(!riscado&&taxaPct(v)!=null?'<span class="liq">líq. '+brl(liquido(v))+'</span>':'')+stm+'</td></tr>'; }).join('');
   $('bMais').hidden=L.length<=EST.limite;
 }
 function csv(){
   var L=filtradas(), linhas=[['Data','Hora','Forma','Bandeira','Final','Parcelas','Valor bruto','Taxa (%)','Taxa (R$)','Valor líquido','Situação','Autorização','NSU','Maquininha','Origem']];
-  L.forEach(function(v){ var d=hBR(v.quando), s=d?d.toISOString():''; linhas.push([s.slice(0,10),s.slice(11,16),(FORMAS[formaDe(v)]||{}).n||'',BANDS[bandeira(v)]||'',v.final||'',v.parcelas||1,(v.valor/100).toFixed(2).replace('.',','),taxaPct(v)==null?'':String(taxaPct(v)).replace('.',','),(taxaV(v)/100).toFixed(2).replace('.',','),(liquido(v)/100).toFixed(2).replace('.',','),cancelada(v)?'Cancelada':v.situacao,v.aut||'',v.nsu||'',nomeMaq(v),/^LF-/.test(v.ref||'')?'LiveFood':'Avulsa']); });
+  L.forEach(function(v){ var d=hBR(v.quando), s=d?d.toISOString():''; linhas.push([s.slice(0,10),s.slice(11,16),(FORMAS[formaDe(v)]||{}).n||'',BANDS[bandeira(v)]||'',v.final||'',v.parcelas||1,(v.valor/100).toFixed(2).replace('.',','),taxaPct(v)==null?'':String(taxaPct(v)).replace('.',','),(taxaV(v)/100).toFixed(2).replace('.',','),(liquido(v)/100).toFixed(2).replace('.',','),cancelada(v)?'Cancelada':v.situacao,v.aut||'',v.nsu||'',nomeMaq(v),v.asaas?'Cardápio digital':/^LF-/.test(v.ref||'')?'LiveFood':'Avulsa']); });
   var txt='﻿'+linhas.map(function(l){ return l.map(function(c){ c=String(c); return /[;"\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c; }).join(';'); }).join('\n');
   var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv;charset=utf-8'})); a.download='livebank-'+EST.de+(EST.ate!==EST.de?'-a-'+EST.ate:'')+'.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500);
 }

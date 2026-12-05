@@ -1915,6 +1915,69 @@ function pendLer(){ try{ var p=JSON.parse(localStorage.getItem(PEND)||'null'); r
 function pendGrava(p){ try{ localStorage.setItem(PEND,JSON.stringify(p)); }catch(e){} }
 function pendTira(){ try{ localStorage.removeItem(PEND); }catch(e){} }
 function pendTef(tef){ var p=pendLer(); if(p){ p.corpo.tef=tef; p.pago=1; pendGrava(p); } }
+/* (ATEND-92) APROVAÇÃO ATRASADA: o PinPDV às vezes aprova minutos depois do Cancelar, do Voltar ou do "sem resposta".
+   A cobrança que ficou para trás continua sendo conferida por 2 horas. Aprovou: a conta fecha sozinha (o servidor confere se é a mesma conta);
+   pedido novo, ou conta que mudou, vira um aviso na tela. Nunca cobra nem registra duas vezes. */
+var TARD='lf_pos_tardias', TD={ocupado:0};
+function tdLer(){ try{ var l=JSON.parse(localStorage.getItem(TARD)||'[]'); return Array.isArray(l)?l.filter(function(p){ return p&&p.ordem&&(p.msg||Date.now()-p.t<2*3600000); }):[]; }catch(e){ return []; } }
+function tdGrava(l){ try{ localStorage.setItem(TARD,JSON.stringify(l.slice(-15))); }catch(e){} }
+function tdTira(id){ tdGrava(tdLer().filter(function(p){ return p.ordem!==id; })); tdBanner(); }
+function tdPoe(p){ var l=tdLer().filter(function(x){ return x.ordem!==p.ordem; }); l.push(p); tdGrava(l); }
+function tdSolta(p){ if(p&&p.ordem&&!p.pago) tdPoe(p); }
+function pendSolta(){ tdSolta(pendLer()); pendTira(); }
+function tdChave(p){ var c=p.corpo||{}; return p.rota+'|'+(c.mesa||'')+'|'+(c.joia||'')+'|'+JSON.stringify(c.juntas||''); }
+function tdQual(p){ return brl(p.valor)+(p.desc?' · '+p.desc:'')+' · cobrado às '+hrBR(p.t); }
+function tdOlha(){
+  if(TD.ocupado||!CLI||navigator.onLine===false) return;
+  var l=tdLer().filter(function(p){ return p.cli===CLI&&!p.msg; }); tdBanner();
+  if(!l.length) return;
+  TD.ocupado=1; var i=0;
+  var prox=function(){
+    var p=l[i++]; if(!p){ TD.ocupado=0; return; }
+    api('/painel/payer-status?tardia=1&id='+encodeURIComponent(p.ordem)).then(function(r){
+      var o=r&&r.ok&&r.ordem;
+      if(o&&o.status==='aprovada'){ tdAprovou(p,o,!!r.tardia_ok,prox); return; }
+      if(o&&o.status==='estornada') tdTira(p.ordem);
+      prox();
+    }).catch(function(){ TD.ocupado=0; });
+  };
+  prox();
+}
+function tdAviso(p,msg){ p.msg=msg; tdPoe(p); tdBanner(); }
+function tdAprovou(p,o,novo,fim){
+  if(!tdLer().some(function(x){ return x.ordem===p.ordem; })){ fim(); return; }
+  var atual=pendLer();
+  if($('pyz')&&atual&&tdChave(atual)===tdChave(p)){ tdBanner('A cobrança anterior ('+tdQual(p)+') foi <b>aprovada</b>. Cancele esta cobrança para não cobrar duas vezes.'); fim(); return; }
+  var tef=posTef(pyVenda(o,p.forma,p.valor,p.desc));
+  if(p.rota!=='/painel/atend-fechar'||!novo){
+    p.corpo.tef=tef; p.pago=1;
+    tdAviso(p,p.rota==='/painel/atend-pedido'?'A maquininha <b>aprovou depois</b> um pedido que foi cancelado na tela ('+tdQual(p)+'). Registre o pedido ou estorne na maquininha.':'A maquininha <b>aprovou depois</b> esta cobrança ('+tdQual(p)+'). Confira se a conta foi fechada.'); fim(); return;
+  }
+  var c={}; Object.keys(p.corpo).forEach(function(k){ c[k]=p.corpo[k]; }); c.tef=tef; c.tardia=1;
+  api(p.rota,c).then(function(r){
+    if(r.ok){
+      delete POS.fech[c.juntas?'':(c.mesa||'')+'|'+(c.joia||'')]; tdTira(p.ordem);
+      var sh=$('sh'); if(!$('pyz')&&p.desc&&sh&&sh.style.display==='flex'&&/Fechar conta/.test(sh.textContent)&&sh.textContent.indexOf(p.desc)>=0) fecha();   /* a janela de fechar dessa conta não fica para trás */
+      if(!r.ja){ toast('✅ Maquininha aprovou: '+(p.desc||'conta')+' fechada · '+brl(r.total)); carregaCom(); }
+    } else if(r._h!==0&&r._h!==401&&r.erro!=='sem_aprovacao'){
+      tdAviso(p,'A maquininha <b>aprovou</b> '+tdQual(p)+', mas a conta não foi fechada por ela: '+esc(r.mensagem||'a conta mudou.')+' Confira se o cliente não pagou duas vezes; se pagou, estorne na maquininha.');
+    }
+    fim();
+  }).catch(function(){ TD.ocupado=0; });
+}
+function tdBanner(urgente){
+  var d=$('tdAv'), p=tdLer().filter(function(x){ return x.cli===CLI&&x.msg; })[0];
+  if(!urgente&&!p){ if(d&&!(d.dataset.urg&&$('pyz'))) d.remove(); return; }
+  if(!d){ d=document.createElement('div'); d.id='tdAv'; d.style.cssText='position:fixed;left:10px;right:10px;top:10px;z-index:100000;max-width:520px;margin:0 auto;background:#FFF7ED;border:2px solid #EA580C;border-radius:14px;padding:14px;box-shadow:0 12px 30px rgba(0,0,0,.25);color:#1C1C1E;font-size:14.5px;line-height:1.45'; document.body.appendChild(d); }
+  d.dataset.urg=urgente?'1':'';
+  d.innerHTML='<div>⚠️ '+(urgente||p.msg)+'</div>'+(urgente?'':'<div style="display:flex;gap:8px;margin-top:10px">'+(p.rota==='/painel/atend-pedido'?'<button class="bt g" style="flex:1;margin:0" onclick="tdRegistrar(\''+esc(p.ordem)+'\')">Registrar o pedido</button>':'')+'<button class="bt s" style="flex:1;margin:0" onclick="tdTira(\''+esc(p.ordem)+'\')">Já conferi</button></div>');
+}
+function tdRegistrar(id){
+  var p=tdLer().filter(function(x){ return x.ordem===id; })[0]; if(!p) return;
+  if($('pyz')||pendLer()){ toast('Termine a cobrança que está aberta e toque de novo.'); return; }
+  delete p.msg; pendGrava(p); tdTira(id); pendFolha(p);
+}
+setInterval(tdOlha,20000);
 function pendMostra(){
   var p=pendLer(); if(!p) return;
   if(!posTem()){ pendWeb(0); return; }
@@ -1929,7 +1992,7 @@ function pendWeb(n){
     var q=pendLer(); if(!q||q.ordem!==id||$('pyz')) return;
     var o=r&&r.ok&&r.ordem, s=o?o.status:'';
     if(s==='aprovada'){ pendTef(posTef(pyVenda(o,q.forma,q.valor,q.desc))); pendFolha(pendLer()); return; }
-    if(s==='recusada'||s==='erro'||s==='abortada'){ pendTira(); return; }
+    if(s==='recusada'||s==='erro'||s==='abortada'){ pendSolta(); return; }   /* (ATEND-92) segue conferindo */
     if(s==='sem_resposta'){ pendFolha(q); return; }
     if(n<60) setTimeout(function(){ pendWeb(n+1); },5000);
   });
@@ -1940,7 +2003,7 @@ function pendFolha(p){
     +'<div style="font-size:30px;font-weight:800;color:var(--pri);margin:8px 0 2px">'+brl(p.valor)+'</div><div style="font-size:13.5px;color:var(--mu2);font-weight:700">'+esc(forma+' · '+hrBR(p.t)+(p.desc?' · '+p.desc:''))+'</div>'+(p.rota==='/painel/atend-fechar'?'<div style="font-size:13px;color:var(--mu2);margin-top:6px">Antes de registrar, confira se a conta continua nesse valor.</div>':'')+'<div class="er" id="pdEr"></div>';
   folha('Venda sem registro',h,'<button class="bt g" id="pdOk" style="margin:0" onclick="pendRegistra()">'+(p.pago?'Registrar a venda':'Sim, foi aprovado: registrar')+'</button>'+(p.pago?'':'<button class="bt s" style="margin:8px 0 0" onclick="pendDescarta()">Não foi aprovado</button>'));
 }
-function pendDescarta(){ if(!confirm('Apagar este pedido? Faça isso só se o pagamento NÃO foi aprovado.')) return; pendTira(); fecha(); }
+function pendDescarta(){ if(!confirm('Apagar este pedido? Faça isso só se o pagamento NÃO foi aprovado.')) return; pendSolta(); fecha(); }
 function pendRegistra(){
   var p=pendLer(), b=$('pdOk'); if(!p||!b) return; b.disabled=true; $('pdEr').textContent='';
   api(p.rota,p.corpo).then(function(r){
@@ -2108,7 +2171,7 @@ function fcResumo(forma){
 function fcFechaTela(){ var d=$('rz'); if(FC.m){ try{ FC.m.destruir(); }catch(e){} FC.m=null; } if(d) d.remove(); }
 function fcCancela(){
   if(!confirm(FC.tef?'ATENÇÃO: este pedido JÁ FOI PAGO na maquininha. Se cancelar, devolva o dinheiro em Maquininha → Vendas de hoje (cartão) ou pelo painel da Vileve (Pix). Cancelar mesmo assim?':'Cancelar este pedido? Os itens saem do carrinho e nada vai para a cozinha.')) return;
-  FC.tef=null; pendTira(); fcFechaTela(); CART=[]; COPOS=null; FC.partes=null; cartBar(); zeraComanda(); toast('Pedido cancelado');
+  FC.tef=null; pendSolta(); fcFechaTela(); CART=[]; COPOS=null; FC.partes=null; cartBar(); zeraComanda(); toast('Pedido cancelado');
 }
 /* ── (276) CLIENTE CRÉDITO: o cartão NFC do cliente, com crédito pré-pago (a venda baixa o saldo) ou consumo para pagar no final (a venda fica na conta dele).
    O celular lê o número de série do cartão (Chrome no Android). No computador, digite o número ou use o leitor USB. Saldo e consumo ficam no servidor. ── */
@@ -2185,8 +2248,8 @@ function fcConfirma(){
   if(posForma(FC.forma)&&!FC.tef){   /* (ATEND-49) cobra na maquininha; aprovado, envia o pedido já pago */
     FC.geo=praiaGeo(); var vt=Math.round((cartTot()+srvVal(cartTot()))*100)/100; b.disabled=true; $('rzErr').textContent='';
     var ref=COM.mesa&&!ehSMM(COM.mesa)&&!ehBalM(COM.mesa)?'Mesa '+COM.mesa:(COM.nome||'');
-    pendGrava({cli:CLI,t:Date.now(),rota:'/painel/atend-pedido',forma:FC.forma,valor:vt,desc:ref,corpo:fcCorpo(),ped:FC.imp?fcPed():null,semMesa:COM.sm?1:0});
-    posCobra(FC.forma,vt,function(r){ b.disabled=false; if(r.ok){ FC.tef=posTef(r); pendTef(FC.tef); b.textContent='Enviar o pedido (já pago ✓)'; fcConfirma(); } else pendTira(), $('rzErr').textContent=r.cancelado?'':(r.msg||'Pagamento não aprovado.'); },{joia:COM.joia,ref:ref});
+    tdSolta(pendLer()); pendGrava({cli:CLI,t:Date.now(),rota:'/painel/atend-pedido',forma:FC.forma,valor:vt,desc:ref,corpo:fcCorpo(),ped:FC.imp?fcPed():null,semMesa:COM.sm?1:0});
+    posCobra(FC.forma,vt,function(r){ b.disabled=false; if(r.ok){ FC.tef=posTef(r); pendTef(FC.tef); b.textContent='Enviar o pedido (já pago ✓)'; fcConfirma(); } else pendSolta(), $('rzErr').textContent=r.cancelado?'':(r.msg||'Pagamento não aprovado.'); },{joia:COM.joia,ref:ref});
     return;
   }
   b.disabled=true; var tx0=b.textContent; b.textContent='Enviando…'; $('rzErr').textContent='';
@@ -2532,7 +2595,7 @@ function pyEnvia(tid){
   api('/painel/payer-cobrar',{terminal:tid,valor:PY.valor,forma:PY.forma,ref_tipo:'atend'}).then(function(r){
     if(r._h===401){ pyFecha(); mostraLogin('Entre de novo.'); return; }
     if(!r.ok){ pyErroTela(r.mensagem||'Não consegui enviar para a maquininha.',r.erro!=='terminal_ocupado',true); return; }
-    PY.id=r.correlation_id; var q=pendLer(); if(q&&!q.pago){ q.ordem=PY.id; pendGrava(q); }   /* (ATEND-87) para achar a cobrança se a tela se perder */
+    PY.id=r.correlation_id; var q=pendLer(); if(q&&!q.pago){ if(q.ordem&&q.ordem!==PY.id) tdSolta(q); q.ordem=PY.id; pendGrava(q); }   /* (ATEND-87) para achar a cobrança se a tela se perder */
     pyEspera();
   });
 }
@@ -2995,8 +3058,8 @@ function fechaFazer(i,forma,partes,cartao){
   var desc=c.juntas?c.tit:c.mesa&&!ehSMM(c.mesa)&&!ehBalM(c.mesa)?'Mesa '+c.mesa:(c.nome||''), jun=c.juntas||undefined, esp=c.juntas?c.total:undefined;   /* (ATEND-49) conta já paga na maquininha: reenviar não cobra de novo */
   if(pj&&!partes){ forma=pj.forma; }
   else if(posForma(forma)&&!partes){
-    pendGrava({cli:CLI,t:Date.now(),rota:'/painel/atend-fechar',forma:forma,valor:c.total,desc:desc,corpo:{mesa:c.mesa,joia:c.joia,juntas:jun,esperado:esp,forma:forma,cartao:cartao||undefined}});
-    posCobra(forma,c.total,function(r){ if(r.ok){ POS.fech[pk]={forma:forma,tef:posTef(r)}; pendTef(POS.fech[pk].tef); fechaFazer(i,forma,null,cartao); } else { pendTira(); var e=$('fcErr'); if(e) e.textContent=r.cancelado?'':(r.msg||'Pagamento não aprovado.'); } },{joia:c.joia,ref:desc});
+    tdSolta(pendLer()); pendGrava({cli:CLI,t:Date.now(),rota:'/painel/atend-fechar',forma:forma,valor:c.total,desc:desc,corpo:{mesa:c.mesa,joia:c.joia,juntas:jun,esperado:esp,forma:forma,cartao:cartao||undefined}});
+    posCobra(forma,c.total,function(r){ if(r.ok){ POS.fech[pk]={forma:forma,tef:posTef(r)}; pendTef(POS.fech[pk].tef); fechaFazer(i,forma,null,cartao); } else { pendSolta(); var e=$('fcErr'); if(e) e.textContent=r.cancelado?'':(r.msg||'Pagamento não aprovado.'); } },{joia:c.joia,ref:desc});
     return;
   }
   var bOk=$('dvOk'); if(bOk){ bOk.disabled=true; bOk.textContent='Fechando…'; }
