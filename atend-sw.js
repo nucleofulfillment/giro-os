@@ -17,7 +17,8 @@ function redePrimeiro(req, prazo, outros) {
     var feito = false;
     var reserva = function (erro) { guardado(req, outros).then(function (r) { if (feito) return; if (r) { feito = true; ok(r); } else if (erro) { feito = true; falha(erro); } }); };
     var t = setTimeout(function () { reserva(null); }, prazo);
-    fetch(req).then(function (res) { clearTimeout(t); guarda(req, res); if (!feito) { feito = true; ok(res); } }, function (e) { clearTimeout(t); reserva(e); });
+    /* (ATEND-90) sempre confere com o site: sem isto o navegador entregava a cópia dele por até 10 minutos */
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(function (res) { clearTimeout(t); guarda(req, res); if (!feito) { feito = true; ok(res); } }, function (e) { clearTimeout(t); reserva(e); });
   });
 }
 self.addEventListener('fetch', function (e) {

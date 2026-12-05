@@ -3561,5 +3561,43 @@ if(TK) inicio(); else mostraLogin('');
 </script>
 <script src="nf-empresa.js?v=1"></script>
 <script src="nf-pdf.js?v=1"></script>
+<script>
+/* (ATEND-90) TELA NOVA: o app do computador (e a maquininha) fica aberto o dia inteiro e não pegava as publicações.
+   A tela pergunta ao site de tempos em tempos se há versão mais nova. Havendo, mostra o botão "Atualizar" e, se ninguém mexer
+   por 2 minutos e não houver nada no meio (janela aberta, pedido sendo montado, cobrança, campo em digitação), recarrega sozinha. */
+(function(){
+  var MINHA=Date.parse(document.lastModified)||0, NOVA=0, TOQUE=Date.now(), VIU=0, PARADO=120000;
+  ['pointerdown','keydown','input','touchstart','wheel'].forEach(function(e){ document.addEventListener(e,function(){ TOQUE=Date.now(); },true); });
+  function ocupada(){
+    var sh=document.getElementById('sh'), a=document.activeElement;
+    if(sh&&sh.style.display==='flex') return true;
+    if(document.getElementById('pyz')||document.querySelector('.bpd')||document.querySelector('video')) return true;
+    if(typeof CART!=='undefined'&&CART&&CART.length) return true;
+    if(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.value) return true;
+    return navigator.onLine===false;
+  }
+  function recarrega(){ try{ sessionStorage.setItem('at_tela',String(NOVA)); }catch(e){} location.reload(); }
+  function jaTentou(){ try{ return sessionStorage.getItem('at_tela')===String(NOVA); }catch(e){ return true; } }
+  function aviso(){
+    if(document.getElementById('telaNova')) return;
+    var b=document.createElement('button'); b.type='button'; b.id='telaNova'; b.textContent='🔄 Tela nova disponível · Atualizar';
+    b.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:76px;z-index:3000;border:0;border-radius:999px;background:#1C1C1E;color:#fff;font:inherit;font-weight:800;font-size:13.5px;padding:10px 16px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer';
+    b.onclick=function(){ if(typeof CART!=='undefined'&&CART&&CART.length&&!confirm('O pedido que está sendo montado vai ser perdido. Atualizar agora?')) return; recarrega(); };
+    document.body.appendChild(b);
+  }
+  function tenta(){ if(NOVA&&!jaTentou()&&!ocupada()&&Date.now()-TOQUE>=PARADO) recarrega(); }
+  function confere(){
+    if(!MINHA||!window.fetch) return; VIU=Date.now();
+    fetch(location.pathname+'?tela='+VIU,{method:'HEAD',cache:'no-store'}).then(function(r){
+      var t=r.ok?Date.parse(r.headers.get('Last-Modified')||''):0;
+      if(t&&t>MINHA+2000){ NOVA=t; aviso(); tenta(); }
+    }).catch(function(){});
+  }
+  setInterval(function(){ if(Date.now()-VIU>=180000) confere(); else tenta(); },30000);
+  document.addEventListener('visibilitychange',function(){ if(!document.hidden&&Date.now()-VIU>60000) confere(); });
+  setTimeout(confere,15000);
+  window.lfTela={confere:confere,tenta:tenta,parado:function(ms){ PARADO=ms; }};
+})();
+</script>
 </body>
 </html>
