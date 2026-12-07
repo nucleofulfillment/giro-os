@@ -5606,12 +5606,12 @@ function cancCarrega(){
   if(CANC.busy||!REAL||!DD_TOKEN) return; CANC.busy=1;
   fetch(DELTADIS_API+'/painel/food-cancelados',{headers:{'Authorization':'Bearer '+DD_TOKEN}}).then(function(r){ return r.json(); }).then(function(d){
     CANC.busy=0; CANC.t=Date.now(); if(!d||!d.ok) return; var antes=JSON.stringify(CANC.l); CANC.l=d.pedidos||[];
-    if(antes!==JSON.stringify(CANC.l)&&typeof PAG!=='undefined'&&PAG==='pedidos'&&FILTRO_PD==='cancelado') pintarPedidos();
+    var primeira=!CANC.ok; CANC.ok=1; if((primeira||antes!==JSON.stringify(CANC.l))&&typeof PAG!=='undefined'&&PAG==='pedidos') pintarPedidos();
   }).catch(function(){ CANC.busy=0; CANC.t=Date.now(); });
 }
 function cancHtml(busca){
-  if(Date.now()-CANC.t>15000) cancCarrega();
   var tem={}; PEDIDOS.forEach(function(q){ if(q.cmid) tem[q.cmid]=1; });
+  if(REAL&&!CANC.ok&&CANC.busy) return '<tr><td colspan="9"><div class="empty">Buscando os cancelados…</div></td></tr>';
   return CANC.l.filter(function(x){ return !tem['fd'+x.id]&&(!busca||(x.num+' '+x.itens+' '+x.nome+' mesa '+x.mesa+' '+x.motivo).toLowerCase().indexOf(busca)>=0); }).map(function(x){
     var onde=x.ap?'AP '+esc(x.ap):(x.modo==='mesa'?msLocal(x.mesa):esc(x.nome||'—'));
     return '<tr><td><b>#'+esc(x.num)+'</b><span class="ms-cut ms-it" title="'+esc(x.itens)+'">'+esc(x.itens)+'</span>'+(x.motivo?'<span class="ms-cut ms-ob">Motivo: '+esc(x.motivo)+(x.por?' · '+esc(x.por):'')+'</span>':'')+'</td><td>'+onde+'</td><td>'+(x.modo==='mesa'?'LOCAL':'Cardápio')+'</td><td>'+msQuando(x.criado)+'</td><td>—</td><td><span class="badge b-nu">Cancelado</span></td><td>'+moeda(x.total)+'</td><td>—</td><td style="white-space:nowrap">'+(pdDono()?'<button class="pd-ic" title="Excluir de vez" onclick="msExcluir(\''+esc(x.id)+'\')">🗑</button>':'')+'</td></tr>';
@@ -5689,6 +5689,7 @@ function pintarPedidos(){
   var stAll=REAL?['todos','coletado','em rota','devolvido','entregue','cancelado']:['todos','aguardando','em rota','tratativa','entregue'],i,j,cont={};
   for(i=0;i<stAll.length;i++) cont[stAll[i]]=0;
   for(j=0;j<PEDIDOS.length;j++){ var pc=PEDIDOS[j]; if(FILTRO_TR && pc.tr!==FILTRO_TR) continue; if(!passaData(pc)) continue; if(pc.st!=='cancelado') cont.todos++; if(cont[pc.st]!=null) cont[pc.st]++; }
+  if(REAL){ if(Date.now()-CANC.t>15000) cancCarrega(); var temC={}; PEDIDOS.forEach(function(q){ if(q.cmid) temC[q.cmid]=1; }); cont.cancelado+=CANC.l.filter(function(x){ return !temC['fd'+x.id]; }).length; }
   var ocSel=el('pd-ocor'), ocAtual=ocSel.value, ocCont={}, ocN=0, ocH='';
   for(j=0;j<PEDIDOS.length;j++){ var po=PEDIDOS[j]; if(FILTRO_TR && po.tr!==FILTRO_TR) continue; if(!passaData(po)) continue; if(po.obs && po.obs!=='em aberto' && po.st!=='entregue' && po.st!=='cancelado'){ ocCont[po.obs]=(ocCont[po.obs]||0)+1; } }
   var ocLista=Object.keys(ocCont).sort(function(a,b){return ocCont[b]-ocCont[a];}), nSemNum=0, nSemRua=0;

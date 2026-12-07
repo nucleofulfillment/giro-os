@@ -1085,6 +1085,7 @@ function comDet(i){
     +'<div class="cdl">'+lista+'</div>'
     +ctBotao(c,q,' style="margin:10px 0 4px"')
     +(c.servico>0?'<div style="display:flex;justify-content:space-between;font-size:14px;color:var(--mu2);padding:8px 0"><span>Serviço do garçom</span><b>'+brl(c.servico)+'</b></div>':'')
+    +(c.frete>0?'<div style="display:flex;justify-content:space-between;font-size:14px;color:var(--mu2);padding:8px 0"><span>Taxa de entrega</span><b>'+brl(c.frete)+'</b></div>':'')
     +(c.tirados&&c.tirados.length?'<div class="cdt"><b>Removidos desta conta</b>'+c.tirados.map(function(t){ return '<div><s>'+esc(String(t.qtd).replace('.',','))+'× '+esc(t.nome)+'</s> '+esc(t.motivo||'')+' · '+hrBR(t.criado)+(t.por?' · '+esc(t.por):'')+'</div>'; }).join('')+'</div>':'')
     +'<div class="cdh2" id="cdH">Toque no item para ver hora, quem lançou e observações.</div>'
     +'<button type="button" class="cdm" id="cdM">▼ Tem mais itens abaixo</button>'
@@ -1119,11 +1120,32 @@ function endAcha(l,e){ for(var i=0;i<l.length;i++) if(endIgual(l[i],e)) return i
 function endLista(l,sel,fn){ if(!l.length) return ''; return '<div class="ends"><span class="dsl" style="margin-top:0">Endereço do cliente</span>'+l.map(function(e,i){ return '<button type="button" class="'+(sel===i?'on':'')+'" aria-pressed="'+(sel===i)+'" onclick="'+fn+'('+i+')"><i></i><span><small style="text-transform:uppercase;letter-spacing:.4px;font-weight:800">'+(i?'Secundário':'Principal')+'</small>'+esc(destEnd(e))+(e.ref?'<small>Ref.: '+esc(e.ref)+'</small>':'')+'</span></button>'; }).join('')+'<button type="button" class="nv'+(sel<0?' on':'')+'" aria-pressed="'+(sel<0)+'" onclick="'+fn+'(-1)">+ Novo endereço de entrega</button></div>'; }
 function endGuardaHtml(on,acao){ return '<label class="endg"><input type="checkbox" id="endG" '+(on?'checked':'')+' onchange="'+acao+'"> Guardar este endereço no cadastro do cliente</label>'; }
 var END_CAMPOS=['rua','numero','compl','bairro','ref'];
+/* ── (ATEND-98) TAXA DE ENTREGA: vem das regras do painel (rua, bairro ou CEP) e o caixa pode trocar (Worker 444) ── */
+function taxaOn(){ return !!(D&&D.cfg&&D.cfg.frete); }
+function taxaNorm(v){ return semAcento(String(v||'')).replace(/\s+/g,' ').trim(); }
+function taxaNomes(v){ return String(v||'').split(/[;\n,]/).map(taxaNorm).filter(Boolean); }
+function taxaRegra(e,sub){
+  var f=(D&&D.cfg&&D.cfg.frete)||{}, l=f.regras||[], rua=taxaNorm(e.rua), bai=taxaNorm(e.bairro), a=null;
+  if(!l.length) return {ativo:0,ok:true,valor:0};
+  l.forEach(function(r){ if(!a&&r.tipo==='rua'&&rua&&taxaNomes(r.txt).some(function(n){ return rua.indexOf(n)>=0; })) a=r; });
+  l.forEach(function(r){ if(!a&&r.tipo==='bairro'&&bai&&taxaNomes(r.txt).indexOf(bai)>=0) a=r; });
+  if(!a) return {ativo:1,ok:false,valor:0};
+  return {ativo:1,ok:true,valor:f.gratis>0&&sub>=f.gratis?0:Number(a.valor)||0,nome:a.nome||''};
+}
+function taxaNum(v){ var n=parseFloat(String(v||'').replace(/[^0-9,.]/g,'').replace(',','.')); return n>=0&&n<=999?Math.round(n*100)/100:0; }
+function taxaTxt(v){ return v>0?v.toFixed(2).replace('.',','):''; }
+function taxaDica(r){ return !r.ativo?'Nenhuma taxa cadastrada no painel. Digite o valor se for cobrar.':r.ok?(r.valor>0?'Taxa do painel'+(r.nome?': '+r.nome:''):'Entrega grátis pela regra do painel.'):'Bairro sem taxa cadastrada. Digite o valor.'; }
+function dnTaxa(){ var n=dnAtual(); return n.taxaMan?taxaNum(n.taxa):taxaRegra(n,cartTot()).valor; }
+function freteCart(){ if(!taxaOn()) return 0; var d=dnVal(); return d&&d.tipo==='entrega'?d.taxa||0:0; }
+function cartTotal(){ var s=cartTot(); return Math.round((s+srvVal(s)+freteCart())*100)/100; }
+/* a taxa e o botão de enviar acompanham o que está sendo digitado */
+function dnTaxaPinta(){ var n=dnAtual(), e=$('dnTx'); if(e&&!n.taxaMan&&document.activeElement!==e) e.value=taxaTxt(dnTaxa()); var d=$('dnTxD'); if(d) d.textContent=n.taxaMan?'Valor digitado por você.':taxaDica(taxaRegra(n,cartTot())); var b=$('pBt'); if(b&&b.textContent.indexOf(' · R$')>=0) b.textContent=b.textContent.slice(0,b.textContent.lastIndexOf(' · R$'))+' · '+brl(cartTotal()); }
+function dnTaxaDigita(v){ var n=dnAtual(); n.taxa=v; n.taxaMan=true; dnTaxaPinta(); }
 /* pedido novo */
 function dnPoe(n,e){ END_CAMPOS.forEach(function(c){ n[c]=e?(e[c]||''):''; }); }
 function dnPrefere(n,i){ if(!i) return; if(!n.fone&&i.fone) n.fone=i.fone; if(n.esc!==undefined) return; if(!i.ends.length){ n.esc=-1; return; } if(n.rua){ n.esc=endAcha(i.ends,n); return; } n.esc=0; dnPoe(n,i.ends[0]); }
 function dnPinta(){ var b=$('dnBx'); if(!b) return; var a=document.activeElement, id=a&&b.contains(a)?a.id:''; b.innerHTML=dnDentro(); if(id&&$(id)&&$(id).offsetParent) $(id).focus(); }
-function dnEnd(i){ var n=dnAtual(), inf=ENDC[COM.joia]; if(!inf) return; if(i<0){ if(n.esc>=0) dnPoe(n,null); n.esc=-1; } else { n.esc=i; dnPoe(n,inf.ends[i]); } var e=$('pErr'); if(e&&/rua/.test(e.textContent)) e.textContent=''; dnPinta(); if(i<0&&$('dnRua')&&window.matchMedia('(pointer:fine)').matches) $('dnRua').focus(); }
+function dnEnd(i){ var n=dnAtual(), inf=ENDC[COM.joia]; if(!inf) return; n.taxaMan=false; if(i<0){ if(n.esc>=0) dnPoe(n,null); n.esc=-1; } else { n.esc=i; dnPoe(n,inf.ends[i]); } var e=$('pErr'); if(e&&/rua/.test(e.textContent)) e.textContent=''; dnPinta(); dnTaxaPinta(); if(i<0&&$('dnRua')&&window.matchMedia('(pointer:fine)').matches) $('dnRua').focus(); }
 function dnCarrega(){ var j=COM.joia, n=dnAtual(); if(!j||n.tipo!=='entrega'||dnConta()) return; if(ENDC[j]){ dnPrefere(n,ENDC[j]); dnPinta(); } var antes=JSON.stringify(ENDC[j]||null); endBusca(j,function(i){ if(COM.joia!==j||dnAtual()!==n||n.tipo!=='entrega') return; if(JSON.stringify(i)===antes) return; if(n.esc>=0){ var k=n.rua?endAcha(i.ends,n):-1; n.esc=k<0?undefined:k; if(k<0) dnPoe(n,null); } dnPrefere(n,i); dnPinta(); }); }
 /* ── (ATEND-78) entrega ou retirada escolhida ao gerar o pedido ── */
 var DN={k:'',tipo:''};
@@ -1136,21 +1158,22 @@ function dnDentro(){
   var ja=dnConta();
   if(ja) return '<div class="dnja'+(ja.tipo==='retirada'?' r':'')+'">'+(ja.tipo==='retirada'?'🛍️ Esta conta está para RETIRAR NO BALCÃO':'🛵 Esta conta é para ENTREGA: '+esc(destEnd(ja)))+'</div>';
   var n=dnAtual(), bt=function(t,rot){ return '<button type="button" class="'+(n.tipo===t?'on':'')+(t==='retirada'?' r':'')+'" onclick="dnSel(\''+t+'\')">'+rot+'</button>'; };
-  var cp=function(c,id,rot,extra,cls){ return destCampo(id,rot,n[c],'oninput="DN.'+c+'=this.value" '+extra,cls); };
+  var cp=function(c,id,rot,extra,cls){ return destCampo(id,rot,n[c],'oninput="DN.'+c+'=this.value; dnTaxaPinta()" '+extra,cls); };
   var h='<label class="l">Para onde vai?</label><div class="dnb">'+bt('','No local')+bt('entrega','🛵 Entrega')+bt('retirada','🛍️ Retirada')+'</div>';
   if(!n.tipo) return h;
   h+=cp('nome','dnNome',n.tipo==='retirada'?'Quem vai retirar (se quiser)':'Nome do cliente','maxlength="60"')+cp('fone','dnFone','Celular','maxlength="20" inputmode="tel"');
   if(n.tipo==='entrega'){
     var inf=COM.joia?ENDC[COM.joia]:null, l=inf?inf.ends:[], novo=!l.length||!(n.esc>=0);
     h+=endLista(l,n.esc>=0?n.esc:-1,'dnEnd')+'<div id="dnEc"'+(novo?'':' style="display:none"')+'><div class="dsg">'+cp('rua','dnRua','Rua','maxlength="90"','m')+cp('numero','dnNum','Número','maxlength="15"')+'</div><div class="dsg">'+cp('compl','dnComp','Complemento (ap, bloco)','maxlength="40"')+cp('bairro','dnBai','Bairro','maxlength="40"')+'</div>'+cp('ref','dnRef','Ponto de referência','maxlength="80"')+(inf?endGuardaHtml(n.guardar!==false,'dnAtual().guardar=this.checked'):'')+'</div>';
+    if(taxaOn()) h+=destCampo('dnTx','Taxa de entrega (R$)',n.taxaMan?n.taxa:taxaTxt(dnTaxa()),'maxlength="7" inputmode="decimal" placeholder="0,00" oninput="dnTaxaDigita(this.value)"')+'<div id="dnTxD" style="font-size:13px;color:var(--mu2);font-weight:700;margin-top:4px">'+esc(n.taxaMan?'Valor digitado por você.':taxaDica(taxaRegra(n,cartTot())))+'</div>';
   }
   return h;
 }
-function dnSel(t){ var n=dnAtual(); n.tipo=t; if(t&&n.nome===undefined&&COM.joia&&COM.nome) n.nome=COM.nome; var b=$('dnBx'); if(b) b.innerHTML=dnDentro(); var e=$('pErr'); if(e&&/rua/.test(e.textContent)) e.textContent=''; if(t){ var c=$(t==='entrega'&&n.nome?'dnFone':'dnNome'); if(c&&window.matchMedia('(pointer:fine)').matches) c.focus(); } if(t==='entrega') dnCarrega(); }
+function dnSel(t){ var n=dnAtual(); n.tipo=t; if(t&&n.nome===undefined&&COM.joia&&COM.nome) n.nome=COM.nome; var b=$('dnBx'); if(b) b.innerHTML=dnDentro(); var e=$('pErr'); if(e&&/rua/.test(e.textContent)) e.textContent=''; if(t){ var c=$(t==='entrega'&&n.nome?'dnFone':'dnNome'); if(c&&window.matchMedia('(pointer:fine)').matches) c.focus(); } if(t==='entrega') dnCarrega(); dnTaxaPinta(); }
 function dnVal(){
   if(dnConta()) return null; var n=dnAtual(); if(!n.tipo) return null;
   var o={tipo:n.tipo},t=function(v){ return String(v||'').trim(); }; o.nome=t(n.nome); o.fone=t(n.fone);
-  if(n.tipo==='entrega'){ o.rua=t(n.rua); o.numero=t(n.numero); o.compl=t(n.compl); o.bairro=t(n.bairro); o.ref=t(n.ref); if(COM.joia&&ENDC[COM.joia]&&!(n.esc>=0)&&n.guardar!==false&&o.rua) o.guardar=1; }
+  if(n.tipo==='entrega'){ o.rua=t(n.rua); o.numero=t(n.numero); o.compl=t(n.compl); o.bairro=t(n.bairro); o.ref=t(n.ref); if(taxaOn()) o.taxa=dnTaxa(); if(COM.joia&&ENDC[COM.joia]&&!(n.esc>=0)&&n.guardar!==false&&o.rua) o.guardar=1; }
   return o;
 }
 function dnOk(){ var d=dnVal(); if(!d||d.tipo!=='entrega'||d.rua||!$('dnRua')) return true; var e=$('pErr'); if(e) e.textContent='Escreva a rua da entrega.'; if($('dnEc')) $('dnEc').style.display=''; $('dnRua').scrollIntoView({block:'center'}); $('dnRua').focus(); return false; }
@@ -1164,7 +1187,7 @@ function epPergunta(j){
     dnSel('entrega'); EP=1; foco('#epOk');
   });
 }
-function epConfirma(){ if(!dnOk()) return; var n=dnAtual(); EP=0; fecha(); if(n.tipo) toast(n.tipo==='retirada'?'Pedido para retirada':'Entrega: '+destEnd(n)); }
+function epConfirma(){ if(!dnOk()) return; var n=dnAtual(); EP=0; fecha(); if(n.tipo) toast(n.tipo==='retirada'?'Pedido para retirada':'Entrega: '+destEnd(n)+(freteCart()>0?' · taxa '+brl(freteCart()):'')); }
 function epNao(){ dnAtual().tipo=''; EP=0; fecha(); }
 /* ── (ATEND-78) entrega e retirada na conta aberta ── */
 var DS=null;
@@ -1180,33 +1203,37 @@ function destCampo(id,rot,v,extra,cls){ return '<div'+(cls?' class="'+cls+'"':''
 function destForm(k,tipo){
   var i=comIdx(k); if(i<0){ toast('Essa conta não está mais aberta.'); return; }
   var c=COMS[i], d=c.destino||{}, ret=tipo==='retirada', nome=d.nome||(/^(Cliente Balc|Sem mesa|Mesa |Cart|Balc)/i.test(c.nome||'')?'':c.nome||'');
-  DS={k:k,tipo:tipo,joia:c.joia?String(c.joia):'',atual:d.tipo==='entrega'?d:null,esc:-1,guardar:true,mexeu:false};
+  DS={k:k,tipo:tipo,joia:c.joia?String(c.joia):'',atual:d.tipo==='entrega'?d:null,esc:-1,guardar:true,mexeu:false,taxaMan:d.tipo==='entrega',sub:Math.round((c.total-(c.frete||0)-(c.servico||0))*100)/100};
   var h=(ret?'<div style="margin:8px 0 0;font-size:15px">O cliente vai buscar no balcão. A comanda sai com o aviso <b>PARA RETIRAR NO BALCÃO</b>.</div>':'')
     +destCampo('dsNome',ret?'Quem vai retirar (se quiser)':'Nome do cliente',nome,'maxlength="60"')
     +destCampo('dsFone','Celular',d.fone,'maxlength="20" inputmode="tel"')
     +(ret?'':'<div id="dsEnds"></div><div id="dsEc"><div class="dsg">'+destCampo('dsRua','Rua',d.rua,'maxlength="90"','m')+destCampo('dsNum','Número',d.numero,'maxlength="15"')+'</div>'
       +'<div class="dsg">'+destCampo('dsComp','Complemento (ap, bloco)',d.compl,'maxlength="40"')+destCampo('dsBai','Bairro',d.bairro,'maxlength="40"')+'</div>'
-      +destCampo('dsRef','Ponto de referência',d.ref,'maxlength="80"')+'<div id="dsGd"></div></div>')
+      +destCampo('dsRef','Ponto de referência',d.ref,'maxlength="80"')+'<div id="dsGd"></div></div>'+(taxaOn()?destCampo('dsTx','Taxa de entrega (R$)',d.tipo==='entrega'?taxaTxt(Number(d.taxa!==undefined?d.taxa:c.frete)||0):'','maxlength="7" inputmode="decimal" placeholder="0,00" oninput="DS.taxaMan=true"')+'<div id="dsTxD" style="font-size:13px;color:var(--mu2);font-weight:700;margin-top:4px"></div>':''))
     +'<div class="er" id="dsEr"></div>';
   folha(ret?'Pedido para retirada':'Endereço de entrega',h,'<button type="button" class="bt g" id="dsOk" style="margin:0 0 8px" onclick="destSalvar()">'+(ret?'Marcar para retirada e imprimir':'Salvar e imprimir')+'</button><button type="button" class="bt s" style="margin:0" onclick="destVolta()">Voltar para a conta</button>');
+  if(!ret&&taxaOn()){ ['dsRua','dsBai'].forEach(function(id){ $(id).addEventListener('input',function(){ DS.taxaMan=false; dsTaxaPinta(); }); }); dsTaxaPinta(); }
   if(!ret&&DS.joia){ var meu=DS; ['dsRua','dsNum','dsComp','dsBai','dsRef'].forEach(function(id){ $(id).addEventListener('input',function(){ meu.mexeu=true; }); });
     if(ENDC[DS.joia]) dsMostra(ENDC[DS.joia],true); endBusca(DS.joia,function(i){ if(DS===meu&&$('dsEnds')) dsMostra(i,!meu.mexeu); }); }
 }
+function dsTaxaPinta(){ var e=$('dsTx'); if(!e||DS.taxaMan) return; var r=taxaRegra({rua:destVal('dsRua'),bairro:destVal('dsBai')},DS.sub); e.value=taxaTxt(r.valor); $('dsTxD').textContent=taxaDica(r); }
 /* (ATEND-82) lista de endereços na conta: escolher=true marca o que já está na conta (ou o principal) */
 function dsPoe(e){ var ids={rua:'dsRua',numero:'dsNum',compl:'dsComp',bairro:'dsBai',ref:'dsRef'}; END_CAMPOS.forEach(function(c){ $(ids[c]).value=e?(e[c]||''):''; }); }
 function dsMostra(i,escolher){
   var f=$('dsFone'); if(f&&!f.value&&i.fone) f.value=i.fone;
+  setTimeout(function(){ if($('dsTx')) dsTaxaPinta(); },0);
   if(escolher){ if(DS.atual){ DS.esc=endAcha(i.ends,DS.atual); } else if(i.ends.length){ DS.esc=0; dsPoe(i.ends[0]); } else { DS.esc=-1; } }
   else DS.esc=-1;
   dsPinta(i);
 }
 function dsPinta(i){ $('dsEnds').innerHTML=endLista(i.ends,DS.esc,'dsEnd'); $('dsEc').style.display=DS.esc>=0?'none':''; $('dsGd').innerHTML=endGuardaHtml(DS.guardar,'DS.guardar=this.checked'); }
-function dsEnd(k){ var i=ENDC[DS.joia]; if(!i) return; if(k<0){ if(DS.esc>=0) dsPoe(null); } else dsPoe(i.ends[k]); DS.esc=k; DS.mexeu=true; $('dsEr').textContent=''; dsPinta(i); if(k<0&&window.matchMedia('(pointer:fine)').matches) $('dsRua').focus(); }
+function dsEnd(k){ var i=ENDC[DS.joia]; if(!i) return; if(k<0){ if(DS.esc>=0) dsPoe(null); } else dsPoe(i.ends[k]); DS.esc=k; DS.mexeu=true; DS.taxaMan=false; dsTaxaPinta(); $('dsEr').textContent=''; dsPinta(i); if(k<0&&window.matchMedia('(pointer:fine)').matches) $('dsRua').focus(); }
 function destVolta(){ var i=DS?comIdx(DS.k):-1; if(i<0){ fecha(); return; } comDet(i); }
 function destVal(id){ var e=$(id); return e?e.value.trim():''; }
 function destSalvar(){
   var i=comIdx(DS.k); if(i<0){ fecha(); toast('Essa conta não está mais aberta.'); return; }
   var d={tipo:DS.tipo,nome:destVal('dsNome'),fone:destVal('dsFone'),rua:destVal('dsRua'),numero:destVal('dsNum'),compl:destVal('dsComp'),bairro:destVal('dsBai'),ref:destVal('dsRef')};
+  if(d.tipo==='entrega'&&$('dsTx')) d.taxa=taxaNum($('dsTx').value);
   if(d.tipo==='entrega'&&!d.rua){ $('dsEr').textContent='Escreva a rua da entrega.'; if($('dsEc')) $('dsEc').style.display=''; $('dsRua').focus(); return; }
   if(d.tipo==='entrega'&&DS.joia&&ENDC[DS.joia]&&DS.esc<0&&DS.guardar) d.guardar=1;
   var b=$('dsOk'), txt=b.textContent; b.disabled=true; b.textContent='Salvando…'; $('dsEr').textContent='';
@@ -1236,7 +1263,7 @@ function destAplica(p){
   if(!d) return p;
   var o={},k; for(k in p) o[k]=p[k];
   var quem=[d.nome,d.fone].filter(Boolean).join(' - ');
-  o.obs=[(d.tipo==='retirada'?'*** PARA RETIRAR NO BALCAO *** '+quem:'*** ENTREGA *** '+(quem?quem+' | ':'')+'ENTREGAR EM: '+destEnd(d)+(d.ref?' (Ref: '+d.ref+')':'')),p.obs].filter(Boolean).join(' | ');
+  o.obs=[(d.tipo==='retirada'?'*** PARA RETIRAR NO BALCAO *** '+quem:'*** ENTREGA *** '+(quem?quem+' | ':'')+'ENTREGAR EM: '+destEnd(d)+(d.ref?' (Ref: '+d.ref+')':'')+(d.taxa>0?' | TAXA DE ENTREGA: R$ '+taxaTxt(Number(d.taxa)):'')),p.obs].filter(Boolean).join(' | ');
   if(!o.mesa||ehBalM(o.mesa)||ehSMM(o.mesa)){ if(!o.joia&&(d.nome||/^(cliente balc|sem mesa|mesa |cart|balc)/i.test(o.nome||''))) o.nome=''; o.mesa=''; o.modo=''; o.joia=d.tipo==='retirada'?'RETIRADA':'ENTREGA'; }
   return o;
 }
@@ -1902,7 +1929,7 @@ function nfcChipPinta(){ var b=$('nfcChip'); if(b){ var ok=nfcOk()&&!nfcNew(), o
 function nfcChipToggle(){ NFCG=!nfcOn(); nfcChipPinta(); var l=$('nfcG'); if(l) l.checked=nfcOn(); toast(nfcOn()?(nfcNew()?'O pedido será gravado no cartão':'Ao finalizar, o sistema pede o cartão NFC'):'Cartão NFC desligado'); }
 function nfcToggle(on){
   NFCG=!!on; try{ nfcChipPinta(); }catch(e){}
-  var b=$('pBt'); if(!b) return; var tot=Math.round((cartTot()+srvVal(cartTot()))*100)/100, ac, tx;
+  var b=$('pBt'); if(!b) return; var tot=cartTotal(), ac, tx;
   if(nfcGrav()){ ac='nfcGravar'; tx='Gravar no cartão'; }
   else if(NFCG&&nfcOk()){ ac='fcCartaoNfc'; tx='Gravar no cartão'; }
   else if(cobraHora()){ ac='fcEscolher'; tx='Fechar comanda'; }
@@ -1973,7 +2000,7 @@ function abreCarrinho(){
   if(PRAIA) h+='<div id="pFotoBx"></div><label class="l">📍 Observação do local (opcional)</label><input class="inp" id="pRef" maxlength="140" placeholder="Ex.: guarda-sol azul, 2ª fileira" value="'+esc(GEO.ref||'')+'" oninput="GEO.ref=this.value">';
   if(chamarAtivo()) h+='<label class="l">Nome para chamar (opcional)</label><input class="inp" id="pNome" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Ex.: Ana, boné azul" value="'+esc(CHAMAR)+'" oninput="CHAMAR=this.value">';
   h+='<label class="l">Observação do pedido (cozinha)</label><input class="inp" id="pObs" maxlength="300">'+(PRAIA?'<div id="pGps" style="margin-top:12px">'+praiaGpsTxt()+'</div>':'')+'<div class="er" id="pErr"></div>';
-  var totC=Math.round((cartTot()+srvVal(cartTot()))*100)/100, hj=cobraHora()&&!ehBalM(COM.mesa);   /* (386) na comanda da balança o item entra na conta: o cliente paga tudo no balcão */
+  var totC=cartTotal(), hj=cobraHora()&&!ehBalM(COM.mesa);   /* (386) na comanda da balança o item entra na conta: o cliente paga tudo no balcão */
   var smP2=PRAIA&&COM.sm, pd=PRAIA&&hj&&(!COM.avulso||COM.sm);   /* entrega na praia: primeiro gera o pedido, cobra depois na comanda */
   folha('Pedido · '+(COM.sm?'Sem mesa':ehSMM(COM.mesa)?smTit(COM.mesa):ehBalM(COM.mesa)?'Comanda '+String(COM.mesa).slice(3)+(COM.entMesa?' · Mesa '+COM.entMesa:''):COM.avulso?'Cliente Balcão':[(COM.mesa?(COM.modo==='balcao'?'Balcão ':'Mesa ')+COM.mesa:''),COM.joia].filter(Boolean).join(' · ')),h,'<button class="bt" id="pBt" style="margin:0" onclick="'+(nfcGrav()?'copoOk(nfcGravar)':hj&&!pd?'copoOk('+(nfcOn()&&nfcOk()?'fcCartaoNfc':'fcEscolher')+')':'copoOk(enviaPedido)')+'">'+(nfcGrav()?'Gravar no cartão':hj&&!pd?(nfcOn()&&nfcOk()?'Gravar no cartão':'Fechar comanda'):(COM.avulso&&!smP2?'Finalizar pedido':'Enviar para a cozinha'))+' · '+brl(totC)+'</button>'+(pd?'<button class="bt g" style="margin:8px 0 0;width:100%" onclick="copoOk(fcEscolher)">Cobrar agora</button>':'')+(PRAIA&&(!COM.avulso||COM.sm)?'<button class="bt s" style="margin:8px 0 0;width:100%" onclick="fotoLocalTirar(\'cart\')">📷 Foto do local</button>':'')); foco('#pBt'); fotoLocalBx(); dnCarrega();
 }
@@ -2229,16 +2256,16 @@ function fcEscolher(){
   if(FC.tef){ toast('O pagamento já foi aprovado na maquininha. Toque em Enviar o pedido.'); return; }
   if($('pObs')){ FC.obs=$('pObs').value; FC.copos=coposVal(); }   /* (250) voltando de outra tela, a observação e os copos ficam */
   FC.imp=true;
-  var tot=Math.round((cartTot()+srvVal(cartTot()))*100)/100, h='<div style="font-size:15px;margin:4px 0 10px">Total <b style="font-size:22px;color:var(--pri)">'+brl(tot)+'</b></div><div class="sec">Forma de pagamento</div>';
+  var tot=cartTotal(), h='<div style="font-size:15px;margin:4px 0 10px">Total <b style="font-size:22px;color:var(--pri)">'+brl(tot)+'</b></div><div class="sec">Forma de pagamento</div>';
   (D.cfg.cartao_tipo?['credito','debito']:['cartao']).concat(['pix','dinheiro'],COM.joia&&marcarOk()?['marcar']:[]).forEach(function(f){ var x=FC_FORMAS[f]; h+='<button type="button" class="pgop" onclick="fcResumo(\''+f+'\')"><span class="ic">'+x[0]+'</span><span class="n"><b>'+x[1]+'</b><small>'+x[2]+'</small></span><span class="ch">›</span></button>'; });
   if(ccpLigado()){ var xc=FC_FORMAS.cartao_cliente; h+='<button type="button" class="pgop" onclick="ccpAbrir(function(c){ FC.cartao=c.uid; FC.cartaoInfo=c; fcResumo(\'cartao_cliente\'); },fcEscolher)"><span class="ic">'+xc[0]+'</span><span class="n"><b>'+xc[1]+'</b><small>'+xc[2]+'</small></span><span class="ch">›</span></button>'; }   /* (276) */
   if(D.cfg.dividir){ var xm=FC_FORMAS.misto; h+='<button type="button" class="pgop" onclick="fcDividir()"><span class="ic">'+xm[0]+'</span><span class="n"><b>'+xm[1]+'</b><small>'+xm[2]+'</small></span><span class="ch">›</span></button>'; }
   folha('Fechar comanda',h,'<button class="bt s" style="margin:0" onclick="abreCarrinho()">Voltar ao pedido</button>');
 }
-function fcDividir(){ var tot=Math.round((cartTot()+srvVal(cartTot()))*100)/100; dvAbrir(tot,'Dividir o pagamento',function(ps){ FC.partes=ps; fcResumo('misto'); },fcEscolher,FC.partes); }
+function fcDividir(){ var tot=cartTotal(); dvAbrir(tot,'Dividir o pagamento',function(ps){ FC.partes=ps; fcResumo('misto'); },fcEscolher,FC.partes); }
 function fcResumo(forma){
   if(!FC.tef) FC.geo=null; FC.forma=forma; fecha(); fcFechaTela();
-  var sub=cartTot(), sv=srvVal(sub), tot=Math.round((sub+sv)*100)/100, x=FC_FORMAS[forma]||['','',''], n=0, li='';
+  var sub=cartTot(), sv=srvVal(sub), tot=cartTotal(), x=FC_FORMAS[forma]||['','',''], n=0, li='';
   CART.forEach(function(i){ n+=i.qty; var d=descItem(i,0); li+='<div class="rzi"><b>'+i.qty+'x '+esc(i.nome)+(d?'<small>'+esc(d)+'</small>':'')+'</b><span>'+brl(i.unit*i.qty)+'</span></div>'; });
   var quem=COM.sm?'Sem mesa':ehSMM(COM.mesa)?smTit(COM.mesa):COM.avulso||ehBalM(COM.mesa)?'Cliente Balcão':[COM.nome?esc(COM.nome):'',COM.joia?pill(COM.joia):'',COM.mesa?'Mesa '+esc(COM.mesa):''].filter(Boolean).join(' · ');
   var d=document.createElement('div'); d.id='rz';
@@ -2336,7 +2363,7 @@ function fcPed(){ return {num:0,sub:0,destino:dnVal()||undefined,mesa:COM.mesa||
 function fcConfirma(){
   var b=$('rzOk'); if(!b||b.disabled) return;
   if(posForma(FC.forma)&&!FC.tef){   /* (ATEND-49) cobra na maquininha; aprovado, envia o pedido já pago */
-    FC.geo=praiaGeo(); var vt=Math.round((cartTot()+srvVal(cartTot()))*100)/100; b.disabled=true; $('rzErr').textContent='';
+    FC.geo=praiaGeo(); var vt=cartTotal(); b.disabled=true; $('rzErr').textContent='';
     var ref=COM.mesa&&!ehSMM(COM.mesa)&&!ehBalM(COM.mesa)?'Mesa '+COM.mesa:(COM.nome||'');
     tdSolta(pendLer()); pendGrava({cli:CLI,t:Date.now(),rota:'/painel/atend-pedido',forma:FC.forma,valor:vt,desc:ref,corpo:fcCorpo(),ped:FC.imp?fcPed():null,semMesa:COM.sm?1:0});
     posCobra(FC.forma,vt,function(r){ b.disabled=false; if(r.ok){ FC.tef=posTef(r); pendTef(FC.tef); b.textContent='Enviar o pedido (já pago ✓)'; fcConfirma(); } else pendSolta(), $('rzErr').textContent=r.cancelado?'':(r.msg||'Pagamento não aprovado.'); },{joia:COM.joia,ref:ref});
