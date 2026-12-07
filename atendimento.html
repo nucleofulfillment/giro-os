@@ -1417,6 +1417,11 @@ var SUGS=[], _dj=0, CLIS=null;
 function foneQ(q){ q=String(q||'').trim(); if(!/^[\d\s()+.\-]+$/.test(q)) return ''; var d=q.replace(/\D/g,''); return d.length>=8&&d.length<=14?d:''; }
 function ehJoia(j){ return !!(CLIS&&CLIS.some(function(c){ return String(c[0])===j; })); }
 var TELOK='';   /* número do cliente escolhido na lista: não é tratado como telefone */
+/* (ATEND-95) FINAL DO WHATSAPP: de 4 a 7 dígitos acham quem tem o telefone terminado assim (o telefone vem na lista guardada, Worker 442) */
+function foneFim(q){ q=String(q||'').trim(); if(!/^[\d\s\-]+$/.test(q)) return ''; var d=q.replace(/\D/g,''); return d.length>=4&&d.length<=7?d:''; }
+function foneTem(f,fim){ return !!fim&&String(f||'').replace(/\D/g,'').slice(-fim.length)===fim; }
+function porFim(fim){ return (CLIS||[]).filter(function(c){ return foneTem(c[2],fim); }).slice(0,40).map(function(c){ return {joia:c[0],nome:c[1],fone:c[2]}; }); }
+function foneBR(f){ var d=String(f||'').replace(/\D/g,''); if(d.length>=12&&d.indexOf('55')===0) d=d.slice(2); if(d.length===11) return '('+d.slice(0,2)+') '+d.slice(2,7)+'-'+d.slice(7); if(d.length===10) return '('+d.slice(0,2)+') '+d.slice(2,6)+'-'+d.slice(6); return String(f||''); }
 function achaFone(tel){
   var er=$('idErr'), q=$('iJoia').value.trim(); er.textContent=''; clearTimeout(_dj);
   return api('/painel/atend-clientes?q='+encodeURIComponent(tel)).then(function(d){
@@ -1430,8 +1435,8 @@ function digJoia(){
   clearTimeout(_dj); COM.nome=''; COM.bloq=false; COM.liberar=false; $('joiaInfo').innerHTML=''; var q=$('iJoia').value.trim(); if(!q){ $('sugs').innerHTML=''; AUTOJ=''; linkJoia(''); return; }
   var tel=foneQ(q); if(tel&&ehJoia(tel)) tel='';
   if(tel){ SUGS=[]; $('sugs').innerHTML=''; }
-  if(CLIS&&!tel){ var ql=semAcento(q).split(' '), num=/^\d+$/.test(q), r=[]; for(var i=0;i<CLIS.length&&r.length<40;i++){   /* (232) até 40 nomes, a lista rola */ var c=CLIS[i], nn=num?'':semAcento(c[1]); if(num?String(c[0])===q:ql.every(function(w){ return nn.indexOf(w)>=0; })) r.push({joia:c[0],nome:c[1]}); } return mostraSugs(r,true); }   /* (230) nome sem acento */
-  _dj=setTimeout(function(){ api('/painel/atend-clientes?q='+encodeURIComponent(tel||q)).then(function(d){ if($('iJoia').value.trim()!==q) return; mostraSugs((d.clientes||[]).filter(function(c){ return tel||!/^\d+$/.test(q)||String(c.joia)===q; }),!!(tel&&d.ok)); }); },!tel&&/^\d+$/.test(q)?120:300);   /* (228) pelo nome: mostra todos que batem */
+  if(CLIS&&!tel){ var ql=semAcento(q).split(' '), num=/^\d+$/.test(q), r=[]; for(var i=0;i<CLIS.length&&r.length<40;i++){   /* (232) até 40 nomes, a lista rola */ var c=CLIS[i], nn=num?'':semAcento(c[1]); if(num?String(c[0])===q:ql.every(function(w){ return nn.indexOf(w)>=0; })) r.push({joia:c[0],nome:c[1],fone:c[2]}); } var fim=foneFim(q); if(fim) r=r.concat(porFim(fim).filter(function(x){ return !r.some(function(y){ return String(y.joia)===String(x.joia); }); })); return mostraSugs(r,true); }   /* (230) nome sem acento */
+  _dj=setTimeout(function(){ api('/painel/atend-clientes?q='+encodeURIComponent(tel||q)).then(function(d){ if($('iJoia').value.trim()!==q) return; mostraSugs((d.clientes||[]).filter(function(c){ return tel||!/^\d+$/.test(q)||String(c.joia)===q||foneTem(c.fone,foneFim(q)); }),!!(tel&&d.ok)); }); },!tel&&/^\d+$/.test(q)?120:300);   /* (228) pelo nome: mostra todos que batem */
 }
 /* (228) botão ABC: o teclado vira alfabeto para achar o cliente pelo nome; o número continua sendo o padrão */
 var JOIA_ABC=false;
@@ -1446,7 +1451,7 @@ function joiaTeclado(forcaNum){
 function campoVisivel(){ var a=document.activeElement; if(!a||!/^(INPUT|TEXTAREA)$/.test(a.tagName)) return; try{ a.scrollIntoView({block:'center',behavior:'smooth'}); }catch(e){ try{ a.scrollIntoView(); }catch(e2){} } }
 document.addEventListener('focusin',function(ev){ if(ev.target&&/^(INPUT|TEXTAREA)$/.test(ev.target.tagName)) setTimeout(campoVisivel,320); });
 if(window.visualViewport) visualViewport.addEventListener('resize',function(){ var kb=window.innerHeight-visualViewport.height>120; document.body.style.setProperty('--vvh',visualViewport.height+'px'); document.body.classList.toggle('kbv',kb); if(kb) setTimeout(campoVisivel,60); });
-function mostraSugs(l,ok){ SUGS=l; linkJoia(l.length===1?String(l[0].joia):''); var h=''; l.forEach(function(c,i){ h+='<button class="sug" onclick="pickCli('+i+')">'+pill(c.joia)+'<b>'+esc(c.nome)+(c.fone?'<small style="display:block;font-weight:700;color:var(--mu2)">'+esc(c.fone)+'</small>':'')+'</b>'+(c.bloqueado?'<span class="tag r">BLOQUEADO</span>':'')+'</button>'; }); var nm=identDigitado(); if(nm) h='<button type="button" class="sug" onclick="identUsa()"><b>Usar “'+esc(nm)+'” na comanda<small style="display:block;font-weight:700;color:var(--mu2)">sem cadastro, só para identificar a conta</small></b></button>'+h; $('sugs').innerHTML=h||(ok?'<div class="aviso er">Nenhum cliente encontrado.</div>':''); }
+function mostraSugs(l,ok){ SUGS=l; linkJoia(l.length===1?String(l[0].joia):''); var h=''; l.forEach(function(c,i){ h+='<button class="sug" onclick="pickCli('+i+')">'+pill(c.joia)+'<b>'+esc(c.nome)+(c.fone?'<small style="display:block;font-weight:700;color:var(--mu2)">'+esc(foneBR(c.fone))+'</small>':'')+'</b>'+(c.bloqueado?'<span class="tag r">BLOQUEADO</span>':'')+'</button>'; }); var nm=identDigitado(); if(nm) h='<button type="button" class="sug" onclick="identUsa()"><b>Usar “'+esc(nm)+'” na comanda<small style="display:block;font-weight:700;color:var(--mu2)">sem cadastro, só para identificar a conta</small></b></button>'+h; $('sugs').innerHTML=h||(ok?'<div class="aviso er">Nenhum cliente encontrado.</div>':''); }
 function pickCli(i){ var c=SUGS[i]; if(!c) return; if(JOIA_ABC) joiaTeclado(true); $('iJoia').value=c.joia; TELOK=String(c.joia); if(COM.modo!=='balcao'&&!$('iMesa').value.trim()){ abreComanda(); return; } $('sugs').innerHTML=''; abreComanda(); }
 function buscaJoia(){
   var j=$('iJoia').value.replace(/\W/g,''); var box=$('joiaInfo'); COM.nome=''; COM.dev=0; COM.bloq=false; COM.liberar=false;
@@ -1464,6 +1469,7 @@ function liberaBloq(){ COM.liberar=true; $('joiaInfo').innerHTML='<div class="av
 function abreComanda(){
   if(balNum()) return balVincula();
   var tq=foneQ($('iJoia').value); if(tq&&tq!==TELOK&&!ehJoia(tq)) return achaFone(tq);
+  var fim=foneFim($('iJoia').value); if(fim&&fim!==TELOK&&!ehJoia(fim)){ var lf=porFim(fim); if(lf.length===1){ SUGS=lf; pickCli(0); return Promise.resolve(); } if(lf.length){ mostraSugs(lf,false); $('idErr').textContent='Mais de um cliente com esse final: toque no nome certo.'; return Promise.resolve(); } }
   var ident=identDigitado(), mesa=$('iMesa').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''), joia=ident?'':$('iJoia').value.replace(/\W/g,''), er=$('idErr'); er.textContent='';
   COM.modo=$('sgB').classList.contains('on')?'balcao':'mesa';   /* vale o botão que está marcado na tela */
   var semM=!!(COM.semMesa&&joia&&!mesa);   /* (230) "Cliente sem mesa" escolhido no mapa */
@@ -3282,9 +3288,9 @@ function socioForm(i){
    +'<label class="l" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="sA" '+(s.ativo?'checked':'')+' style="width:20px;height:20px"> Cliente ativo</label><div class="er" id="sErr"></div>';
   folha(i==null?'Novo cliente':'Editar cliente',h,'<button class="bt" style="margin:0" onclick="salvaSocio()">Salvar</button>');
 }
-function cliCache(j,n,at){ if(!CLIS||!j) return; var k=-1; CLIS.forEach(function(c,i){ if(String(c[0])===String(j)) k=i; }); if(!at){ if(k>=0) CLIS.splice(k,1); return; } if(k>=0) CLIS[k][1]=n; else { CLIS.push([j,n]); CLIS.sort(function(a,b){ return (parseInt(a[0],10)||0)-(parseInt(b[0],10)||0); }); } }
+function cliCache(j,n,at,f){ if(!CLIS||!j) return; var k=-1; CLIS.forEach(function(c,i){ if(String(c[0])===String(j)) k=i; }); if(!at){ if(k>=0) CLIS.splice(k,1); return; } if(k>=0){ CLIS[k][1]=n; CLIS[k][2]=f||''; } else { CLIS.push([j,n,f||'']); CLIS.sort(function(a,b){ return (parseInt(a[0],10)||0)-(parseInt(b[0],10)||0); }); } }
 function salvaSocio(){
-  api('/painel/atend-socio-salvar',{joia:$('sJ').value,nome:$('sN').value,fone:$('sF').value,obs:$('sO').value,ativo:$('sA').checked?1:0}).then(function(r){ if(r.ok){ fecha(); toast('Cliente salvo'); cliCache($('sJ').value.replace(/\W/g,''),$('sN').value.trim(),$('sA').checked); carregaSocios(); } else $('sErr').textContent=r.mensagem||'Não salvou.'; });
+  api('/painel/atend-socio-salvar',{joia:$('sJ').value,nome:$('sN').value,fone:$('sF').value,obs:$('sO').value,ativo:$('sA').checked?1:0}).then(function(r){ if(r.ok){ fecha(); toast('Cliente salvo'); cliCache($('sJ').value.replace(/\W/g,''),$('sN').value.trim(),$('sA').checked,$('sF').value.trim()); carregaSocios(); } else $('sErr').textContent=r.mensagem||'Não salvou.'; });
 }
 /* ── detalhe do cliente: todas as comandas, dia, hora, itens e situação ── */
 function dtBR(t){ return new Date(t).toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}); }
