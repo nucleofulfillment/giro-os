@@ -1152,12 +1152,12 @@ function taxaCota(k,e,base){
     if(TXAK===k) TXAK='';
     TXA[k]=r.ok&&r.entrega?{valor:Number(r.valor)||0,nome:r.nome||'',semPonto:r.semPonto}:false;
     if($('dnTx')) dnTaxaPinta(); if(DS&&$('dsTx')) dsTaxaPinta();
-    var q=$('txqV'); if(TXQ&&q&&TXA[k]&&q.value===taxaTxt(base)){ q.value=taxaTxt(TXA[k].valor); var p=$('txq').querySelector('p'); if(p) p.textContent=taxaDica({ativo:1,ok:true,valor:TXA[k].valor,nome:TXA[k].nome,semPonto:TXA[k].semPonto}); }
+    var q=$('txqV'), c=TXA[k]; if(TXQ&&q&&q.value===taxaTxt(base)){ if(c) q.value=taxaTxt(c.valor); taxaLibera(c?taxaDica({ativo:1,ok:true,valor:c.valor,nome:c.nome,semPonto:c.semPonto}):'Não consegui calcular a área: está o valor do bairro.'); var p=$('txq').querySelector('p'); if(p&&c) p.textContent=taxaDica({ativo:1,ok:true,valor:c.valor,nome:c.nome,semPonto:c.semPonto}); }
   }); },900);
 }
 function taxaNum(v){ var n=parseFloat(String(v||'').replace(/[^0-9,.]/g,'').replace(',','.')); return n>=0&&n<=999?Math.round(n*100)/100:0; }
 function taxaTxt(v){ return v>0?v.toFixed(2).replace('.',','):''; }
-function taxaDica(r){ if(r.ver) return 'Conferindo a área do endereço…'; if(r.semPonto) return 'Não achei o ponto do endereço: está o valor do bairro, sem adicional de área.'; return !r.ativo?'Nenhuma taxa cadastrada no painel. Digite o valor se for cobrar.':r.ok?(r.valor>0?'Taxa do painel'+(r.nome?': '+r.nome:''):'Entrega grátis pela regra do painel.'):'Bairro sem taxa cadastrada. Digite o valor.'; }
+function taxaDica(r){ if(r.ver) return TXA_VER; if(r.semPonto) return 'Não achei o ponto do endereço: está o valor do bairro, sem adicional de área.'; return !r.ativo?'Nenhuma taxa cadastrada no painel. Digite o valor se for cobrar.':r.ok?(r.valor>0?'Taxa do painel'+(r.nome?': '+r.nome:''):'Entrega grátis pela regra do painel.'):'Bairro sem taxa cadastrada. Digite o valor.'; }
 function dnTaxa(){ var n=dnAtual(); return n.taxaMan?taxaNum(n.taxa):taxaRegra(n,cartTot()).valor; }
 function freteCart(){ if(!taxaOn()) return 0; var d=dnVal(); return d&&d.tipo==='entrega'?d.taxa||0:0; }
 function cartTotal(){ var s=cartTot(); return Math.round((s+srvVal(s)+freteCart())*100)/100; }
@@ -1169,13 +1169,17 @@ var TXQ=null;
 function taxaPergunta(valor,dica,fim){
   var o=$('txq'); if(!o){ o=document.createElement('div'); o.id='txq'; document.body.appendChild(o); }
   TXQ=fim;
-  o.innerHTML='<div class="cx" role="dialog" aria-modal="true" aria-labelledby="txqT"><b id="txqT">Qual o valor da entrega?</b><p>'+esc(dica)+'</p><label class="dsl" for="txqV">Taxa de entrega (R$)</label><input class="inp big" id="txqV" inputmode="decimal" maxlength="7" autocomplete="off" enterkeyhint="done" placeholder="0,00" value="'+esc(taxaTxt(valor))+'" onkeydown="if(event.key===\'Enter\'){ event.preventDefault(); taxaResp(); }"><div class="er" id="txqE"></div><button type="button" class="bt g" onclick="taxaResp()">Confirmar</button><button type="button" class="bt s" onclick="taxaResp(0)">Sem taxa de entrega</button><button type="button" class="vt" onclick="taxaFecha()">Voltar</button></div>';
+  o.innerHTML='<div class="cx" role="dialog" aria-modal="true" aria-labelledby="txqT"><b id="txqT">Qual o valor da entrega?</b><p>'+esc(dica)+'</p><label class="dsl" for="txqV">Taxa de entrega (R$)</label><input class="inp big" id="txqV" inputmode="decimal" maxlength="7" autocomplete="off" enterkeyhint="done" placeholder="0,00" value="'+esc(taxaTxt(valor))+'" oninput="taxaLibera()" onkeydown="if(event.key===\'Enter\'){ event.preventDefault(); taxaResp(); }"><div class="er" id="txqE"></div><button type="button" class="bt g" id="txqOk" onclick="taxaResp()">Confirmar</button><button type="button" class="bt s" onclick="taxaResp(0)">Sem taxa de entrega</button><button type="button" class="vt" onclick="taxaFecha()">Voltar</button></div>';
   o.style.display='flex';
+  if(dica===TXA_VER){ var b=$('txqOk'); b.disabled=true; b.style.opacity='.55'; b.textContent='Calculando a área…'; clearTimeout(TXQT); TXQT=setTimeout(function(){ taxaLibera('Demorou para calcular a área. Confira o valor.'); },8000); }
   var e=$('txqV'); if(!valor||window.matchMedia('(pointer:fine)').matches){ e.focus(); e.select(); }
 }
+/* libera o botão: chegou a resposta, demorou demais ou o caixa digitou o valor */
+var TXQT=0, TXA_VER='Conferindo a área do endereço…';
+function taxaLibera(aviso){ var b=$('txqOk'); if(!b||!b.disabled) return; clearTimeout(TXQT); b.disabled=false; b.style.opacity=''; b.textContent='Confirmar'; var p=$('txq').querySelector('p'); if(p) p.textContent=aviso||'Confira o valor.'; }
 function taxaFecha(){ TXQ=null; var o=$('txq'); if(o) o.style.display='none'; }
 function taxaResp(v){
-  if(v===undefined){ var t=$('txqV').value; if(!/[0-9]/.test(t)){ $('txqE').textContent='Digite o valor ou toque em "Sem taxa de entrega".'; $('txqV').focus(); return; } v=taxaNum(t); }
+  if(v===undefined){ if($('txqOk')&&$('txqOk').disabled) return; var t=$('txqV').value; if(!/[0-9]/.test(t)){ $('txqE').textContent='Digite o valor ou toque em "Sem taxa de entrega".'; $('txqV').focus(); return; } v=taxaNum(t); }
   var f=TXQ; taxaFecha(); if(f) f(v);
 }
 /* pedido novo */
