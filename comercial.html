@@ -323,7 +323,9 @@ function planoVar(p){
 }
 
 /* ───────── servidor: login, carga e gravação ───────── */
-var TOKEN='';try{TOKEN=localStorage.getItem('lf_com_jwt')||localStorage.getItem('lf_admin_jwt')||''}catch(e){}
+/* logins guardados neste navegador: o do admin (já entrou lá, não pede de novo) e o do próprio Comercial. Se um deles venceu ou é de outro usuário, tenta o outro antes de mostrar a tela de login */
+var TOKS=[];try{[localStorage.getItem('lf_admin_jwt'),localStorage.getItem('lf_com_jwt')].forEach(function(t){if(t&&TOKS.indexOf(t)<0)TOKS.push(t)})}catch(e){}
+var TOKEN=TOKS[0]||'';
 async function api(m,c,b){
   try{
     var h={'Content-Type':'application/json'};if(TOKEN)h.Authorization='Bearer '+TOKEN;
@@ -338,10 +340,10 @@ async function entrar(){
   TOKEN='';var d=await api('POST','/auth/login',{email:e,senha:s});
   if(!d.ok||!d.token){telaLogin(d.mensagem||'Não consegui entrar.');return}
   var p=d.usuario&&d.usuario.perfil;if(p!=='master'&&p!=='vendedor'){telaLogin('Esse usuário não tem acesso ao Comercial.');return}
-  TOKEN=d.token;try{localStorage.setItem('lf_com_jwt',TOKEN)}catch(x){}
+  TOKEN=d.token;TOKS=[TOKEN];try{localStorage.setItem('lf_com_jwt',TOKEN)}catch(x){}
   el('lg-senha').value='';carregar();
 }
-function sair(){try{localStorage.removeItem('lf_com_jwt')}catch(e){}TOKEN='';telaLogin('')}
+function sair(){try{localStorage.removeItem('lf_com_jwt')}catch(e){}TOKEN='';TOKS=[];telaLogin('')}
 /* cada cadastro é uma linha no servidor. SNAP guarda a última versão gravada: depois de cada ação da tela, o que mudou é enviado */
 var CAT={oferta:1,produto:1,servico:1,aluguel:1,nec:1,rep:1},SNAP={},carregado=false;   /* CAT: só o administrador grava */
 function cols(){return{oferta:OFERTAS,produto:PRODUTOS,servico:SERVICOS,aluguel:ALUGUEIS,nec:NECS,rep:REPS,cliente:CLIENTES,visita:VISITAS,proposta:PROPOSTAS}}
@@ -349,6 +351,7 @@ async function carregar(){
   if(!TOKEN){telaLogin('');return}
   el('login').hidden=true;el('app').hidden=false;el('conteudo').innerHTML='<div class="vazio">Carregando…</div>';   /* a tela aparece na hora; os dados entram em seguida */
   var d=await api('GET','/comercial/tudo');
+  while(!d.ok&&(d.http===401||d.http===403)&&TOKS.length>1){TOKS.shift();TOKEN=TOKS[0];d=await api('GET','/comercial/tudo')}   /* o primeiro login guardado não valeu: tenta o próximo */
   if(!d.ok){telaLogin(d.http===401||d.http===403?'':(d.mensagem||'Não consegui carregar. Tente de novo.'));return}
   perfil=d.usuario.perfil;EU=d.usuario;seq=d.seq;
   PLANOS=(d.planos||[]).map(function(p){return{id:String(p.id),nome:p.nome,desc:p.descricao||'',preco:p.preco,pedido:Number(p.pedido_centavos)||0,franquia:Number(p.franquia)||0,vtotal:p.vtotal?1:0,excl:p.exclusivo?1:0}});
