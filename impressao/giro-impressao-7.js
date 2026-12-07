@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 6;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 7;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -221,10 +221,13 @@ function qrZap(b, url) {
   }
 }
 
+const QR_PEDIDO = false;
 function etiqueta(p, cfg) {
   const b = new Buf(cfg), tr = '-'.repeat(COLS), setor = p.setor === 'bar' ? 'BAR' : (p.setor === 'caixa' ? 'CAIXA' : 'COZINHA');
   b.raw(0x1B, 0x40, 0x1B, 0x74, cfg.codepage == null ? 3 : cfg.codepage);   /* inicia + tabela de caracteres */
-  b.align(1).bold(true).size(1, 2); quebra(p.empresa || '', COLS).forEach(l => b.ln(l)); b.size(1, 1);
+  b.align(1).bold(true).size(1, 2);
+  /* (v7) no fechamento a faixa vem junto do nome da loja: cada linha é tratada sozinha, para o nome não sair quebrado ao meio */
+  String(p.empresa || '').split('\n').forEach(parte => { if (parte.indexOf('\x1D') >= 0) b.ln(parte); else quebra(parte, COLS).forEach(l => b.ln(l)); }); b.size(1, 1);
   b.ln(setor.split('').join(' ') + (p.reimp ? '  -  2a VIA' : ''));
   /* (250) ficha do bar dividida: BEBIDA PRONTA / BEBIDA DE PREPARO logo abaixo do setor */
   if (p.grupo === 'pronta' || p.grupo === 'preparo') b.size(1, 2).ln(p.grupo === 'preparo' ? 'BEBIDA DE PREPARO' : 'BEBIDA PRONTA').size(1, 1);
@@ -263,7 +266,15 @@ function etiqueta(p, cfg) {
   if (p.nome && p.joia) { b.raw(10).bold(true).size(1, 2); quebra(p.nome + ' [' + p.joia + ']', COLS).forEach(l => b.ln(l)); b.size(1, 1).bold(false); }
   if (p.atend) b.ln('Atendente: ' + p.atend);
   b.ln(tr);
-  (p.l || []).forEach(l => {
+  /* (v7) FECHAMENTO é só conferência da conta: um item por linha, letra normal, valor à direita (menos papel) */
+  if (p.fechamento) (p.l || []).forEach(l => {
+    const m = /(?:^| - )(R\$ [\d.,]+)$/.exec(String(l.tam || '')), preco = m ? m[1] : '', tam = m ? String(l.tam).slice(0, m.index) : l.tam;
+    const pre = l.qty + 'x ', nm = quebra(String(l.nome).toUpperCase(), COLS - pre.length - (preco ? preco.length + 1 : 0)), um = pre + nm[0];
+    b.bold(true).ln(preco ? um + ' '.repeat(Math.max(1, COLS - um.length - preco.length)) + preco : um); nm.slice(1).forEach(x => b.ln(' '.repeat(pre.length) + x)); b.bold(false);
+    const n = (l.sab || []).length, det = [tam].concat((l.sab || []).map(x => (n > 1 ? '1/' + n + ' ' : '') + x), l.borda ? 'Borda: ' + l.borda : '', (l.adds || []).map(a => '+ ' + a), l.obs).filter(Boolean).join(', ');
+    if (det) quebra(det, COLS - 3).forEach(x => b.ln('   ' + x));
+  });
+  else (p.l || []).forEach(l => {
     const pre = l.qty + 'x ', nm = quebra(String(l.nome).toUpperCase(), COLS - pre.length);
     b.bold(true).size(1, 2).ln(pre + nm[0]); nm.slice(1).forEach(x => b.ln(' '.repeat(pre.length) + x)); b.size(1, 1).bold(false);
     const sub = []; if (l.tam) sub.push(l.tam); const n = (l.sab || []).length; (l.sab || []).forEach(x => sub.push((n > 1 ? '1/' + n + ' ' : '') + x)); if (l.borda) sub.push('Borda: ' + l.borda); (l.adds || []).forEach(a => sub.push('+ ' + a));
@@ -273,14 +284,18 @@ function etiqueta(p, cfg) {
     b.size(1, 1).bold(false);
     b.raw(10);
   });
-  if (p.obs) { b.ln(tr).bold(true).size(1, 2); quebra('OBS: ' + p.obs, COLS).forEach(x => b.ln(x)); b.size(1, 1).bold(false); }
+  /* (v7) no fechamento a faixa do alto já avisa que não é pedido novo: não repete na observação */
+  const obs = p.fechamento ? String(p.obs || '').split(' | ').filter(s => !/^(FECHAMENTO - |CONTA COMPLETA:)/.test(s)).join(' | ') : p.obs;
+  if (obs) { b.ln(tr).bold(true).size(1, p.fechamento ? 1 : 2); quebra('OBS: ' + obs, COLS).forEach(x => b.ln(x)); b.size(1, 1).bold(false); }
   /* total do pedido: referência para o garçom cobrar */
-  if (Number(p.total) > 0) { const te = Number(p.totalPedido) > 0 ? 'TOTAL DESTA COMANDA' : 'TOTAL DO PEDIDO', td = 'R$ ' + Number(p.total).toFixed(2).replace('.', ','); b.ln(tr).bold(true).size(1, 2).ln(te + ' '.repeat(Math.max(1, COLS - te.length - td.length)) + td).size(1, 1).bold(false); if (Number(p.totalPedido) > 0) b.ln('Pedido completo: R$ ' + Number(p.totalPedido).toFixed(2).replace('.', ',')); }
-  b.ln(tr).align(1);
-  const cod = String(p.lab).replace(/[^0-9A-Za-z-]/g, '');
-  /* QR com o mesmo número: a câmera da maquininha lê melhor que as barras. Vai como IMAGEM, porque muita impressora ignora o comando próprio de QR */
-  /* só o QR (sem o código de barras) e o número ao lado: menos papel */
-  if (!qrImagem(b, cod, '', p.cod)) b.align(1).bold(true).size(1, 2).ln(String(p.cod || p.lab)).size(1, 1).bold(false);
+  if (Number(p.total) > 0) { const te = p.fechamento ? 'TOTAL DA CONTA' : Number(p.totalPedido) > 0 ? 'TOTAL DESTA COMANDA' : 'TOTAL DO PEDIDO', td = 'R$ ' + Number(p.total).toFixed(2).replace('.', ','); b.ln(tr).bold(true).size(1, 2).ln(te + ' '.repeat(Math.max(1, COLS - te.length - td.length)) + td).size(1, 1).bold(false); if (Number(p.totalPedido) > 0) b.ln('Pedido completo: R$ ' + Number(p.totalPedido).toFixed(2).replace('.', ',')); }
+  /* QR com o número do pedido no rodapé: desligado a pedido da loja (07/12/2026) para gastar menos papel. Para voltar, QR_PEDIDO = true.
+     Vai como IMAGEM, porque muita impressora ignora o comando próprio de QR */
+  if (QR_PEDIDO) {
+    b.ln(tr).align(1);
+    const cod = String(p.lab).replace(/[^0-9A-Za-z-]/g, '');
+    if (!qrImagem(b, cod, '', p.cod)) b.align(1).bold(true).size(1, 2).ln(String(p.cod || p.lab)).size(1, 1).bold(false);
+  }
   b.raw(10, 10, 10, 0x1D, 0x56, 66, 3);   /* avança e corta */
   return Buffer.from(b.b);
 }
