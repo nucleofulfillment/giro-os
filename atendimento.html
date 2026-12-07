@@ -226,6 +226,7 @@ h2{margin:6px 0 10px;font-size:19px;font-weight:800}
 .ct b{font-size:22px;line-height:1.1;font-weight:900;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ct .v{font-size:12.5px;line-height:1.25;font-weight:800;color:var(--pri)}.ct em{font-style:normal;font-size:10px;line-height:1.3;font-weight:700;color:var(--mu2);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ct.bal{border-color:var(--pri)}#lCom.largo .cmg{grid-template-columns:repeat(auto-fill,minmax(124px,1fr))}
+.ct .bbk{position:absolute;top:-1px;right:-1px;background:#DC2626;color:#fff;font-size:9px;line-height:1.2;font-weight:900;letter-spacing:.2px;padding:2px 5px;border-radius:0 11px 0 8px;white-space:nowrap}.ct.temb{padding-top:15px}.ct.temb.sel:after{top:auto;bottom:3px}
 .ct{position:relative}.ct.sel{border:2px solid #16A34A;background:#F0FDF4}.ct.sel:after{content:"✓";position:absolute;top:3px;right:6px;color:#16A34A;font-weight:900;font-size:14px}
 .bt.jtbt{display:flex;align-items:center;justify-content:center;width:80%;max-width:340px;min-height:52px;margin:6px auto 12px;padding:13px 18px;font-size:17px;font-weight:800;background:var(--ok);color:#fff;border:0;border-radius:14px}
 .jtb{position:fixed;left:0;right:0;z-index:40;display:flex;align-items:center;gap:8px;padding:10px 12px;background:#fff;border-top:2px solid #16A34A;box-shadow:0 -6px 18px rgba(0,0,0,.12)}.jtb span{flex:1;min-width:0;font-weight:800;line-height:1.25}.jtb span b{display:block;font-size:20px;color:var(--pri);white-space:nowrap}.jtb .bt{width:auto;margin:0;padding:12px 14px;white-space:nowrap}@media (max-width:420px){.jtb{gap:6px;padding:9px 8px}.jtb span{font-size:13px}.jtb span b{font-size:17px}.jtb .bt{padding:12px 9px;font-size:14px}}
@@ -1012,11 +1013,14 @@ function jtBarra(){
 function comFora(){ return PRAIA||!!(LOTE.d&&LOTE.d.entOn); }   /* loja que entrega no lugar do cliente (praia, piscina, condomínio) */
 function comProntos(c){ var o=[]; c.pedidos.forEach(function(p,k){ if((p.partes||[]).some(function(pt){ return pt.estado==='pronto'; })) o.push(k); }); return o; }
 function comLocal(c){ return PRAIA?((c.foto&&c.foto.obs)||(c.geo&&c.geo.ref)||''):''; }
+/* (ATEND-102) comanda do buffet em que a bebida já foi lançada */
+function bebidaOk(c){ return ehBalM(c.mesa)&&c.pedidos.some(function(p){ return (p.l||[]).some(function(l){ return destLinha(l)==='bar'; }); }); }
 function comCard(c,i,tipo,jt){
   var r=comRot(c), me=comMesaEnt(c), u=c.pedidos[c.pedidos.length-1];
   var extra=(c.ident?c.ident+(me?' · ':''):'')+(me?'mesa '+me:c.ident?'':(c.joia&&c.nome?c.nome:(u?hrBR(u.criado):''))), pg=rcPago(c), falta=pg?'<em style="color:#16A34A;font-weight:900">falta '+brl((Math.round(c.total*100)-pg)/100)+'</em>':'';
   if(tipo===undefined) tipo=!ehBalM(c.mesa)&&(!c.mesa||ehSMM(c.mesa));
-  return '<button type="button" class="ct '+r[2]+(jt&&JT&&JT.sel[comChave(c)]?' sel':'')+'" id="cm'+i+'" onclick="'+(jt&&JT?'jtMarca(':'comDet(')+i+')" title="'+esc(r[0]+' '+r[1])+'">'+(tipo?'<small>'+r[0]+'</small>':'')+'<b>'+esc(r[1])+'</b><span class="v">'+brl(c.total)+'</span><em'+(me||c.ident?' style="color:var(--tx,#1C1C1E);font-weight:900"':'')+'>'+esc(extra)+'</em>'+falta+(c.destino?'<i class="cdbad'+(c.destino.tipo==='retirada'?' r':'')+'">'+(c.destino.tipo==='retirada'?'🛍️ Retirada':'🛵 Entrega')+'</i>':'')+(comLocal(c)?'<em>📍 '+esc(comLocal(c))+'</em>':'')+(comFora()&&comProntos(c).length?'<em style="color:#fff;background:#16A34A;border-radius:6px;padding:1px 7px;font-weight:900;margin-top:2px">Pronto</em>':'')+'</button>';
+  var bb=bebidaOk(c);
+  return '<button type="button" class="ct '+r[2]+(bb?' temb':'')+(jt&&JT&&JT.sel[comChave(c)]?' sel':'')+'" id="cm'+i+'" onclick="'+(jt&&JT?'jtMarca(':'comDet(')+i+')" title="'+esc(r[0]+' '+r[1]+(bb?' · bebida lançada':''))+'">'+(bb?'<span class="bbk">BEBIDA OK</span>':'')+(tipo?'<small>'+r[0]+'</small>':'')+'<b>'+esc(r[1])+'</b><span class="v">'+brl(c.total)+'</span><em'+(me||c.ident?' style="color:var(--tx,#1C1C1E);font-weight:900"':'')+'>'+esc(extra)+'</em>'+falta+(c.destino?'<i class="cdbad'+(c.destino.tipo==='retirada'?' r':'')+'">'+(c.destino.tipo==='retirada'?'🛍️ Retirada':'🛵 Entrega')+'</i>':'')+(comLocal(c)?'<em>📍 '+esc(comLocal(c))+'</em>':'')+(comFora()&&comProntos(c).length?'<em style="color:#fff;background:#16A34A;border-radius:6px;padding:1px 7px;font-weight:900;margin-top:2px">Pronto</em>':'')+'</button>';
 }
 /* (ATEND-99) quem é a conta e o que tem nela */
 function contaQuem(c){ return c.ident||(c.joia&&c.nome)||(c.joia?'Cliente '+c.joia:'Sem nome'); }
@@ -3506,7 +3510,7 @@ function slipSetor(p,setor,linhas,grupo,copos){
   (linhas||[]).forEach(function(l){ var n=(l.sab||[]).length, sub=[]; if(l.tam) sub.push(eh(l.tam)); (l.sab||[]).forEach(function(x){ sub.push((n>1?'1/'+n+' ':'')+eh(x)); }); if(l.borda) sub.push('Borda: '+eh(l.borda)); (l.adds||[]).forEach(function(a){ sub.push('+ '+eh(a)); });
     it+='<div class="it"><div class="q">'+l.qty+'x</div><div class="d"><b>'+eh(l.nome)+'</b>'+sub.map(function(x){ return '<div>'+x+'</div>'; }).join('')+(l.obs?'<div class="ob">! '+eh(l.obs)+'</div>':'')+'</div></div>'; });
   var local=ehBalM(p.mesa)?'BALCÃO':(ehSMM(p.mesa)||(!p.mesa&&!p.joia&&p.modo!=='balcao'))?'SEM MESA':p.mesa?((p.modo==='balcao'?'BALCÃO ':'MESA ')+eh(p.mesa)):(p.modo==='balcao'?'BALCÃO':'CLIENTE '+eh(p.joia));
-  var html=''
+  var html=(p.fechamento?'<div style="background:#000;color:#fff;text-align:center;font-size:28px;font-weight:900;padding:6px 0;-webkit-print-color-adjust:exact;print-color-adjust:exact">FECHAMENTO</div><div style="text-align:center;font-weight:900;font-size:15px;margin:3px 0 6px">NÃO É PEDIDO NOVO</div>':'')
    +'<div class="c emp">'+eh(D.empresa||'')+'</div><div class="c sub">'+(setor==='bar'?'BAR':setor==='caixa'?'CAIXA':'COZINHA')+(p.reimp?' · 2ª VIA':'')+'</div>'+(grupo?'<div class="grp">'+(grupo==='preparo'?'BEBIDA DE PREPARO':'BEBIDA PRONTA')+'</div>':'')+'<div class="sp"></div>'
    +'<div class="mesa"'+(p.mesa?'':' style="font-size:20px"')+'>'+local+'</div>'+(copos>0?'<div class="cop">COPOS: '+copos+'</div>':'')
    +'<div class="row"><span><b>Pedido #'+plab(p)+'</b></span><span>'+new Date(p.criado).toLocaleDateString('pt-BR')+' '+hrBR(p.criado)+'</span></div>'
