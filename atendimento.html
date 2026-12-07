@@ -887,10 +887,10 @@ function perguntaMesa(joia,ms,aberta){
 function mantemMesa(ms){ fecha(); $('iMesa').value=ms; COM.mesaOk=true; abreComanda(); }
 function trocaMesaCli(joia,ms,aberta){ fecha(); abreMapa(true); if(aberta) MZ_TROCA={mesa:ms,joia:joia}; }
 /* vínculo mesa <-> cliente: só vale enquanto a comanda está aberta (fechou a conta, some) */
-var OPENL=[], OPENH={}, _ab=0, AUTOJ='', AUTOM='';
+var OPENL=[], OPENH={}, _ab=0, _abP=null, AUTOJ='', AUTOM='';
 function carregaAbertas(){
-  var t=Date.now(); if(t-_ab<4000) return Promise.resolve(); _ab=t;
-  return api('/painel/atend-comandas').then(function(d){ if(d&&d.ok){ OPENL=(d.comandas||[]).filter(function(c){ return c.mesa&&c.joia; }); OPENH=d.hoje||{}; } }).catch(function(){});
+  var t=Date.now(); if(t-_ab<4000) return _abP||Promise.resolve(); _ab=t;
+  return _abP=api('/painel/atend-comandas').then(function(d){ if(d&&d.ok){ COMC=d; OPENL=(d.comandas||[]).filter(function(c){ return c.mesa&&c.joia; }); OPENH=d.hoje||{}; } }).catch(function(){});
 }
 function abertaMesa(m){ for(var i=0;i<OPENL.length;i++) if(String(OPENL[i].mesa).toUpperCase()===m) return OPENL[i]; return null; }
 function abertaJoia(j){ for(var i=0;i<OPENL.length;i++) if(String(OPENL[i].joia)===String(j)) return OPENL[i]; return null; }
@@ -912,7 +912,17 @@ function linkJoia(j){
 function identOn(){ return !!(D&&D.cfg&&D.cfg.ident); }
 /* o que está no campo é um nome (tem letra e não é número de cliente cadastrado)? */
 function identDigitado(){ if(!identOn()) return ''; var v=$('iJoia').value.replace(/\s+/g,' ').trim().slice(0,40); return /[A-Za-zÀ-ÿ]/.test(v)&&!ehJoia(v.replace(/\W/g,''))?v:''; }
-function identDaMesa(m){ var n=''; ((comGuardada()||{}).comandas||[]).forEach(function(c){ if(m&&!c.joia&&String(c.mesa)===String(m)&&c.ident) n=c.ident; }); return n; }
+function contasDaMesa(m){ return ((comGuardada()||{}).comandas||[]).filter(function(c){ return m&&!c.joia&&String(c.mesa)===String(m); }); }
+function identDaMesa(m){ var l=contasDaMesa(m); return l.length===1?l[0].ident||'':''; }
+/* (ATEND-97) mesa com contas separadas e pedido sem nome: pergunta de quem é */
+var PC=null;
+function perguntaConta(mesa,l){
+  PC={mesa:mesa,l:l};
+  folha('Mesa '+mesa+' · de quem é o pedido?',l.map(function(c,i){ return '<button type="button" class="sug" onclick="contaEscolhe('+i+')"><b>'+esc(c.ident||'Sem nome')+'<small style="display:block;font-weight:700;color:var(--mu2)">conta aberta · '+brl(c.total)+'</small></b></button>'; }).join('')
+    +'<label class="l" for="pcNome">Outra pessoa nesta mesa</label><div class="mrow"><input class="inp" id="pcNome" maxlength="40" autocomplete="off" autocapitalize="words" enterkeyhint="go" placeholder="Nome" onkeydown="if(event.key===\'Enter\'){ event.preventDefault(); contaNova(); }"><button type="button" class="bt" style="flex:none;width:auto;margin:0;padding:0 18px" onclick="contaNova()">Nova conta</button></div>','');
+}
+function contaEscolhe(i){ if(!PC) return; var p=PC; PC=null; fecha(); COM.contaSel={ident:p.l[i].ident||''}; $('iMesa').value=p.mesa; abreComanda(); }
+function contaNova(){ var v=($('pcNome').value||'').replace(/\s+/g,' ').trim(); if(!PC||!/[A-Za-zÀ-ÿ]/.test(v)){ $('pcNome').focus(); return; } var p=PC; PC=null; fecha(); $('iJoia').value=v; $('iMesa').value=p.mesa; abreComanda(); }
 function identUsa(){ if(JOIA_ABC) $('iJoia').blur(); $('sugs').innerHTML=''; if(COM.modo==='balcao') return hubOn()?hubCardapio():abreComanda(); if(hubOn()) return hubMesa(); abreComanda(); }
 /* nome para chamar: digitado na hora, vale só para este pedido; não é cliente cadastrado */
 var CHAMAR='';
@@ -979,7 +989,7 @@ function comAt(i){ return i===-2?VJ:COMS[i]; }
 function jtMonta(keys){
   var l=[]; for(var x=0;x<keys.length;x++){ var f=null; for(var i=0;i<COMS.length;i++) if(!COMS[i].pago&&comChave(COMS[i])===keys[x]) f=COMS[i]; if(!f) return null; l.push(f); }
   var t=0, s=0, ps=[]; l.forEach(function(c){ t+=Math.round(c.total*100); s+=Math.round((c.servico||0)*100); ps=ps.concat(c.pedidos); });
-  return {chave:'X:'+keys.join('+'),keys:keys,lista:l,juntas:l.map(function(c){ return {mesa:c.mesa,joia:c.joia}; }),tit:l.length+' contas juntas',mesa:'',joia:'',nome:'',total:t/100,servico:s/100,pedidos:ps};
+  return {chave:'X:'+keys.join('+'),keys:keys,lista:l,juntas:l.map(function(c){ return {mesa:c.mesa,joia:c.joia,conta:c.conta||''}; }),tit:l.length+' contas juntas',mesa:'',joia:'',nome:'',total:t/100,servico:s/100,pedidos:ps};
 }
 function jtKeys(){ return COMS.filter(function(c){ return !c.pago&&JT&&JT.sel[comChave(c)]; }).map(comChave); }
 function jtPinta(){
@@ -1009,10 +1019,23 @@ function comCard(c,i,tipo,jt){
   if(tipo===undefined) tipo=!ehBalM(c.mesa)&&(!c.mesa||ehSMM(c.mesa));
   return '<button type="button" class="ct '+r[2]+(jt&&JT&&JT.sel[comChave(c)]?' sel':'')+'" id="cm'+i+'" onclick="'+(jt&&JT?'jtMarca(':'comDet(')+i+')" title="'+esc(r[0]+' '+r[1])+'">'+(tipo?'<small>'+r[0]+'</small>':'')+'<b>'+esc(r[1])+'</b><span class="v">'+brl(c.total)+'</span><em'+(me||c.ident?' style="color:var(--tx,#1C1C1E);font-weight:900"':'')+'>'+esc(extra)+'</em>'+falta+(c.destino?'<i class="cdbad'+(c.destino.tipo==='retirada'?' r':'')+'">'+(c.destino.tipo==='retirada'?'🛍️ Retirada':'🛵 Entrega')+'</i>':'')+(comLocal(c)?'<em>📍 '+esc(comLocal(c))+'</em>':'')+(comFora()&&comProntos(c).length?'<em style="color:#fff;background:#16A34A;border-radius:6px;padding:1px 7px;font-weight:900;margin-top:2px">Pronto</em>':'')+'</button>';
 }
+function mesaContas(v,l){
+  folha('Mesa '+v+' · '+l.length+' contas','<p style="margin:4px 0 10px;color:var(--mu2);font-weight:700">Toque na conta para conferir e cobrar.</p><div class="cmg">'+l.map(function(x){ return comCard(x,COMS.indexOf(x),true).replace(' id="cm'+COMS.indexOf(x)+'"',''); }).join('')+'</div>','<button class="bt g" type="button" style="margin:0" onclick="jtFecha(['+l.map(function(x){ return "\''+esc(comChave(x))+'\'"; }).join(',')+'])">Fechar as '+l.length+' juntas · '+brl(l.reduce(function(s,x){ return s+Math.round(x.total*100); },0)/100)+'</button>');
+}
+function mesaToca(i){ var c=COMS[i]; if(!c) return; var l=COMS.filter(function(x){ return !x.pago&&String(x.mesa)===String(c.mesa); }); if(l.length>1) mesaContas(String(c.mesa),l); else comDet(i); }
+function mesaCard(l){
+  var m=String(l[0][0].mesa), tot=l.reduce(function(s,y){ return s+Math.round(y[0].total*100); },0)/100;
+  var quem=l.map(function(y){ var c=y[0]; return c.ident||c.nome&&c.joia&&c.nome||'sem nome'; }).join(' · ');
+  var pronto=comFora()&&l.some(function(y){ return comProntos(y[0]).length; });
+  return '<button type="button" class="ct" id="mg'+l[0][1]+'" data-is="'+l.map(function(y){ return y[1]; }).join(',')+'" onclick="mesaToca('+l[0][1]+')" title="'+esc('Mesa '+m)+'"><b>'+esc(m)+'</b><span class="v">'+brl(tot)+'</span><em style="color:var(--tx,#1C1C1E);font-weight:900">'+l.length+' contas</em><em>'+esc(quem)+'</em>'+(pronto?'<em style="color:#fff;background:#16A34A;border-radius:6px;padding:1px 7px;font-weight:900;margin-top:2px">Pronto</em>':'')+'</button>';
+}
 function comGrupos(){
   var g=[['Mesas',[]],['Comandas do buffet',[]],['Outras contas',[]]];
   COMS.forEach(function(c,i){ if(c.pago) return; g[ehBalM(c.mesa)?1:c.mesa&&!ehSMM(c.mesa)?0:2][1].push([c,i]); });
-  var h=''; g.forEach(function(x){ if(!x[1].length) return; x[1].sort(function(a,b){ return String(comRot(a[0])[1]).localeCompare(String(comRot(b[0])[1]),'pt-BR',{numeric:true}); }); h+='<div class="sec">'+x[0]+' · '+x[1].length+'</div><div class="cmg">'+x[1].map(function(y){ return comCard(y[0],y[1],undefined,true); }).join('')+'</div>'; });
+  var h=''; g.forEach(function(x){ if(!x[1].length) return; x[1].sort(function(a,b){ return String(comRot(a[0])[1]).localeCompare(String(comRot(b[0])[1]),'pt-BR',{numeric:true}); }); var cards;
+    if(x[0]==='Mesas'&&!JT){ var pm={}, om=[]; x[1].forEach(function(y){ var m=String(y[0].mesa); if(!pm[m]){ pm[m]=[]; om.push(pm[m]); } pm[m].push(y); }); cards=om.map(function(l){ return l.length>1?mesaCard(l):comCard(l[0][0],l[0][1],undefined,true); }); }
+    else cards=x[1].map(function(y){ return comCard(y[0],y[1],undefined,true); });
+    h+='<div class="sec">'+x[0]+' · '+cards.length+'</div><div class="cmg">'+cards.join('')+'</div>'; });
   var abertas=COMS.filter(function(c){ return !c.pago; }).length; if(abertas<2) JT=null;
   return h?'<div class="cmw"'+(JT?' style="padding-bottom:90px"':'')+'>'+(abertas>1?jtBarra():'')+h+'</div>':'';
 }
@@ -1107,7 +1130,7 @@ var DN={k:'',tipo:''};
 function dnChave(){ return [COM.mesa||'',COM.joia||'',COM.avulso?1:0].join('|'); }
 function dnAtual(){ if(DN.k!==dnChave()) DN={k:dnChave(),tipo:''}; return DN; }
 /* conta aberta que já está marcada: o pedido novo sai com o mesmo dado; para mudar, é na conta */
-function dnConta(){ if(!COM.mesa&&!COM.joia) return null; var d=null; (COMS||[]).forEach(function(c){ if(c.pago||!c.destino) return; if(COM.joia?String(c.joia)===String(COM.joia):(!c.joia&&String(c.mesa)===String(COM.mesa))) d=c.destino; }); return d; }
+function dnConta(){ if(!COM.mesa&&!COM.joia) return null; var d=null; (COMS||[]).forEach(function(c){ if(c.pago||!c.destino) return; if(COM.joia?String(c.joia)===String(COM.joia):(!c.joia&&String(c.mesa)===String(COM.mesa)&&(contasDaMesa(COM.mesa).length<2||String(c.ident||'').toLowerCase()===String(COM.ident||'').toLowerCase()))) d=c.destino; }); return d; }
 function dnHtml(){ return '<div id="dnBx">'+dnDentro()+'</div>'; }
 function dnDentro(){
   var ja=dnConta();
@@ -1337,7 +1360,7 @@ function rapAbre(tp){
     if(!l.length){ er.textContent=tp==='c'?'A comanda '+n+' não está aberta. Confira o número (ela pode já ter sido paga).':'A mesa '+v+' não tem conta aberta.'; return; }
     e.value=''; e.blur();
     if(l.length===1) comDet(COMS.indexOf(l[0]));
-    else folha('Mesa '+v+' · '+l.length+' contas','<p style="margin:4px 0 10px;color:var(--mu2);font-weight:700">Toque na conta para conferir e cobrar.</p><div class="cmg">'+l.map(function(x){ return comCard(x,COMS.indexOf(x),true).replace(' id="cm'+COMS.indexOf(x)+'"',''); }).join('')+'</div>','<button class="bt g" type="button" style="margin:0" onclick="jtFecha(['+l.map(function(x){ return "\''+esc(comChave(x))+'\'"; }).join(',')+'])">Fechar as '+l.length+' juntas · '+brl(l.reduce(function(s,x){ return s+Math.round(x.total*100); },0)/100)+'</button>');
+    else mesaContas(v,l);
   });
 }
 /* ── (ATEND-60) RACHAR A CONTA: por igual entre as pessoas, ou cada um paga os seus itens. O fechamento vai como pagamento dividido ── */
@@ -1491,10 +1514,12 @@ function abreComanda(){
   COM.mesaOk=false;
   if(COM.modo!=='balcao'&&!mesa&&!semM&&!semNada){ if(mzLista().length) return abreMapa(true); er.textContent='⚠️ Você não preencheu o número da mesa.'; try{ $('iMesa').focus(); }catch(e){} return; }
   if(COM.modo!=='balcao'&&mesa&&!ehSMM(mesa)&&D.mesas&&D.mesas.length&&D.mesas.indexOf(mesa)<0){ er.textContent='⚠️ A mesa '+mesa+' não está cadastrada. Escolha no mapa de mesas.'; return; }
+  var sel=COM.contaSel; COM.contaSel=null;
+  if(COM.modo!=='balcao'&&mesa&&!joia&&!ident&&!sel&&identOn()){ var lm=contasDaMesa(mesa); if(lm.length>1) return Promise.resolve(perguntaConta(mesa,lm)); }
   var avulso=(!mesa&&!joia&&COM.modo==='balcao'&&(balLivre()||!!ident))||semNada;
   if(!mesa&&!joia&&!avulso){ er.textContent=COM.modo==='balcao'?'Informe o cliente. Para vender sem cliente, ligue "Vender no balcão sem cliente" no painel, em Configurações clientes, e recarregue esta página.':'Informe a mesa ou a joia do cliente.'; return Promise.resolve(); }
   var perg=function(){ if(joia&&(COM.modo==='balcao'||!mesa)) epPergunta(joia); };
-  var vai=function(){ CHAMAR=''; $('sugs').innerHTML=''; COM.mesa=mesa; COM.joia=joia; COM.avulso=avulso; COM.sm=semNada; COM.ident=joia?'':(ident||identDaMesa(mesa)); if(avulso) COM.nome=semNada?'Sem mesa':'Cliente Balcão'; else if(!joia) COM.nome=''; CART=[]; mostraComanda(); verCats(); foco('#bProd'); };
+  var vai=function(){ CHAMAR=''; $('sugs').innerHTML=''; COM.mesa=mesa; COM.joia=joia; COM.avulso=avulso; COM.sm=semNada; COM.ident=joia?'':(ident||(sel?sel.ident:identDaMesa(mesa))); if(avulso) COM.nome=semNada?'Sem mesa':'Cliente Balcão'; else if(!joia) COM.nome=''; CART=[]; mostraComanda(); verCats(); foco('#bProd'); };
   /* (230) cliente que está na lista guardada no celular: o cardápio abre NA HORA e a situação (bloqueio, conta em aberto) é conferida por trás.
      Se estiver bloqueado, volta para a tela do cliente com o aviso. O servidor confere de novo ao enviar o pedido. */
   var loc=joia&&CLIS?CLIS.filter(function(c){ return String(c[0])===joia; })[0]:null;
@@ -1990,7 +2015,7 @@ function tdTira(id){ tdGrava(tdLer().filter(function(p){ return p.ordem!==id; })
 function tdPoe(p){ var l=tdLer().filter(function(x){ return x.ordem!==p.ordem; }); l.push(p); tdGrava(l); }
 function tdSolta(p){ if(p&&p.ordem&&!p.pago) tdPoe(p); }
 function pendSolta(){ tdSolta(pendLer()); pendTira(); }
-function tdChave(p){ var c=p.corpo||{}; return p.rota+'|'+(c.mesa||'')+'|'+(c.joia||'')+'|'+JSON.stringify(c.juntas||''); }
+function tdChave(p){ var c=p.corpo||{}; return p.rota+'|'+(c.mesa||'')+'|'+(c.joia||'')+'|'+(c.conta||'')+'|'+JSON.stringify(c.juntas||''); }
 function tdQual(p){ return brl(p.valor)+(p.desc?' · '+p.desc:'')+' · cobrado às '+hrBR(p.t); }
 function tdOlha(){
   if(TD.ocupado||!CLI||navigator.onLine===false) return;
@@ -2021,7 +2046,7 @@ function tdAprovou(p,o,novo,fim){
   var c={}; Object.keys(p.corpo).forEach(function(k){ c[k]=p.corpo[k]; }); c.tef=tef; c.tardia=1;
   api(p.rota,c).then(function(r){
     if(r.ok){
-      delete POS.fech[c.juntas?'':(c.mesa||'')+'|'+(c.joia||'')]; tdTira(p.ordem);
+      delete POS.fech[c.juntas?'':(c.mesa||'')+'|'+(c.joia||'')+(c.conta?'|'+c.conta:'')]; tdTira(p.ordem);
       var sh=$('sh'); if(!$('pyz')&&p.desc&&sh&&sh.style.display==='flex'&&/Fechar conta/.test(sh.textContent)&&sh.textContent.indexOf(p.desc)>=0) fecha();   /* a janela de fechar dessa conta não fica para trás */
       if(!r.ja){ toast('✅ Maquininha aprovou: '+(p.desc||'conta')+' fechada · '+brl(r.total)); carregaCom(); }
     } else if(r._h!==0&&r._h!==401&&r.erro!=='sem_aprovacao'){
@@ -3076,9 +3101,9 @@ function comPinta(d){ if(d&&d.ok) TIRA=d.tira?1:0;
   }
 function achaPed(){
   var q=($('bPed').value||'').toLowerCase().trim(), num=/^\d+$/.test(q);
-  COMS.forEach(function(c,i){ var e=$('cm'+i); if(!e) return;
-    var ok=!q||String(c.joia).indexOf(q)===0&&num||(c.nome||'').toLowerCase().indexOf(q)>=0||(!num&&c.ident&&semAcento(c.ident).indexOf(semAcento(q))>=0)||(num&&String(c.mesa)===q)||(c.ap&&String(c.ap).toLowerCase()===q)||(c.cod&&String(c.cod).toLowerCase()===q)||(c.pedidos.some(function(p){ return plab(p)===q||String(p.num)===q; }));
-    e.style.display=ok?'':'none'; });
+  var bate=function(c){ return !q||String(c.joia).indexOf(q)===0&&num||(c.nome||'').toLowerCase().indexOf(q)>=0||(!num&&c.ident&&semAcento(c.ident).indexOf(semAcento(q))>=0)||(num&&String(c.mesa)===q)||(c.ap&&String(c.ap).toLowerCase()===q)||(c.cod&&String(c.cod).toLowerCase()===q)||(c.pedidos.some(function(p){ return plab(p)===q||String(p.num)===q; })); };
+  COMS.forEach(function(c,i){ var e=$('cm'+i); if(e) e.style.display=bate(c)?'':'none'; });
+  [].forEach.call(document.querySelectorAll('#lCom [data-is]'),function(e){ e.style.display=e.getAttribute('data-is').split(',').some(function(i){ return COMS[i]&&bate(COMS[i]); })?'':'none'; });
 }
 /* (154) cliente mudou de mesa: escolhe a nova no mapa (ou encosta na etiqueta) e os pedidos em aberto vão junto */
 var TROCA=null;
@@ -3098,7 +3123,7 @@ function trocaForm(i){
 function trocaFaz(para,juntar){
   if(!TROCA) return; var c=COMS[TROCA.i]; if(!c) return; var n=String(para||'').trim().toUpperCase(), e=$('trErr'); if(!n){ if(e) e.textContent='Escolha a mesa nova.'; return; } if(e) e.textContent='';
   if(ehBalM(c.mesa)){ var bal=c.mesa; fecha(); balSalvaMesa(bal,n); return; }
-  api('/painel/atend-transferir',{mesa:c.mesa,joia:c.joia,para:n,juntar:!!juntar}).then(function(r){
+  api('/painel/atend-transferir',{mesa:c.mesa,joia:c.joia,conta:c.conta||'',para:n,juntar:!!juntar}).then(function(r){
     if(r._h===401){ mostraLogin('Entre de novo.'); return; }
     if(r.erro==='ocupada'){ if(confirm('A mesa '+n+' já tem comanda aberta. Juntar as duas na mesma conta?')) trocaFaz(n,true); return; }
     if(!r.ok){ var m=r.erro==='rota_nao_encontrada'?'Publique o Worker 154 para trocar de mesa.':(r.mensagem||'Não consegui trocar.'), x=$('trErr'); if(x) x.textContent=m; else toast(m); return; }
@@ -3119,16 +3144,16 @@ function fechaForm(i){
 function fechaDividir(i){ var c=comAt(i); if(!c) return; dvAbrir(c.total,'Dividir o pagamento · '+(comTit(c)||'Comanda'),function(ps){ fechaFazer(i,'misto',ps); },function(){ fechaForm(i); },c._partes); }
 function fechaFazer(i,forma,partes,cartao){
   var c=comAt(i); if(!c) return; $('fcErr').textContent=''; if(partes) c._partes=partes;
-  var pk=c.juntas?c.chave:(c.mesa||'')+'|'+(c.joia||''), pj=POS.fech[pk];
-  var desc=c.juntas?c.tit:c.mesa&&!ehSMM(c.mesa)&&!ehBalM(c.mesa)?'Mesa '+c.mesa:(c.nome||''), jun=c.juntas||undefined, esp=c.juntas?c.total:undefined;   /* (ATEND-49) conta já paga na maquininha: reenviar não cobra de novo */
+  var pk=c.juntas?c.chave:(c.mesa||'')+'|'+(c.joia||'')+(c.conta?'|'+c.conta:''), pj=POS.fech[pk];
+  var desc=c.juntas?c.tit:c.mesa&&!ehSMM(c.mesa)&&!ehBalM(c.mesa)?'Mesa '+c.mesa+(c.conta?' ('+c.conta+')':''):(c.nome||''), jun=c.juntas||undefined, esp=c.juntas?c.total:undefined;   /* (ATEND-49) conta já paga na maquininha: reenviar não cobra de novo */
   if(pj&&!partes){ forma=pj.forma; }
   else if(posForma(forma)&&!partes){
-    tdSolta(pendLer()); pendGrava({cli:CLI,t:Date.now(),rota:'/painel/atend-fechar',forma:forma,valor:c.total,desc:desc,corpo:{mesa:c.mesa,joia:c.joia,juntas:jun,esperado:esp,forma:forma,cartao:cartao||undefined}});
+    tdSolta(pendLer()); pendGrava({cli:CLI,t:Date.now(),rota:'/painel/atend-fechar',forma:forma,valor:c.total,desc:desc,corpo:{mesa:c.mesa,joia:c.joia,conta:c.conta||'',juntas:jun,esperado:esp,forma:forma,cartao:cartao||undefined}});
     posCobra(forma,c.total,function(r){ if(r.ok){ POS.fech[pk]={forma:forma,tef:posTef(r)}; pendTef(POS.fech[pk].tef); fechaFazer(i,forma,null,cartao); } else { pendSolta(); var e=$('fcErr'); if(e) e.textContent=r.cancelado?'':(r.msg||'Pagamento não aprovado.'); } },{joia:c.joia,ref:desc});
     return;
   }
   var bOk=$('dvOk'); if(bOk){ bOk.disabled=true; bOk.textContent='Fechando…'; }
-  api('/painel/atend-fechar',{mesa:c.mesa,joia:c.joia,juntas:jun,esperado:esp,forma:forma,tef:pj&&!partes?pj.tef:undefined,cartao:cartao||undefined,partes:partes?partes.map(function(pt){ return {f:pt.f,v:pt.v}; }):undefined}).then(function(r){
+  api('/painel/atend-fechar',{mesa:c.mesa,joia:c.joia,conta:c.conta||'',juntas:jun,esperado:esp,forma:forma,tef:pj&&!partes?pj.tef:undefined,cartao:cartao||undefined,partes:partes?partes.map(function(pt){ return {f:pt.f,v:pt.v}; }):undefined}).then(function(r){
     if(r.ok){ _ab=0; fecha(); delete POS.fech[pk]; rcTira(comChave(c)); if(c.juntas){ c.keys.forEach(rcTira); JT=null; VJ=null; } pendTira(); pyReg(true);
       /* conta fechada: valor grande + forma de pagamento; a tela fica até tocar em NOVO PEDIDO */
       var FP={pix:'▦ Pix',cartao:'💳 Cartão',credito:'💳 Crédito',debito:'💳 Débito',dinheiro:'💵 Dinheiro',marcar:'📒 Marcado na conta',cartao_cliente:'💳 Cliente Crédito'};
