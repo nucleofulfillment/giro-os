@@ -78,8 +78,8 @@ function guarda(corpo){
   return ja;
 }
 function resposta(item){
-  SN.acabou=item.lab; setTimeout(function(){ SN.acabou=null; },700); setTimeout(pinta,50);
-  return {ok:true,_h:200,semnet:1,num:item.lab,sub:0,total:item.total,servico:0,mesa:'',pago:item.corpo.pagar?1:0};
+  SN.acabou=item.lab; SN.sem=!!item.corpo.semImp; setTimeout(function(){ SN.acabou=null; },700); setTimeout(pinta,50);
+  return {ok:true,_h:200,semnet:1,num:item.lab,sub:0,total:item.total,servico:0,mesa:'',pago:item.corpo.pagar?1:0,semImp:item.corpo.semImp?1:undefined};
 }
 
 function envolve(){
@@ -110,10 +110,10 @@ function envolve(){
   };
   /* venda do balcão sem cliente: sem internet não dá para fechar a conta agora */
   var ff0=fechaForm;
-  fechaForm=function(i){ if(SN.acabou){ folha('Pedido '+SN.acabou+' guardado','<p style="font-size:15px;line-height:1.5">O pedido está saindo na impressora. Sem internet não dá para fechar a conta aqui: <b>receba do cliente</b> e feche em Comandas quando a internet voltar.</p>','<button class="bt" style="margin:0" onclick="fecha()">Entendi</button>'); return; } return ff0.apply(this,arguments); };
+  fechaForm=function(i){ if(SN.acabou){ folha('Pedido '+SN.acabou+' guardado','<p style="font-size:15px;line-height:1.5">'+(SN.sem?'':'O pedido está saindo na impressora. ')+'Sem internet não dá para fechar a conta aqui: <b>receba do cliente</b> e feche em Comandas quando a internet voltar.</p>','<button class="bt" style="margin:0" onclick="fecha()">Entendi</button>'); return; } return ff0.apply(this,arguments); };
   if(window.LiveApp&&LiveApp.comemorar){
     var cm0=LiveApp.comemorar;
-    LiveApp.comemorar=function(o){ if(SN.acabou&&o){ o={titulo:'Pedido '+SN.acabou+' guardado!',valor:o.valor,forma:o.forma,sub:'Sem internet: saindo na impressora deste computador',ms:2600}; } return cm0.call(this,o); };
+    LiveApp.comemorar=function(o){ if(SN.acabou&&o){ o={titulo:'Pedido '+SN.acabou+' guardado!',valor:o.valor,forma:o.forma,sub:SN.sem?'Sem internet: guardado, sem impressão':'Sem internet: saindo na impressora deste computador',ms:2600}; } return cm0.call(this,o); };
   }
 }
 function ouve(r){ if(!r) return; if(r._h===0) SN.falhas++; else if(r._h>0) SN.falhas=0; }
@@ -181,7 +181,7 @@ function lista(){
     h+='<div style="border:1.5px solid '+(x.erro?'#B91C1C':'var(--b2)')+';border-radius:12px;padding:12px;margin-bottom:10px"><div style="display:flex;gap:8px;align-items:baseline"><b style="font-size:17px">'+esc(x.lab)+'</b><span style="flex:1;font-weight:700">'+esc(x.quem)+'</span><b>'+brl(x.total)+'</b></div>'
      +'<div style="font-size:13px;color:var(--mu2);margin-top:4px">'+hrBR(x.t)+' · '+esc(x.itens)+'</div>'
      +(x.erro?'<div style="font-size:13.5px;font-weight:800;color:#B91C1C;margin-top:6px">'+esc(x.erro)+'</div>':'')
-     +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="bt mini s" data-sn="imp" data-env="'+esc(x.env)+'">Imprimir de novo</button>'
+     +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'+(x.corpo&&x.corpo.semImp?'':'<button class="bt mini s" data-sn="imp" data-env="'+esc(x.env)+'">Imprimir de novo</button>')
      +(x.erro?'<button class="bt mini" data-sn="tenta" data-env="'+esc(x.env)+'">Tentar enviar</button><button class="bt mini r" data-sn="apaga" data-env="'+esc(x.env)+'">Apagar</button>':'')+'</div></div>';
   });
   folha('Pedidos guardados neste computador',h,'<button class="bt s" style="margin:0" onclick="fecha()">Fechar</button>');
