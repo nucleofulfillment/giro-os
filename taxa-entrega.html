@@ -168,9 +168,13 @@ function aneis(partes){
 }
 function doMapaAberto(){
   var q='[out:json][timeout:25];area["ISO3166-2"="BR-'+UF+'"]->.e;rel(area.e)["boundary"="administrative"]["admin_level"="8"]["name"="'+CID.replace(/["\\]/g,'')+'"];map_to_area->.m;rel(area.m)["boundary"="administrative"]["admin_level"="10"];out geom;';
-  var para=new AbortController(), t=setTimeout(function(){ para.abort(); },30000);
-  return fetch('https://overpass-api.de/api/interpreter?data='+encodeURIComponent(q),{signal:para.signal}).then(function(r){ return r.json(); }).then(function(j){
-    clearTimeout(t);
+  var fontes=['https://overpass.private.coffee/api/interpreter','https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+  function pede(i){
+    var para=new AbortController(), t=setTimeout(function(){ para.abort(); },20000);
+    return fetch(fontes[i]+'?data='+encodeURIComponent(q),{signal:para.signal}).then(function(r){ return r.json(); }).then(function(j){ clearTimeout(t); if(!(j.elements||[]).length) throw 0; return j; })
+      .catch(function(e){ clearTimeout(t); if(i+1>=fontes.length) throw e; return pede(i+1); });
+  }
+  return pede(0).then(function(j){
     return (j.elements||[]).map(function(e){
       var v=aneis((e.members||[]).filter(function(m){ return m.type==='way'&&m.role!=='inner'&&m.geometry; }).map(function(m){ return m.geometry.map(function(g){ return [g.lon,g.lat]; }); }));
       if(!v.length||!e.tags||!e.tags.name) return null;
@@ -181,11 +185,14 @@ function doMapaAberto(){
 }
 function contornos(){
   if(!CID||!UF) return Promise.resolve([]);
-  return fetch('bairros/'+UF.toLowerCase()+'-'+slug(CID)+'.json').then(function(r){ if(!r.ok) throw 0; return r.json(); }).catch(function(){ return doMapaAberto(); }).catch(function(){ return []; });
+  var chave='bairros_'+UF.toLowerCase()+'-'+slug(CID);
+  return fetch('bairros/'+UF.toLowerCase()+'-'+slug(CID)+'.json').then(function(r){ if(!r.ok) throw 0; return r.json(); })
+    .catch(function(){ var g=null; try{ g=JSON.parse(localStorage.getItem(chave)); }catch(e){} if(g&&g.length) return g; return doMapaAberto().then(function(l){ try{ if(l.length) localStorage.setItem(chave,JSON.stringify(l)); }catch(e){} return l; }); })
+    .catch(function(){ return []; });
 }
 
 function carrega(){
-  PRONTA=false; $('corpo').innerHTML='<div class="dica">Carregando os bairros…</div>'; mudou();
+  PRONTA=false; $('corpo').innerHTML='<div class="dica">Carregando os bairros… pode levar alguns segundos.</div>'; mudou();
   api('/painel/taxa-mapa').then(function(r){
     if(r._h===401){ $('corpo').innerHTML='<div class="dica">Sua sessão acabou. <a href="painel.html">Entre no painel</a> e abra esta página de novo.</div>'; return; }
     if(!r.ok){ $('corpo').innerHTML='<div class="dica">'+esc(r._h===404?'Falta publicar o Worker 448 para usar a Taxa de Entrega.':r._h===0?'Sem internet. Tente de novo.':(r.mensagem||'Não consegui carregar.'))+'</div><button class="btn pri cheio" onclick="carrega()">Tentar de novo</button>'; return; }
@@ -217,18 +224,22 @@ function outrasRegras(){
   return '<div class="tit">Regras das Configurações que continuam valendo</div>'+l.map(function(g){ return '<div class="regra"><span>'+esc(g.nome||g.txt||((g.de||'')+' a '+(g.ate||'')))+' <small>'+(g.tipo==='cep'?'por CEP':g.tipo==='rua'?'por rua':'por bairro')+'</small></span><b>'+rs(g.valor)+'</b></div>'; }).join('');
 }
 function lista(){
-  var h='<input class="busca" id="busca" placeholder="Buscar bairro…" value="'+esc(busca)+'">';
+  var h=B.length?'<input class="busca" id="busca" placeholder="Buscar bairro…" value="'+esc(busca)+'">':'<div class="er">Não consegui carregar a lista de bairros de '+esc(CID)+' agora.</div><button class="btn pri cheio" id="denovo">Tentar de novo</button><div class="dica">Se preferir, escreva o nome de um bairro abaixo e toque em Adicionar.</div>';
   var ord=B.slice().sort(function(a,b){ return a.nome.localeCompare(b.nome); }).filter(function(b){ return norm(b.nome).indexOf(norm(busca))>=0; });
   function linha(b){ return '<button class="lin" data-b="'+b.id+'"><span>'+esc(b.nome)+(b.areas.length?'<small>'+b.areas.length+(b.areas.length>1?' áreas com adicional':' área com adicional')+'</small>':'')+'</span>'+(tem(b)?'<b>'+(b.v?rs(b.v):'grátis')+'</b>':'<span class="nao">sem taxa</span>')+'</button>'; }
   var com=ord.filter(tem), sem=ord.filter(function(b){ return !tem(b); });
   if(com.length) h+='<div class="tit">Com entrega · '+com.length+'</div>'+com.map(linha).join('');
   if(sem.length) h+='<div class="tit">Sem taxa cadastrada · '+sem.length+'</div>'+sem.map(linha).join('');
-  h+='<div class="dica">'+(B.some(tem)?'No cardápio online, bairro sem valor <b>não recebe entrega</b>.':'Nenhum bairro com valor ainda. Clique num bairro para começar.')+'</div>';
-  h+='<div class="tit">Faltou um bairro?</div><div class="junto"><div class="rs"><input id="nb" placeholder="Nome do bairro" maxlength="60"></div><button class="btn" id="nbOk">Adicionar</button></div><div class="er" id="nbE"></div>';
+  if(B.length&&busca.trim()&&!ord.length) h+='<div class="dica">Nenhum bairro com esse nome na lista.</div><button class="btn pri cheio" id="addb">Adicionar "'+esc(busca.trim())+'"</button>';
+  if(B.length) h+='<div class="dica">'+(B.some(tem)?'No cardápio online, bairro sem valor <b>não recebe entrega</b>.':'Nenhum bairro com valor ainda. Clique num bairro para começar.')+'</div>';
+  h+='<div class="tit">'+(B.length?'Faltou um bairro?':'Adicionar bairro')+'</div><div class="junto"><div class="rs"><input id="nb" placeholder="Nome do bairro" maxlength="60"></div><button class="btn" id="nbOk">Adicionar</button></div><div class="er" id="nbE"></div>';
   h+='<div class="tit">Entrega grátis</div><label>A partir de um pedido de</label><div class="rs"><span>R$</span><input id="gratis" inputmode="decimal" placeholder="desligado" value="'+(GRATIS?tx(GRATIS):'')+'"></div>';
   h+=outrasRegras();
   $('corpo').innerHTML=h;
-  $('busca').oninput=function(){ busca=this.value; var p=this.selectionStart; lista(); var i=$('busca'); i.focus(); i.setSelectionRange(p,p); };
+  if($('busca')){ $('busca').oninput=function(){ busca=this.value; var p=this.selectionStart; lista(); var i=$('busca'); i.focus(); i.setSelectionRange(p,p); };
+    $('busca').onkeydown=function(e){ if(e.key!=='Enter') return; var a=document.querySelectorAll('[data-b]'); if(a.length) abre(a[0].getAttribute('data-b')); else if($('addb')) $('addb').click(); }; }
+  if($('addb')) $('addb').onclick=function(){ var n=busca.trim(); busca=''; lista(); $('nb').value=n; adiciona(); };
+  if($('denovo')) $('denovo').onclick=carrega;
   $('gratis').oninput=function(){ GRATIS=num(this.value)||0; mudou(); };
   $('nbOk').onclick=adiciona; $('nb').onkeydown=function(e){ if(e.key==='Enter') adiciona(); };
   [].forEach.call(document.querySelectorAll('[data-b]'),function(e){ e.onclick=function(){ abre(e.getAttribute('data-b')); }; });
