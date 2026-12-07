@@ -1139,11 +1139,25 @@ function taxaRegra(e,sub){
   l.forEach(function(r){ if(!a&&r.tipo==='rua'&&rua&&taxaNomes(r.txt).some(function(n){ return rua.indexOf(n)>=0; })) a=r; });
   l.forEach(function(r){ if(!a&&r.tipo==='bairro'&&bai&&taxaNomes(r.txt).indexOf(bai)>=0) a=r; });
   if(!a) return {ativo:1,ok:false,valor:0};
-  return {ativo:1,ok:true,valor:f.gratis>0&&sub>=f.gratis?0:Number(a.valor)||0,nome:a.nome||''};
+  var gr=f.gratis>0&&sub>=f.gratis, o={ativo:1,ok:true,valor:gr?0:Number(a.valor)||0,nome:a.nome||''};
+  /* (ATEND-103) bairro com área no mapa: o servidor localiza o endereço e soma o adicional (Worker 448) */
+  if(a.ar&&!gr&&rua.length>3){ var k=[rua,taxaNorm(e.numero),bai].join('|'), c=TXA[k]; if(c){ o.valor=c.valor; if(c.nome) o.nome=c.nome; if(c.semPonto) o.semPonto=1; } else if(c!==false){ o.ver=1; taxaCota(k,e,o.valor); } }
+  return o;
+}
+var TXA={}, TXAT=0, TXAK='';
+function taxaCota(k,e,base){
+  if(TXAK===k) return; TXAK=k; clearTimeout(TXAT);
+  var corpo={rua:e.rua,numero:e.numero,bairro:e.bairro};   /* espera parar de digitar */
+  TXAT=setTimeout(function(){ api('/painel/atend-taxa',corpo).then(function(r){
+    if(TXAK===k) TXAK='';
+    TXA[k]=r.ok&&r.entrega?{valor:Number(r.valor)||0,nome:r.nome||'',semPonto:r.semPonto}:false;
+    if($('dnTx')) dnTaxaPinta(); if(DS&&$('dsTx')) dsTaxaPinta();
+    var q=$('txqV'); if(TXQ&&q&&TXA[k]&&q.value===taxaTxt(base)){ q.value=taxaTxt(TXA[k].valor); var p=$('txq').querySelector('p'); if(p) p.textContent=taxaDica({ativo:1,ok:true,valor:TXA[k].valor,nome:TXA[k].nome,semPonto:TXA[k].semPonto}); }
+  }); },900);
 }
 function taxaNum(v){ var n=parseFloat(String(v||'').replace(/[^0-9,.]/g,'').replace(',','.')); return n>=0&&n<=999?Math.round(n*100)/100:0; }
 function taxaTxt(v){ return v>0?v.toFixed(2).replace('.',','):''; }
-function taxaDica(r){ return !r.ativo?'Nenhuma taxa cadastrada no painel. Digite o valor se for cobrar.':r.ok?(r.valor>0?'Taxa do painel'+(r.nome?': '+r.nome:''):'Entrega grátis pela regra do painel.'):'Bairro sem taxa cadastrada. Digite o valor.'; }
+function taxaDica(r){ if(r.ver) return 'Conferindo a área do endereço…'; if(r.semPonto) return 'Não achei o ponto do endereço: está o valor do bairro, sem adicional de área.'; return !r.ativo?'Nenhuma taxa cadastrada no painel. Digite o valor se for cobrar.':r.ok?(r.valor>0?'Taxa do painel'+(r.nome?': '+r.nome:''):'Entrega grátis pela regra do painel.'):'Bairro sem taxa cadastrada. Digite o valor.'; }
 function dnTaxa(){ var n=dnAtual(); return n.taxaMan?taxaNum(n.taxa):taxaRegra(n,cartTot()).valor; }
 function freteCart(){ if(!taxaOn()) return 0; var d=dnVal(); return d&&d.tipo==='entrega'?d.taxa||0:0; }
 function cartTotal(){ var s=cartTot(); return Math.round((s+srvVal(s)+freteCart())*100)/100; }
@@ -1181,7 +1195,7 @@ function dnDentro(){
   var ja=dnConta();
   if(ja) return '<div class="dnja'+(ja.tipo==='retirada'?' r':'')+'">'+(ja.tipo==='retirada'?'🛍️ Esta conta está para RETIRAR NO BALCÃO':'🛵 Esta conta é para ENTREGA: '+esc(destEnd(ja)))+'</div>';
   var n=dnAtual(), bt=function(t,rot){ return '<button type="button" class="'+(n.tipo===t?'on':'')+(t==='retirada'?' r':'')+'" onclick="dnSel(\''+t+'\')">'+rot+'</button>'; };
-  var cp=function(c,id,rot,extra,cls){ return destCampo(id,rot,n[c],'oninput="DN.'+c+'=this.value; '+(c==='rua'||c==='bairro'?'DN.taxaOk=false; ':'')+'dnTaxaPinta()" '+extra,cls); };
+  var cp=function(c,id,rot,extra,cls){ return destCampo(id,rot,n[c],'oninput="DN.'+c+'=this.value; '+(c==='rua'||c==='bairro'||c==='numero'?'DN.taxaOk=false; ':'')+'dnTaxaPinta()" '+extra,cls); };
   var h='<label class="l">Para onde vai?</label><div class="dnb">'+bt('','No local')+bt('entrega','🛵 Entrega')+bt('retirada','🛍️ Retirada')+'</div>';
   if(!n.tipo) return h;
   h+=cp('nome','dnNome',n.tipo==='retirada'?'Quem vai retirar (se quiser)':'Nome do cliente','maxlength="60"')+cp('fone','dnFone','Celular','maxlength="20" inputmode="tel"');
@@ -1237,11 +1251,11 @@ function destForm(k,tipo){
       +destCampo('dsRef','Ponto de referência',d.ref,'maxlength="80"')+'<div id="dsGd"></div></div>'+(taxaOn()?destCampo('dsTx','Taxa de entrega (R$)',d.tipo==='entrega'?taxaTxt(Number(d.taxa!==undefined?d.taxa:c.frete)||0):'','maxlength="7" inputmode="decimal" placeholder="0,00" oninput="DS.taxaMan=true; DS.taxaOk=true"')+'<div id="dsTxD" style="font-size:13px;color:var(--mu2);font-weight:700;margin-top:4px"></div>':''))
     +'<div class="er" id="dsEr"></div>';
   folha(ret?'Pedido para retirada':'Endereço de entrega',h,'<button type="button" class="bt g" id="dsOk" style="margin:0 0 8px" onclick="destSalvar()">'+(ret?'Marcar para retirada e imprimir':'Salvar e imprimir')+'</button><button type="button" class="bt s" style="margin:0" onclick="destVolta()">Voltar para a conta</button>');
-  if(!ret&&taxaOn()){ ['dsRua','dsBai'].forEach(function(id){ $(id).addEventListener('input',function(){ DS.taxaMan=false; DS.taxaOk=false; dsTaxaPinta(); }); }); dsTaxaPinta(); }
+  if(!ret&&taxaOn()){ ['dsRua','dsNum','dsBai'].forEach(function(id){ $(id).addEventListener('input',function(){ DS.taxaMan=false; DS.taxaOk=false; dsTaxaPinta(); }); }); dsTaxaPinta(); }
   if(!ret&&DS.joia){ var meu=DS; ['dsRua','dsNum','dsComp','dsBai','dsRef'].forEach(function(id){ $(id).addEventListener('input',function(){ meu.mexeu=true; }); });
     if(ENDC[DS.joia]) dsMostra(ENDC[DS.joia],true); endBusca(DS.joia,function(i){ if(DS===meu&&$('dsEnds')) dsMostra(i,!meu.mexeu); }); }
 }
-function dsTaxaPinta(){ var e=$('dsTx'); if(!e||DS.taxaMan) return; var r=taxaRegra({rua:destVal('dsRua'),bairro:destVal('dsBai')},DS.sub); e.value=taxaTxt(r.valor); $('dsTxD').textContent=taxaDica(r); }
+function dsTaxaPinta(){ var e=$('dsTx'); if(!e||DS.taxaMan) return; var r=taxaRegra({rua:destVal('dsRua'),numero:destVal('dsNum'),bairro:destVal('dsBai')},DS.sub); e.value=taxaTxt(r.valor); $('dsTxD').textContent=taxaDica(r); }
 /* (ATEND-82) lista de endereços na conta: escolher=true marca o que já está na conta (ou o principal) */
 function dsPoe(e){ var ids={rua:'dsRua',numero:'dsNum',compl:'dsComp',bairro:'dsBai',ref:'dsRef'}; END_CAMPOS.forEach(function(c){ $(ids[c]).value=e?(e[c]||''):''; }); }
 function dsMostra(i,escolher){

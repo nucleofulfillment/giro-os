@@ -1577,7 +1577,14 @@ function ckFrete(sub){
   for(i=0;i<f.regras.length&&!ach;i++){ r=f.regras[i]; if(r.tipo==='cep'&&cep.length===8&&cep>=r.de&&cep<=r.ate) ach=r; }
   if(!ach) return {ok:false,valor:0,ativo:1};
   var v=ach.valor; if(f.gratis>0&&sub>=f.gratis) v=0;
+  else if(ach.ar){ var k=[e.id,e.rua,e.numero,e.bairro].join('|'); if(typeof TXA[k]==='number') v=TXA[k]; else if(TXA[k]!==false){ ckTaxaBusca(k,e.id); return {ok:true,valor:v,ativo:1,calc:1}; } }
   return {ok:true,valor:v,ativo:1};
+}
+/* bairro com área no mapa: o servidor localiza o endereço e soma o adicional (Worker 448) */
+var TXA={};
+function ckTaxaBusca(k,id){
+  if(TXA[k]===null) return; TXA[k]=null;
+  ctApi('/food/conta/taxa',{end:id,sub:0}).then(function(r){ TXA[k]=r.ok&&r.entrega?Number(r.valor)||0:false; if($('ck-sm')) ckKeep(); });
 }
 function ckPg(m){ CK.pg=m; ckKeep(); }
 /* (136) formas de pagamento da loja (painel → Formas de pagamento); sem configuração, vale o de antes: Pix, dinheiro e cartão à vista */
@@ -1940,6 +1947,7 @@ function ckChamaGar(m){ fetch(API+'/food/garcom',{method:'POST',headers:{'Conten
   if(soBalcao()){ ctErro(SOBAL_TX+'.'); return; }
   var fechado=!estaAberto(), pg=fechado?progLer():null; if(fechado&&!pg){ abreAgenda(); return; }
   if(!ckFrete(sacTotal()).ok){ ctErro('Ainda não entregamos nesse endereço. Escolha outro endereço ou retire no balcão.'); return; }
+  if(ckFrete(sacTotal()).calc){ ctErro('Só um instante: estamos calculando a entrega do seu endereço. Toque de novo.'); return; }
   if(apOn()){ var apv=(($('ck-ap')||{value:(CT.conta&&CT.conta.ap)||''}).value||'').trim(), trv=apTorre()?(($('ck-torre')||{value:(CT.conta&&CT.conta.torre)||''}).value||'').trim():''; if(apTorre()&&!trv){ ctErro('Informe a torre.'); return; } if(!apv){ ctErro('Informe o número do seu apartamento.'); return; } AP_V=apv; AP_TR=trv; }
   if(EN.modo==='entrega'&&!EN.end){ ctErro('Cadastre ou escolha um endereço de entrega.'); return; } ctGrava();
   var ce=$('ck-cpf'), cpf=ce?ce.value.replace(/\D/g,''):''; if((CK.pg==='pix'||CK.pg==='cartao')&&ce&&cpf.length!==11){ ctErro('Digite os 11 números do CPF.'); return; }
