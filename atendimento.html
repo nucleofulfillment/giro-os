@@ -2651,20 +2651,28 @@ function ccpLeu(uid){
 }
 /* na tela do pedido: encostar o cartão do cliente já identifica o cliente e abre a comanda (loja com cartão ligado) */
 /* (ATEND-118) cartao de cliente que tambem tem uma mesa gravada nele: vale o CARTAO (antes o app puxava a mesa gravada). Nao sendo cartao cadastrado, segue como etiqueta de mesa. */
+/* (ATEND-120) o toque responde NA HORA: a janela abre com "Lendo o cartão…" enquanto o servidor responde (uma consulta só). Fechou a janela, a resposta é ignorada. */
+function cardLer(u,depois){
+  try{ navigator.vibrate&&navigator.vibrate(60); }catch(e){}
+  folha('Cartão do cliente','<div id="cardLendo" style="text-align:center;padding:22px 0"><div style="font-size:54px;line-height:1">💳</div><div style="font-size:19px;font-weight:900;margin-top:12px">Lendo o cartão…</div></div>','');
+  api('/painel/atend-cartao-ler',{uid:u}).then(function(r){ if(!$('cardLendo')||$('sh').style.display!=='flex') return; fecha(); depois(r); });
+}
 function cardOuMesa(uid,msg){
   var u=String(uid||'').replace(/[^0-9A-Fa-f]/g,'').toUpperCase(); if(u.length<4){ nfcMesaLeu(msg); return; }
-  api('/painel/atend-cartao-ler',{uid:u}).then(function(r){ if(!(r&&r.ok&&r.cartao)){ nfcMesaLeu(msg); return; } if(cardNoResumo()) cardToque(u); else ccpIdentifica(u); });
+  if(cardNoResumo()){ cardToque(u); return; }
+  if(TROCA||($('chm')&&$('chm').classList.contains('on'))||$('sh').style.display==='flex'||$('rz')){ nfcMesaLeu(msg); return; }
+  cardLer(u,function(r){ if(r&&r.ok&&r.cartao) ccpIdentifica(u,r); else nfcMesaLeu(msg); });
 }
 function nfcTemMesa(msg){ var rs=(msg&&msg.records)||[], i; for(i=0;i<rs.length;i++){ var r=rs[i]; if(r.recordType==='url'||r.recordType==='absolute-url'||r.recordType==='text'){ try{ if(nfcMesaDaUrl(new TextDecoder(r.encoding||'utf-8').decode(r.data))) return true; }catch(e){} } } return false; }
 var CCI={ult:'',t:0};
-function ccpIdentifica(uid){
+function ccpIdentifica(uid,pronto){
   uid=String(uid||'').replace(/[^0-9A-Fa-f]/g,'').toUpperCase(); if(uid.length<4) return;
-  var ag=Date.now(); if(CCI.ult===uid&&ag-CCI.t<2500) return; CCI.ult=uid; CCI.t=ag;
+  var ag=Date.now(); if(!pronto&&CCI.ult===uid&&ag-CCI.t<2500) return; CCI.ult=uid; CCI.t=ag;
   if(TROCA||($('chm')&&$('chm').classList.contains('on'))||$('sh').style.display==='flex') return;
   var naCom=(ABA==='com'&&$('bPed')&&!$('v-com').classList.contains('hide')&&!$('bPed').classList.contains('hide'));
   if($('rz')) return;
   if(CART.length&&!naCom){ if(ABA==='ped'&&cardAuto()){ abreCarrinho(); toast('Confira o pedido e encoste o cartão de novo para lançar.'); return; } bpSom(false); toast('Envie ou cancele o pedido atual antes de ler outro cartão.'); return; }
-  api('/painel/atend-cartao-ler',{uid:uid}).then(function(r){
+  var trata=function(r){
     if(r._h===401){ mostraLogin('Entre de novo.'); return; }
     var c=r.cartao; if(!r.ok||!c){ bpSom(false); toast(r.erro==='rota_nao_encontrada'?'Publique o Worker 276 para usar o cartão.':(r.mensagem||'Não consegui ler o cartão.')); return; }
     if(!c.ativo){ bpSom(false); toast('Este cartão está bloqueado.'); return; }
@@ -2679,7 +2687,8 @@ function ccpIdentifica(uid){
     if(c.modo==='pre'){ bpSom(true); cardConsulta(c); return; }   /* (ATEND-116) na tela inicial o cartão com crédito só consulta */
     bpSom(true); aba('ped'); if(COM.avulso||COM.mesa||COM.joia) zeraComanda();
     $('iJoia').value=c.joia; toast(c.nome+(c.modo==='pre'?' · crédito '+brl(c.saldo):' identificado')); abreComanda();
-  });
+  };
+  if(pronto) trata(pronto); else cardLer(uid,trata);
 }
 function ccpCobrar(){ if(!CCP.c||!CCP.cb) return; var c=CCP.c, cb=CCP.cb; CCP.on=0; CCP.cb=null; cb(c); }
 /* (246) rede ruim: cada envio leva um número (env). Se a resposta não chegar e o garçom tocar de novo com o mesmo pedido, o servidor devolve o pedido
