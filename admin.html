@@ -2060,6 +2060,11 @@ function setupKpi(c){
 }
 function hxKpi(t,v,d,cls){ return '<div class="hx-kpi"><small>'+t+'</small><b>'+v+'</b><span class="'+(cls||'')+'">'+(d||'&nbsp;')+'</span></div>'; }
 /* números de cada tela e resumo dos cards do início (refaz sempre que um dado chega do servidor) */
+/* soma da implantação (setup) cadastrada nas lojas ativas */
+function setupTotalKpi(l){
+  var com=l.filter(function(c){ return c.setup_centavos>0&&!(c.cob&&c.cob.isento); }), t=com.reduce(function(a,c){ return a+c.setup_centavos; },0);
+  return hxKpi('Setup',reais(t),com.length?com.length+' loja'+(com.length===1?'':'s')+' com implantação':'nenhum setup salvo');
+}
 function atualizarTopo(){
   if(!el('hx-tit')) return;
   var hoje=hojeIso(), ativos=CLIENTES.filter(function(c){ return c.ativo; });
@@ -2078,6 +2083,7 @@ function atualizarTopo(){
   var k='';
   if(PG_ATUAL==='inicio'||PG_ATUAL==='clientes'){
     k=hxKpi('Clientes ativos',ativos.length,teste.length?teste.length+' em teste':'')+
+      (PG_ATUAL==='clientes'?setupTotalKpi(ativos):'')+
       hxKpi('Receita mensal',reais(receita),pagantes.length?'média '+reais(pagantes.length?Math.round(receita/pagantes.length):0)+' por cliente':'mensalidades dos clientes')+
       (PG_ATUAL==='inicio'?hxKpi('Saldo em conta',esc(saldo),'Conta Asaas'):hxKpi('Em teste',teste.length,teste.filter(function(c){ return c.teste_ate===hoje; }).length?'alguns terminam hoje':'grátis por enquanto'))+
       hxKpi('Em atraso',reais(atrV),nAtr?nAtr+' cliente'+(nAtr===1?'':'s'):'ninguém em atraso',nAtr?'dn':'up');
@@ -2089,7 +2095,7 @@ function atualizarTopo(){
   else if(PG_ATUAL==='planos'){ var pa=PLANOS.filter(function(p){ return p.ativo; }), cont={}; ativos.forEach(function(c){ if(c.plano_id) cont[c.plano_id]=(cont[c.plano_id]||0)+1; });
     var top=PLANOS.slice().sort(function(a,b){ return (cont[b.id]||0)-(cont[a.id]||0); })[0];
     k=hxKpi('Planos ativos',pa.length,PLANOS.filter(function(p){ return p.padrao; }).length?'1 padrão':'')+hxKpi('Mais usado',top?esc(top.nome):'—',top?(cont[top.id]||0)+' clientes':'')+hxKpi('Sem plano',ativos.filter(function(c){ return !c.plano_id; }).length,'valores manuais')+hxKpi('Receita mensal',reais(receita),'todos os planos'); }
-  el('hx-kpis').innerHTML=k; el('hx-kpis').classList.toggle('cinco',PG_ATUAL==='cliente'); el('hx-tit').style.paddingBottom=k?'':'34px';   /* telas sem números: o laranja fica mais baixo */
+  el('hx-kpis').innerHTML=k; el('hx-kpis').classList.toggle('cinco',PG_ATUAL==='cliente'||PG_ATUAL==='clientes'); el('hx-tit').style.paddingBottom=k?'':'34px';   /* telas sem números: o laranja fica mais baixo */
   /* resumo dos cards do início */
   var tx=function(id,v){ var e=el(id); if(e) e.textContent=v; };
   tx('hc-cli',ativos.length+' ativo'+(ativos.length===1?'':'s')+(teste.length?' · '+teste.length+' em teste':''));
