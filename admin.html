@@ -278,7 +278,9 @@ html,body{background:var(--hx-bg)}
 #app .card{border-radius:20px;border:1px solid var(--hx-ln);box-shadow:0 12px 30px -24px rgba(0,0,0,.35);margin:18px 0 0}
 #app .duo{margin-top:18px}
 @media(max-width:900px){.hx-kpis{grid-template-columns:repeat(2,1fr)}.hx-det{grid-template-columns:1fr}}
-@media(max-width:700px){.hx-esconde{display:none}.hx-nm{min-width:0}.hx-tab th:last-child,.hx-tab td:last-child{display:none}#hx-tit{padding-bottom:78px}.hx-kpi b{font-size:21px}#app header .papel{display:none}}
+@media(max-width:700px){.hx-esconde{display:none}.hx-nm{min-width:0}.hx-tab th:last-child,.hx-tab td:last-child{display:none}#hx-tit{padding-bottom:78px}.hx-kpi b{font-size:21px}#app header .papel{display:none}.cob-cel{display:flex!important}}
+.cob-cel{display:none;flex-direction:column;align-items:flex-start;gap:6px;margin-top:8px}.cob-cel .hx-bt{white-space:nowrap}
+@media(max-width:700px){#cob-lista .st{white-space:normal}}
 </style>
 <style>html.dd-ret #login{visibility:hidden}</style>
 <script>try{if(localStorage.getItem('lf_admin_jwt'))document.documentElement.classList.add('dd-ret');}catch(e){}</script>
@@ -352,7 +354,8 @@ html,body{background:var(--hx-bg)}
       <div class="hx-sec">Negócio</div>
       <div class="hx-grade">
         <a class="hx-card" href="#clientes"><span class="hx-alerta" id="hc-cli-al" hidden></span><span class="ic c1">🏪</span><h3>Clientes</h3><p>Lojas, restaurantes e pontos que usam o LiveFood. Cadastro, plano, acesso e cobrança.</p><div class="rod"><span id="hc-cli">…</span><i>→</i></div></a>
-        <a class="hx-card" href="#planos"><span class="hx-alerta" id="hc-pl-al" hidden></span><span class="ic c5">📦</span><h3>Planos</h3><p>Preços, pacotes inclusos, recursos de cada plano, bloqueio por falta de pagamento e pedidos de troca.</p><div class="rod"><span id="hc-pl">…</span><i>→</i></div></a>
+        <a class="hx-card" href="#cobranca"><span class="hx-alerta" id="hc-cob-al" hidden></span><span class="ic c3">💰</span><h3>Cobrança</h3><p>Quem deve, quem vai vencer, quem não está sendo cobrado e o bloqueio por atraso.</p><div class="rod"><span id="hc-cob">Abrir</span><i>→</i></div></a>
+        <a class="hx-card" href="#planos"><span class="hx-alerta" id="hc-pl-al" hidden></span><span class="ic c5">📦</span><h3>Planos</h3><p>Preços, recursos de cada plano e pedidos de troca.</p><div class="rod"><span id="hc-pl">…</span><i>→</i></div></a>
         <a class="hx-card" href="#financeiro"><span class="ic c3">💰</span><h3>Financeiro</h3><p>Fluxo de caixa, lançamentos, saldo e extrato da conta do LiveFood.</p><div class="rod"><span id="hc-fin">…</span><i>→</i></div></a>
         <a class="hx-card" href="marketing.html"><span class="ic c2">📣</span><h3>Marketing</h3><p>Buscar estabelecimentos no Google Maps e chamar no WhatsApp com 7 dias de teste.</p><div class="rod"><span>Abrir</span><i>→</i></div></a>
         <a class="hx-card" href="comercial.html"><span class="ic c4">🤝</span><h3>Comercial</h3><p>Agenda de visitas, atendimento, propostas e catálogo de produtos. Representantes entram por aqui.</p><div class="rod"><span>Abrir</span><i>→</i></div></a>
@@ -395,6 +398,16 @@ html,body{background:var(--hx-bg)}
           <div id="cd-form" class="hx-form"></div>
         </div>
       </div>
+    </section>
+
+    <!-- ═════ COBRANÇA (ADMIN-COB) ═════ -->
+    <section class="pg" data-pg="cobranca">
+      <div class="hx-bloco" id="cob-canais"></div>
+      <div class="hx-painel">
+        <div class="hx-barra"><div class="hx-chips" id="cob-chips"></div></div>
+        <div id="cob-lista"><div class="vazio">Carregando...</div></div>
+      </div>
+      <div class="hx-bloco" id="pl-trava"></div>
     </section>
 
     <!-- ═════ PLANOS ═════ -->
@@ -624,7 +637,7 @@ function desenharPlanos(){
       '<div class="hx-mu" style="font-size:12.5px">'+(p.recursos?p.recursos.length+' recursos liberados':'Todos os recursos liberados')+'</div>'+
       '<button class="hx-bt lin pq" onclick="abrirPlano(\''+esc(p.id)+'\')">Editar</button></div>';
   }).join('')+'</div>':'<div class="hx-bloco"><div class="vazio">Nenhum plano ainda. Toque em "+ Novo plano".</div></div>')+
-  '<div class="hx-bloco" id="pl-upg"></div><div class="hx-bloco" id="pl-trava"></div><div class="hx-bloco" id="pl-log"></div>';
+  '<div class="hx-bloco" id="pl-upg"></div><div class="hx-bloco" id="pl-log"></div>';
   atualizarTopo();
 }
 function abrirPlano(id){
@@ -851,19 +864,22 @@ function corAv(t){ var h=0; String(t||'').split('').forEach(function(ch){ h=(h*3
 function planoNome(id){ var p=(PLANOS||[]).filter(function(x){ return x.id===id; })[0]; return p?p.nome:''; }
 function diasEntre(iso){ return Math.round((new Date(hojeIso()+'T12:00:00')-new Date(String(iso).slice(0,10)+'T12:00:00'))/864e5); }
 /* situação do cliente: desativado, em atraso (fatura vencida em aberto), em teste ou ativo */
+function mensDe(c){ return Number(c.mens_efetiva!=null?c.mens_efetiva:c.mensalidade_centavos)||0; }
+function emImplantacao(c){ return !!(c.cob&&c.cob.prod==='aguardando'); }
 function situacao(c){
   if(!c.ativo) return {k:'off',cls:'of',txt:'Desativado'};
   var at=(TRAVA_ITENS||[]).filter(function(x){ return x.cli===c.id&&x.venc&&x.venc<hojeIso(); })[0];
   if(at){ var d=diasEntre(at.venc); return {k:'atraso',cls:'er',txt:'Em atraso · '+d+' dia'+(d===1?'':'s'),valor:at.valor||0}; }
   if(c.teste_ate&&c.teste_ate>=hojeIso()){ var f=-diasEntre(c.teste_ate); return {k:'teste',cls:'av',txt:f<=0?'Em teste · termina hoje':'Em teste · faltam '+f+' dia'+(f===1?'':'s')}; }
+  if(emImplantacao(c)) return {k:'impl',cls:'in',txt:'Em implantação'};
   return {k:'ativo',cls:'ok',txt:'Ativo'};
 }
 function desenharClientes(){
   var at=0,mot=0; CLIENTES.forEach(function(c){if(c.ativo)at++;mot+=c.motoristas_ativos||0;});
   el('cli-resumo').textContent=at+' ativo'+(at===1?'':'s')+' · '+mot+' motorista'+(mot===1?'':'s');
   var S=CLIENTES.map(function(c){ return {c:c,s:situacao(c)}; });
-  var cont={todos:S.length,ativo:0,teste:0,atraso:0,off:0}; S.forEach(function(x){ cont[x.s.k]++; });
-  el('cli-chips').innerHTML=[['todos','Todos'],['ativo','Ativos'],['teste','Em teste'],['atraso','Em atraso'],['off','Desativados']].map(function(f){
+  var cont={todos:S.length,ativo:0,impl:0,teste:0,atraso:0,off:0}; S.forEach(function(x){ cont[x.s.k]++; });
+  el('cli-chips').innerHTML=[['todos','Todos'],['ativo','Ativos'],['impl','Em implantação'],['teste','Em teste'],['atraso','Em atraso'],['off','Desativados']].map(function(f){
     return '<button type="button" class="hx-chip'+(CLI_FILTRO===f[0]?' on':'')+'" onclick="CLI_FILTRO=\''+f[0]+'\';CLI_PG=0;desenharClientes()">'+f[1]+'<em>'+cont[f[0]]+'</em></button>'; }).join('');
   var sp=el('cli-plano'), pv=sp.value;
   sp.innerHTML='<option value="">Plano: todos</option><option value="-">Sem plano</option>'+(PLANOS||[]).map(function(p){ return '<option value="'+esc(p.id)+'">'+esc(p.nome)+'</option>'; }).join(''); sp.value=pv;
@@ -880,10 +896,10 @@ function desenharClientes(){
       return '<tr onclick="abrirCliente(\''+esc(c.id)+'\')"><td><div class="hx-nm"><span class="a" style="background:'+(c.ativo?corAv(c.nome):'#8A8A92')+'">'+esc((c.nome||'?').charAt(0).toUpperCase())+'</span><div><b>'+esc(c.nome)+'</b><small>'+(c.slug?'livefood.tec.br/'+esc(c.slug):esc(c.id))+(c.piloto?' · cliente-base':'')+'</small></div></div></td>'+
         '<td class="hx-esconde">'+(pn?'<span class="st in">'+esc(pn)+'</span>':'<span class="hx-mu">Manual</span>')+'</td>'+
         '<td><span class="st '+x.s.cls+'">'+x.s.txt+'</span></td>'+
-        '<td class="hx-esconde hx-num">'+(c.mensalidade_centavos?reais(c.mensalidade_centavos):'<span class="hx-mu">—</span>')+'</td>'+
+        '<td class="hx-esconde hx-num">'+(mensDe(c)?reais(mensDe(c)):'<span class="hx-mu">'+(c.cob&&c.cob.junta==='membro'?'no grupo':'—')+'</span>')+'</td>'+
         '<td class="hx-esconde">dia '+(c.dia_venc||10)+'</td>'+
         '<td class="hx-esconde"><b>'+(c.equipe||0)+'</b> na equipe<br><span class="hx-mu">'+(c.motoristas_ativos||0)+' motorista'+((c.motoristas_ativos||0)===1?'':'s')+'</span></td>'+
-        '<td><div class="hx-ac"><button class="hx-bt lin pq" onclick="event.stopPropagation();abrirCliente(\''+esc(c.id)+'\')">Abrir ›</button></div></td></tr>'; }).join('')+
+        '<td><div class="hx-ac"><button class="hx-bt lin pq" onclick="event.stopPropagation();abrirCliente(\''+esc(c.id)+'\')">Abrir ›</button>'+(c.piloto?'':'<button class="hx-bt lin pq" style="color:#DC2626" title="Excluir cliente" aria-label="Excluir '+esc(c.nome)+'" onclick="event.stopPropagation();excluirCliente(\''+esc(c.id)+'\')">🗑 Excluir</button>')+'</div></td></tr>'; }).join('')+
     '</tbody></table></div>'+
     '<div class="hx-pag"><span>Mostrando <b>'+(CLI_PG*CLI_POR+1)+'–'+(CLI_PG*CLI_POR+P.length)+'</b> de <b>'+L.length+'</b> cliente'+(L.length===1?'':'s')+'</span>'+
     (pags>1?'<div class="hx-pp"><button '+(CLI_PG?'':'disabled')+' onclick="CLI_PG--;desenharClientes()">‹</button>'+Array.apply(null,{length:pags}).map(function(_,i){ return '<button class="'+(i===CLI_PG?'on':'')+'" onclick="CLI_PG='+i+';desenharClientes()">'+(i+1)+'</button>'; }).join('')+'<button '+(CLI_PG<pags-1?'':'disabled')+' onclick="CLI_PG++;desenharClientes()">›</button></div>':'')+'</div>';
@@ -892,7 +908,7 @@ function desenharClientes(){
 /* exportar a lista de clientes para planilha (CSV) */
 function exportarClientes(){
   var linhas=[['Cliente','Endereço','Plano','Situação','Mensalidade','Taxa por motorista','Vencimento (dia)','Equipe','Motoristas']];
-  CLIENTES.forEach(function(c){ linhas.push([c.nome,c.slug?'livefood.tec.br/'+c.slug:'',planoNome(c.plano_id)||'Manual',situacao(c).txt,(Number(c.mensalidade_centavos||0)/100).toFixed(2).replace('.',','),(Number(c.taxa_app_centavos||0)/100).toFixed(2).replace('.',','),c.dia_venc||10,c.equipe||0,c.motoristas_ativos||0]); });
+  CLIENTES.forEach(function(c){ linhas.push([c.nome,c.slug?'livefood.tec.br/'+c.slug:'',planoNome(c.plano_id)||'Manual',situacao(c).txt,(mensDe(c)/100).toFixed(2).replace('.',','),(Number(c.taxa_app_centavos||0)/100).toFixed(2).replace('.',','),c.dia_venc||10,c.equipe||0,c.motoristas_ativos||0]); });
   var csv='﻿'+linhas.map(function(l){ return l.map(function(v){ v=String(v==null?'':v); return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(';'); }).join('\n');
   var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})); a.download='clientes-livefood-'+hojeIso()+'.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500);
 }
@@ -970,7 +986,7 @@ function salvarFest(){
 function abrirModal(html){el('modal').innerHTML=html;el('fundo').classList.add('on');}
 function fechar(){el('fundo').classList.remove('on');el('modal').innerHTML='';}
 function abrirNovoCliente(){
-  abrirModal('<h3>Novo cliente</h3><p class="sub">Cria a empresa e o acesso do dono dela ao painel.</p>'+
+  abrirModal('<h3>Novo cliente</h3><p class="sub">Cria a empresa e o acesso do dono dela ao painel. A loja nasce <b>em implantação</b>: a mensalidade só é cobrada depois que você marcar a entrada em produção.</p>'+
   '<label>Nome da empresa</label><input id="nc-nome">'+
   '<div class="linha2"><div><label>Mensalidade (R$)</label><input id="nc-men" inputmode="decimal" placeholder="0,00"></div><div><label>Taxa por motorista no app (R$)</label><input id="nc-taxa" inputmode="decimal" placeholder="0,00"></div></div>'+
   '<div class="linha2"><div><label>Dia do vencimento (1 a 31)</label><input id="nc-dia" inputmode="numeric" maxlength="2" value="10"></div><div></div></div>'+
@@ -1014,10 +1030,7 @@ function abrirCliente(id){
   el('cd-form').innerHTML=('<div data-aba="dados">'+
   '<label>Nome da empresa</label><input id="ec-nome" value="'+esc(c.nome)+'">'+
   '<label>Endereço do cardápio</label><div style="display:flex;align-items:center;gap:6px"><span class="sub" style="margin:0;white-space:nowrap">livefood.tec.br/</span><input id="ec-slug" value="'+esc(c.slug||'')+'" placeholder="nome-da-loja" autocapitalize="off" spellcheck="false"></div><p class="sub" style="margin:4px 0 0">Só letras, números e hífen. Cuidado: se mudar, as etiquetas e QR codes já impressos com o endereço antigo param de abrir.</p>'+
-  '</div><div data-aba="plano">'+
-  '<label>Plano</label><select id="ec-plano" onchange="planoDoCliente()"><option value="">Sem plano (valores manuais)</option>'+(PLANOS||[]).map(function(p){return '<option value="'+esc(p.id)+'"'+(c.plano_id===p.id?' selected':'')+'>'+esc(p.nome)+'</option>';}).join('')+'</select><p class="sub" id="ec-plano-info" style="margin:4px 0 0"></p>'+
-  '<label>Teste grátis até</label><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="date" id="ec-teste" value="'+esc(c.teste_ate||'')+'" style="width:auto;flex:1;min-width:150px"><button type="button" class="btn peq" onclick="ecTeste(7)">7 dias</button><button type="button" class="btn peq" onclick="ecTeste(15)">15 dias</button><button type="button" class="btn peq" onclick="ecTeste(30)">30 dias</button><button type="button" class="btn peq" onclick="ecTeste(0)">Sem teste</button></div><p class="sub" style="margin:4px 0 0">Acesso aos recursos do plano escolhido, sem fatura até essa data. A cobrança começa depois dela.</p>'+
-  '<div class="linha2"><div><label>Mensalidade (R$)</label><input id="ec-men" inputmode="decimal" value="'+esc(deCentavos(c.mensalidade_centavos))+'"></div><div><label>Taxa por motorista (R$)</label><input id="ec-taxa" inputmode="decimal" value="'+esc(deCentavos(c.taxa_app_centavos))+'"></div></div>'+
+  '</div><div data-aba="plano">'+cbHtml(c)+
   '</div><div data-aba="recursos">'+
   '<label style="display:flex;align-items:center;gap:8px;margin-top:14px;font-weight:700"><input type="checkbox" id="ec-lp" '+(c.livepro?'checked':'')+' style="width:auto;margin:0"> Exibir LivePro</label><p class="sub" style="margin:4px 0 0">Mostra o card do LivePro (gestão da operação) no Hub desta conta e guarda os dados dela no servidor.</p>'+
   '<label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-weight:700"><input type="checkbox" id="ec-praia" '+(c.praia?'checked':'')+' style="width:auto;margin:0"> Entrega na praia</label><p class="sub" style="margin:4px 0 0">O Atendimento grava onde o cliente está (GPS do garçom) e mostra o mapa para achar o cliente na hora de entregar.</p>'+
@@ -1030,13 +1043,7 @@ function abrirCliente(id){
   (function(){ var filhas=CLIENTES.filter(function(x){ return x.grupo===c.id; }); var ops=CLIENTES.filter(function(x){ return x.id!==c.id&&!x.grupo; });   /* (269) grupo de lojas */
     return '<label style="margin-top:14px">Faz parte do grupo de (outra loja da mesma empresa)</label>'+(filhas.length?'<p class="sub" style="margin:4px 0 0"><b>Conta principal</b> das lojas: '+filhas.map(function(f){ return esc(f.nome); }).join(', ')+'.</p><input type="hidden" id="ec-grupo" value="">':
       '<select id="ec-grupo"><option value="">— nenhum (loja independente) —</option>'+ops.map(function(x){ return '<option value="'+esc(x.id)+'"'+(c.grupo===x.id?' selected':'')+'>'+esc(x.nome)+'</option>'; }).join('')+'</select><p class="sub" style="margin:4px 0 0">Ex.: o Restaurante faz parte do grupo da Padaria. As lojas do grupo usam um LivePro só (o da principal), e o dono troca de loja pelo Hub, Painel e Atendimento. Cada loja continua com o próprio cardápio, link e pedidos.</p>'); })()+
- (function(){ var filhas=CLIENTES.filter(function(x){ return x.grupo===c.id; }); if(!filhas.length) return ''; var gc=c.grupo_cob||{}, jn=gc.modo==='junta';   /* (326) cobrança do grupo */
-    return '<div style="margin-top:12px;padding:12px;border:1px solid #D9E3F3;border-radius:12px;background:#F5F9FF"><b style="font-size:14px">Cobrança do grupo</b><select id="ec-gcmodo" style="margin-top:6px" onchange="el(\'ec-gcval-w\').style.display=this.value===\'junta\'?\'\':\'none\'"><option value="separada"'+(jn?'':' selected')+'>Separada: cada loja paga o próprio plano</option><option value="junta"'+(jn?' selected':'')+'>Junta: uma fatura só, com valor fechado</option></select><div id="ec-gcval-w" style="margin-top:8px;'+(jn?'':'display:none')+'"><label>Valor fechado por mês do grupo (R$)</label><input id="ec-gcval" inputmode="decimal" placeholder="ex.: 899,00" value="'+esc(gc.valor_centavos?(gc.valor_centavos/100).toFixed(2).replace('.',','):'')+'"></div><p class="sub" style="margin:6px 0 0">Junta: só esta conta (a principal) recebe fatura, com o valor fechado + cardápios impressos de todas as lojas. As outras lojas ficam sem fatura e, se a conta travar, travam juntas. Escolha um plano para esta conta também.</p></div>'; })()+
   '<div style="margin-top:14px;padding:12px;border:1px solid #F3D9C9;border-radius:12px;background:#FFF8F3"><b style="font-size:14px">Dados de outra conta no painel?</b><p class="sub" style="margin:4px 0 8px">Se o painel desta loja mostra pedidos ou cadastros de outra conta (vieram de um navegador usado por outra loja), tire aqui. Fica uma cópia de segurança.</p><button type="button" class="btn peq" onclick="limparPainelPrevia(\''+esc(c.id)+'\')">Ver o que sairia</button><div id="lp-res" class="sub" style="margin-top:8px"></div></div>'+
-  '</div><div data-aba="plano2">'+
-  '<div class="linha2"><div><label>Dia do vencimento (1 a 31)</label><input id="ec-dia" inputmode="numeric" maxlength="2" value="'+esc(c.dia_venc||10)+'"></div><div></div></div>'+
-  stHtml()+
-  '<div style="margin-top:20px"><b>Cobrança no fluxo</b></div><p class="sub" style="margin:2px 0 8px">A mensalidade e a taxa entram sozinhas no fluxo. Se você excluiu uma por engano, lance de novo aqui.</p><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="month" id="ec-mes" style="width:auto" value="'+hojeIso().slice(0,7)+'"><button class="btn peq" onclick="relancarCobranca(\''+esc(c.id)+'\')">Lançar no fluxo</button></div>'+
   '</div><div data-aba="acesso">'+
   '<div style="margin-top:14px"><b>Acesso do dono ao painel</b></div><div id="ec-dono"><div class="vazio">Carregando...</div></div>'+
   '<p class="sub" style="margin-top:6px">Os motoristas e os acessos do app são cadastrados pelo próprio cliente, dentro do painel dele.</p>'+
@@ -1045,22 +1052,21 @@ function abrirCliente(id){
   '</div>'+
   '<div class="erro" id="ec-erro"></div>'+
   '<div class="acoes" style="margin-top:10px;justify-content:space-between"><button class="btn peq '+(c.ativo?'perigo':'')+'" onclick="alternarCliente(\''+esc(c.id)+'\','+(c.ativo?0:1)+')">'+(c.ativo?'Desativar cliente':'Reativar cliente')+'</button><button class="btn pri" onclick="salvarCliente(\''+esc(c.id)+'\')">Salvar dados</button></div>'+
-  '').replace('data-aba="plano2"','data-aba="plano"').replace('data-aba="avancado2"','data-aba="avancado"');
+  '').replace('data-aba="avancado2"','data-aba="avancado"');
   /* abas */
   var ABAS=[['dados','Dados'],['plano','Plano e cobrança'],['recursos','Recursos'],['acesso','Acesso do dono'],['avancado','Avançado']];
   if(!ABAS.some(function(x){ return x[0]===abaAntes; })) abaAntes='dados';
   el('cd-abas').innerHTML=ABAS.map(function(x){ return '<button type="button" data-a="'+x[0]+'" onclick="cdAba(\''+x[0]+'\')">'+x[1]+'</button>'; }).join('');
   cdAba(abaAntes);
   cdFicha(c);
-  carregarDono(c.id);planoDoCliente();stCarregar(c.id);
+  carregarDono(c.id);planoDoCliente();stCarregar(c.id);cbFaturas(c.id);cbIsento();
 }
 /* ── SETUP do cliente: valor, parcelas e 1º vencimento. As parcelas vão para o fluxo ("Lançar parcelas no fluxo"); a mensalidade só começa 30 dias depois do 1º vencimento.
    O campo "Asaas" de cada parcela é só um texto (id ou link da cobrança) para a integração futura: aqui nada chama o Asaas. ── */
 var SETUP_ST={};
 function stHtml(){
   var ns=''; for(var i=1;i<=12;i++) ns+='<option value="'+i+'">'+i+'x</option>';
-  return '<div style="margin-top:20px"><b>Setup (implantação)</b></div><p class="sub" style="margin:2px 0 8px">Valor cobrado uma vez, em parcelas mensais. Quem tem setup só começa a pagar a mensalidade 30 dias depois do 1º vencimento do setup.</p>'+
-  '<div class="linha2"><div><label>Valor do setup (R$)</label><input id="st-val" inputmode="decimal" placeholder="0,00" oninput="stPrever()"></div><div><label>Parcelas</label><select id="st-n" onchange="stPrever()">'+ns+'</select></div></div>'+
+  return '<div class="linha2"><div><label>Valor do setup (R$)</label><input id="st-val" inputmode="decimal" placeholder="0,00" oninput="stPrever()"></div><div><label>Parcelas</label><select id="st-n" onchange="stPrever()">'+ns+'</select></div></div>'+
   '<div class="linha2"><div><label>Vencimento da 1ª parcela</label><input type="date" id="st-v1" onchange="stPrever()"></div><div></div></div>'+
   '<p class="sub" id="st-inicio" style="margin:8px 0 0"></p><div id="st-lista"></div><div class="erro" id="st-erro"></div>'+
   '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn peq" id="st-salvar" onclick="stSalvar()">Salvar setup</button><button type="button" class="btn peq" id="st-lancar" onclick="stLancar()">Lançar parcelas no fluxo</button></div>';
@@ -1070,10 +1076,10 @@ function stSomaMes(iso,k){ var a=+iso.slice(0,4),m=+iso.slice(5,7)-1+k,d=+iso.sl
 /* primeira data com o dia de vencimento em 'ini' ou depois (igual ao servidor) */
 function stPrimeiroVenc(ini,dia){ dia=Math.min(31,Math.max(1,parseInt(dia,10)||10)); var a=+ini.slice(0,4),m=+ini.slice(5,7); for(var i=0;i<4;i++){ var u=new Date(Date.UTC(a,m,0)).getUTCDate(),c=a+'-'+('0'+m).slice(-2)+'-'+('0'+Math.min(dia,u)).slice(-2); if(c>=ini) return c; m++; if(m>12){m=1;a++;} } return ini; }
 function stPrever(){
-  var v1=el('st-v1')?el('st-v1').value:'', inf=el('st-inicio'); if(!inf) return;
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(v1)){ inf.innerHTML='Informe o vencimento da 1ª parcela para ver quando a mensalidade começa.'; return; }
-  var ini=stMais(v1,30), dia=el('ec-dia')?el('ec-dia').value:10, pv=stPrimeiroVenc(ini,dia);
-  inf.innerHTML='<b>A mensalidade começa em '+fmtData(ini)+'</b> (30 dias depois): a 1ª vence em <b>'+fmtData(pv)+'</b>, dia '+(parseInt(dia,10)||10)+' de cada mês.'+(pv!==ini?' <button type="button" class="btn peq" onclick="stUsarDia(\''+ini.slice(8,10)+'\')">Vencer em '+fmtData(ini)+' (usar dia '+parseInt(ini.slice(8,10),10)+')</button>':'');
+  var inf=el('st-inicio'); if(!inf) return;
+  var c=CLIENTES.filter(function(x){return x.id===CLI_ABERTO;})[0];
+  if(!c||(c.cob&&c.cob.prod)||!c.mens_inicio){ inf.innerHTML=''; return; }
+  inf.innerHTML='Regra antiga desta loja: a mensalidade começa em <b>'+fmtData(c.mens_inicio)+'</b>. Para mudar, use "Início da mensalidade" acima.';
 }
 function stUsarDia(d){ var i=el('ec-dia'); if(i){ i.value=parseInt(d,10); stPrever(); toast('Dia do vencimento mudou para '+parseInt(d,10)+'. Toque em "Salvar dados" para valer.'); } }
 function stCarregar(id){
@@ -1090,8 +1096,16 @@ function stDesenhar(id){
   if(!s){ L.innerHTML=''; return; }
   var tem=s.parcelas.some(function(p){ return p.no_fluxo; }), stx={pago:'Paga',pendente:'No fluxo',nao_lancada:'Não lançada'};
   L.innerHTML='<div style="margin-top:8px;display:grid;gap:6px">'+s.parcelas.map(function(p){
-    return '<div style="display:grid;grid-template-columns:34px 1fr 92px minmax(120px,1.4fr);gap:8px;align-items:center;font-size:13px"><b>'+p.n+'/'+s.n+'</b><span>'+reais(p.valor_centavos)+' · vence '+fmtData(p.venc)+'</span><span class="tag '+(p.status==='pago'?'on':'off')+'">'+stx[p.status]+'</span><input class="st-asaas" placeholder="Asaas: id ou link" value="'+esc(p.asaas)+'" style="padding:6px 8px;font-size:12px"></div>';
+    return '<div style="display:grid;grid-template-columns:34px 1fr 92px minmax(120px,1.4fr);gap:8px;align-items:center;font-size:13px"><b>'+p.n+'/'+s.n+'</b><span>'+reais(p.valor_centavos)+' · vence '+fmtData(p.venc)+'</span><span class="tag '+(p.status==='pago'?'on':'off')+'">'+stx[p.status]+'</span><input class="st-asaas" placeholder="Asaas: id ou link" value="'+esc(p.asaas)+'" style="padding:6px 8px;font-size:12px">'+(p.status==='pago'?'':'<button type="button" class="btn peq" style="grid-column:2/-1;justify-self:start" onclick="stCobrar('+p.n+')">Gerar cobrança da parcela '+p.n+'</button>')+'</div>';
   }).join('')+'</div>'+(tem?'':'<p class="sub" style="margin:6px 0 0">As parcelas ainda não estão no fluxo. Toque em "Lançar parcelas no fluxo".</p>');
+}
+function stCobrar(n){
+  var id=CLI_ABERTO, c=CLIENTES.filter(function(x){return x.id===id;})[0]||{};
+  if(!confirm('Gerar no Asaas a cobrança da parcela '+n+' do setup?\n\nNada é enviado ao cliente sozinho.')) return;
+  chamar('POST','/admin/clientes/'+encodeURIComponent(id)+'/setup-cobrar',{n:n}).then(function(d){
+    if(!d.ok){ el('st-erro').textContent=d.mensagem||d.erro||'Não consegui gerar.'; return; }
+    cbMostrar(c.nome,d.cobranca,d.existente); stCarregar(id); carregarFluxo();
+  }).catch(function(){});
 }
 function stSalvar(){
   var id=CLI_ABERTO, er=el('st-erro'); er.textContent='';
@@ -1116,15 +1130,153 @@ function stLancar(){
   }).catch(function(){});
 }
 function ecTeste(d){ var i=el('ec-teste'); if(!d){ i.value=''; return; } var t=new Date(hojeIso()+'T12:00:00'); t.setDate(t.getDate()+d); i.value=t.toISOString().slice(0,10); }
-function planoDoCliente(){
+function planoDoCliente(mudou){
   var sel=el('ec-plano'),inf=el('ec-plano-info'),men=el('ec-men'); if(!sel) return;
-  var p=(PLANOS||[]).filter(function(x){return x.id===sel.value;})[0];
-  if(!p){inf.textContent='';men.disabled=false;return;}
-  men.value=deCentavos(p.fixo_centavos);men.disabled=true;
-  inf.textContent='Vale o plano: fixo '+reais(p.fixo_centavos)+' + '+reaisPac(p.pacote_centavos)+' por pacote'+(p.franquia?(p.variavel_total?'':' acima de '+p.franquia+' pacotes'):'')+(p.variavel_total?' desde o 1º pacote':'')+'. A mensalidade manual é ignorada.';
+  var p=(PLANOS||[]).filter(function(x){return x.id===sel.value;})[0], au=el('ec-auto');
+  if(mudou&&au&&!au.dataset.mexeu) au.checked=!!p;
+  if(mudou){ var c=CLIENTES.filter(function(x){return x.id===CLI_ABERTO;})[0]||{}; men.value=p?'':deCentavos(c.mensalidade_centavos); }
+  men.placeholder=p?deCentavos(p.fixo_centavos):'0,00';
+  inf.textContent=p?'Plano '+p.nome+': '+reais(p.fixo_centavos)+' por mês. Deixe a mensalidade vazia para usar esse valor, ou digite o valor combinado com esta loja.':'Sem plano: vale o valor digitado na mensalidade.';
+}
+/* ── (ADMIN-COB) aba "Plano e cobrança" ── */
+function cbSec(titulo,dica){ return '<div style="margin-top:22px;padding-top:14px;border-top:1px solid #f1d5d0"><b>'+titulo+'</b></div>'+(dica?'<p class="sub" style="margin:2px 0 6px">'+dica+'</p>':''); }
+function cbMarca(id,marcado,texto,extra){ return '<label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:700"><input type="checkbox" id="'+id+'"'+(marcado?' checked':'')+' style="width:auto;margin:0" '+(extra||'')+'> '+texto+'</label>'; }
+function cbHtml(c){
+  var k=c.cob||{}, filhas=CLIENTES.filter(function(x){ return x.grupo===c.id; }), gc=c.grupo_cob||{}, jn=gc.modo==='junta';
+  var men=c.plano_id?(k.mens!=null?(k.mens/100).toFixed(2).replace('.',','):''):deCentavos(c.mensalidade_centavos);
+  var prod=k.prod||'', data=prod&&prod!=='aguardando'?prod:'';
+  return '<div id="cb-resumo" style="margin-top:14px"><div class="vazio">Carregando a cobrança...</div></div>'+
+  cbSec('Quanto e quando')+
+  '<label>Plano</label><select id="ec-plano" onchange="planoDoCliente(1)"><option value="">Sem plano (valor combinado)</option>'+(PLANOS||[]).map(function(p){return '<option value="'+esc(p.id)+'"'+(c.plano_id===p.id?' selected':'')+'>'+esc(p.nome)+'</option>';}).join('')+'</select><p class="sub" id="ec-plano-info" style="margin:4px 0 0"></p>'+
+  '<div class="linha2"><div><label>Mensalidade (R$)</label><input id="ec-men" inputmode="decimal" value="'+esc(men)+'"></div><div><label>Dia do vencimento (1 a 31)</label><input id="ec-dia" inputmode="numeric" maxlength="2" value="'+esc(c.dia_venc||10)+'" oninput="stPrever()"></div></div>'+
+  '<div class="linha2"><div><label>Valor por nota fiscal (R$)</label><input id="ec-nf" inputmode="decimal" placeholder="vazio = não paga" value="'+esc(deCentavosPac(k.nf))+'"></div><div><label>Taxa por motorista (R$)</label><input id="ec-taxa" inputmode="decimal" value="'+esc(deCentavos(c.taxa_app_centavos))+'"></div></div>'+
+  '<p class="sub" style="margin:4px 0 0">Nota fiscal: só para loja que emite pelo LiveFood. A fatura mostra a quantidade e o valor separados da mensalidade. A taxa por motorista só entra no Financeiro, não na fatura.</p>'+
+  '<label>CNPJ para a cobrança</label><input id="ec-cnpj" inputmode="numeric" value="'+esc(c.cnpj||'')+'" placeholder="00.000.000/0000-00">'+
+  cbMarca('ec-auto',k.auto,'Cobrar automaticamente (Asaas, e-mail e WhatsApp)','onchange="this.dataset.mexeu=1"')+
+  '<p class="sub" style="margin:4px 0 0">Ligado: a fatura sai sozinha no vencimento, com aviso no dia e mais um se ficar em aberto. Desligado: você gera e manda quando quiser.</p>'+
+  cbSec('Início da mensalidade')+
+  '<select id="ec-prodtp" onchange="cbProd()">'+(prod===''?'<option value="" selected>Já estava em produção</option>':'')+'<option value="aguardando"'+(prod==='aguardando'?' selected':'')+'>Em implantação (não cobra mensalidade)</option><option value="data"'+(data?' selected':'')+'>Em produção a partir da data</option></select>'+
+  '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px"><input type="date" id="ec-prod" value="'+esc(data)+'" style="width:auto;'+(data?'':'display:none')+'"><button type="button" class="btn peq" onclick="cbEntrar(\''+esc(c.id)+'\')">Entrou em produção hoje</button></div>'+
+  '<p class="sub" style="margin:4px 0 0">A 1ª mensalidade vence no primeiro dia de vencimento a partir da data.</p>'+
+  '<label>Teste grátis até</label><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input type="date" id="ec-teste" value="'+esc(c.teste_ate||'')+'" style="width:auto;flex:1;min-width:150px"><button type="button" class="btn peq" onclick="ecTeste(7)">7 dias</button><button type="button" class="btn peq" onclick="ecTeste(15)">15 dias</button><button type="button" class="btn peq" onclick="ecTeste(30)">30 dias</button><button type="button" class="btn peq" onclick="ecTeste(0)">Sem teste</button></div>'+
+  (filhas.length?cbSec('Cobrança do grupo','Lojas do grupo: '+filhas.map(function(f){ return esc(f.nome); }).join(', ')+'.')+'<select id="ec-gcmodo" onchange="el(\'ec-gcval-w\').style.display=this.value===\'junta\'?\'\':\'none\'"><option value="separada"'+(jn?'':' selected')+'>Separada: cada loja paga a própria</option><option value="junta"'+(jn?' selected':'')+'>Junta: uma fatura só, com valor fechado</option></select><div id="ec-gcval-w" style="margin-top:8px;'+(jn?'':'display:none')+'"><label>Valor fechado por mês do grupo (R$)</label><input id="ec-gcval" inputmode="decimal" value="'+esc(deCentavos(gc.valor_centavos))+'"></div>':'')+
+  cbSec('Setup (implantação)','Valor cobrado uma vez, diferente em cada caso.')+
+  cbMarca('ec-isento',k.isento,'Isento de setup','onchange="cbIsento(1)"')+'<div id="cb-setup">'+stHtml()+'</div>'+
+  cbSec('Faturas')+'<div id="cb-faturas"><div class="vazio">Carregando...</div></div>'+
+  cbSec('Cobrança no fluxo','Para loja sem cobrança automática, a mensalidade entra sozinha no fluxo. Se você excluiu uma por engano, lance de novo aqui.')+'<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><input type="month" id="ec-mes" style="width:auto" value="'+hojeIso().slice(0,7)+'"><button type="button" class="btn peq" onclick="relancarCobranca(\''+esc(c.id)+'\')">Lançar no fluxo</button></div>';
+}
+function cbProd(){ el('ec-prod').style.display=el('ec-prodtp').value==='data'?'':'none'; if(el('ec-prodtp').value==='data'&&!el('ec-prod').value) el('ec-prod').value=hojeIso(); }
+function cbEntrar(id){
+  var c=CLIENTES.filter(function(x){return x.id===id;})[0]; if(!c) return;
+  if(!confirm('Marcar '+c.nome+' em produção a partir de hoje?\n\nA mensalidade passa a ser cobrada no próximo vencimento. Os outros campos desta tela também são salvos.')) return;
+  el('ec-prodtp').value='data'; el('ec-prod').value=hojeIso(); cbProd(); salvarCliente(id);
+}
+function cbIsento(mexeu){
+  var m=el('ec-isento'), b=el('cb-setup'); if(!m||!b) return;
+  if(mexeu&&m.checked&&SETUP_ST[CLI_ABERTO]){
+    if(!confirm('Esta loja tem setup salvo. Marcar como isento remove o setup e as parcelas pendentes. Continuar?')){ m.checked=false; return; }
+    chamar('PUT','/admin/clientes/'+encodeURIComponent(CLI_ABERTO)+'/setup',{valor_centavos:0}).then(function(d){ if(!d.ok){ m.checked=false; b.style.display=''; toast(d.mensagem||'Não consegui remover o setup.',true); return; } SETUP_ST[CLI_ABERTO]=null; el('st-val').value=''; el('st-v1').value=''; stDesenhar(CLI_ABERTO); carregarFluxo(); }).catch(function(){});
+  }
+  b.style.display=m.checked?'none':'';
+}
+function cbItens(l){ return (l||[]).map(function(i){ return '<div style="display:flex;justify-content:space-between;gap:12px"><span>'+esc(i[0])+'</span><span>'+reais(i[1])+'</span></div>'; }).join(''); }
+var CB_ST={aberta:['av','Em aberto'],atrasada:['er','Atrasada'],paga:['ok','Paga'],cancelada:['of','Cancelada']};
+var CB_TP={nova:'fatura',hoje:'vence hoje',aberta:'em aberto',bloqueio:'bloqueio',cartao_ok:'cartão aprovado',cartao_falhou:'cartão recusado'};
+function cbEnvio(e){ return fmtData(new Date(e.t-3*3600000).toISOString().slice(0,10))+' · '+(CB_TP[e.tipo]||e.tipo)+' · WhatsApp '+(e.wa?'✓':'✗'+(e.wa_erro?' ('+e.wa_erro+')':''))+' · e-mail '+(e.email?'✓':'✗'+(e.email_erro?' ('+e.email_erro+')':'')); }
+function cbFaturas(id){
+  chamar('GET','/admin/clientes/'+encodeURIComponent(id)+'/faturas').then(function(d){
+    if(CLI_ABERTO!==id||!el('cb-resumo')) return;
+    if(!d.ok){ el('cb-resumo').innerHTML=''; el('cb-faturas').innerHTML='<div class="vazio">'+esc(d.mensagem||'Erro ao carregar.')+'</div>'; return; }
+    var r=d.resumo, quando=r.prod==='aguardando'?'Em implantação: nada é cobrado':(r.teste_ate?'Em teste até '+fmtData(r.teste_ate):(r.grupo==='membro'?'Vai na fatura da conta principal do grupo':(r.auto?'Próxima fatura em '+fmtData(r.proxima):'Sem cobrança automática')));
+    el('cb-resumo').innerHTML='<div style="padding:14px;border:1px solid #F3D9C9;border-radius:12px;background:#FFF8F3"><b>'+quando+'</b>'+
+      (r.previsto?'<div style="margin-top:8px;font-size:13.5px">'+cbItens(r.itens)+'<div style="display:flex;justify-content:space-between;font-weight:800;border-top:1px solid #F3D9C9;margin-top:6px;padding-top:6px"><span>Total'+(r.nf_unit?' até agora':'')+'</span><span>'+reais(r.previsto)+'</span></div></div>':'')+
+      (r.problemas||[]).map(function(p){ return '<div style="margin-top:8px;color:#B91C1C;font-weight:700;font-size:13px">⚠ '+esc(p)+'</div>'; }).join('')+
+      '<button type="button" class="btn pri peq" style="margin-top:10px" onclick="cbGerar(\''+esc(id)+'\')">Gerar cobrança</button></div>';
+    el('cb-faturas').innerHTML=d.faturas.length?d.faturas.map(function(f){ var s=CB_ST[f.situacao]||CB_ST.aberta, ab=f.situacao==='aberta'||f.situacao==='atrasada', u=f.envios[f.envios.length-1];
+      return '<div style="padding:10px 0;border-bottom:1px solid #eee;font-size:13.5px"><div style="display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap"><span><b>'+fmtData(f.venc)+'</b> · '+reais(f.valor)+(f.tipo==='adesao'?' · adesão':'')+'</span><span class="st '+s[0]+'">'+s[1]+'</span></div>'+
+        (f.itens.length>1?'<div class="sub" style="margin:4px 0 0">'+f.itens.map(function(i){ return esc(i[0])+': '+reais(i[1]); }).join(' · ')+'</div>':'')+
+        (u?'<div class="sub" style="margin:4px 0 0">Último aviso: '+esc(cbEnvio(u))+'</div>':'')+
+        (ab?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn peq" onclick="cbGerar(\''+esc(id)+'\',1)">Pix e WhatsApp</button><button type="button" class="btn peq" onclick="cbReenviar(\''+esc(id)+'\',\''+esc(f.k)+'\')">Enviar aviso agora</button></div>':'')+'</div>'; }).join(''):'<div class="sub" style="margin:0">Nenhuma fatura ainda.</div>';
+  }).catch(function(){});
+}
+/* gera (ou mostra a que já está em aberto) e deixa pronto para mandar na mão */
+var CB_COB=null;
+function cbGerar(id,jaTem){
+  var c=CLIENTES.filter(function(x){return x.id===id;})[0]||{};
+  if(!jaTem&&!confirm('Gerar a cobrança de '+(c.nome||'')+' no Asaas?\n\nSe já houver uma em aberto, mostro a mesma. Nada é enviado ao cliente sozinho.')) return;
+  chamar('POST','/admin/clientes/'+encodeURIComponent(id)+'/gerar-cobranca',{}).then(function(d){
+    if(!d.ok){ toast(d.mensagem||'Não consegui gerar.',true); return; }
+    cbMostrar(c.nome,d.cobranca,d.existente);
+    if(PG_ATUAL==='cobranca') carregarCobrancas(); else cbFaturas(id);
+  }).catch(function(){});
+}
+function cbMostrar(nome,x,existente){
+  CB_COB=x;
+  abrirModal('<h3>'+esc(nome||'Cobrança')+' · '+reais(x.valor)+'</h3><p class="sub">Vence em '+fmtData(x.venc)+(existente?' · essa cobrança já existia, não criei outra':'')+'</p>'+
+    '<label>Mensagem pronta</label><textarea readonly rows="9" style="width:100%;box-sizing:border-box;font:inherit;font-size:13px">'+esc(x.texto)+'</textarea>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><a class="btn pri" href="'+esc(x.whats)+'" target="_blank" rel="noopener">Abrir no WhatsApp</a><button class="btn" onclick="cbCopiar(\'texto\')">Copiar mensagem</button><button class="btn" onclick="cbCopiar(\'pix\')">Copiar Pix</button><button class="btn" onclick="cbCopiar(\'link\')">Copiar link</button></div>'+
+    '<div class="acoes"><button class="btn" onclick="fechar()">Fechar</button></div>');
+}
+function cbCopiar(k){ var v=CB_COB&&CB_COB[k]; if(!v){ toast('Não veio do Asaas.',true); return; } navigator.clipboard.writeText(v).then(function(){ toast('Copiado.'); }).catch(function(){ toast('Não consegui copiar.',true); }); }
+function cbReenviar(id,k){
+  if(!confirm('Enviar o aviso desta fatura agora por WhatsApp e e-mail?')) return;
+  chamar('POST','/admin/clientes/'+encodeURIComponent(id)+'/aviso',{k:k}).then(function(d){
+    if(!d.ok){ toast(d.mensagem||'Não consegui enviar.',true); return; }
+    var e=d.envio; toast('WhatsApp '+(e.wa?'enviado':'não saiu')+' · e-mail '+(e.email?'enviado':'não saiu'),!e.wa&&!e.email); cbFaturas(id);
+  }).catch(function(){});
+}
+/* ── (ADMIN-COB) tela Cobrança ── */
+var COB=null, COB_FILTRO='todas';
+function carregarCobrancas(){
+  chamar('GET','/admin/cobrancas').then(function(d){
+    if(!d.ok){ el('cob-lista').innerHTML='<div class="vazio">'+esc(d.mensagem||'Erro ao carregar.')+'</div>'; return; }
+    COB=d; desenharCobrancas(); carregarTrava();
+  }).catch(function(){});
+}
+function cobSit(x){
+  var atr=x.abertas.filter(function(f){ return f.situacao==='atrasada'; });
+  if(atr.length){ var n=diasEntre(atr[0].venc); return {k:'atrasadas',cls:'er',txt:(x.travada?'Bloqueada · ':'Atrasada · ')+n+' dia'+(n===1?'':'s'),valor:atr.reduce(function(t,f){ return t+f.valor; },0)}; }
+  if(x.problemas.length) return {k:'problema',cls:'er',txt:x.problemas[0]};
+  if(x.abertas.length) return {k:'abertas',cls:'av',txt:'Em aberto · vence '+fmtData(x.abertas[0].venc),valor:x.abertas[0].valor};
+  if(x.prod==='aguardando') return {k:'impl',cls:'in',txt:'Em implantação'};
+  if(x.teste_ate) return {k:'teste',cls:'av',txt:'Teste até '+fmtData(x.teste_ate)};
+  if(x.grupo==='membro') return {k:'dia',cls:'of',txt:'Na fatura do grupo'};
+  if(!x.auto) return {k:'manual',cls:'of',txt:'Manual · vence dia '+x.dia};
+  return {k:'dia',cls:'ok',txt:'Próxima em '+fmtData(x.proxima)};
+}
+function desenharCobrancas(){
+  if(!COB) return;
+  var cn=COB.canais, tag=function(ok,sim,nao){ return '<span class="st '+(ok?'ok':'er')+'">'+(ok?sim:nao)+'</span>'; };
+  el('cob-canais').innerHTML='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Envio automático</b>'+tag(cn.asaas,'Asaas conectado'+(cn.ambiente==='sandbox'?' (teste)':''),'Asaas desconectado')+tag(cn.email,'E-mail configurado','E-mail não configurado')+tag(cn.whats,'WhatsApp configurado','WhatsApp não configurado')+'<button class="btn peq" onclick="cobTeste()">Testar envio</button></div>';
+  var L=COB.lojas.map(function(x){ return {x:x,s:cobSit(x)}; }), cont={todas:L.length}; L.forEach(function(i){ cont[i.s.k]=(cont[i.s.k]||0)+1; });
+  el('cob-chips').innerHTML=[['todas','Todas'],['atrasadas','Atrasadas'],['problema','Com problema'],['abertas','Em aberto'],['teste','Em teste'],['impl','Em implantação'],['manual','Manuais'],['dia','Em dia']].map(function(f){ return '<button type="button" class="hx-chip'+(COB_FILTRO===f[0]?' on':'')+'" onclick="COB_FILTRO=\''+f[0]+'\';desenharCobrancas()">'+f[1]+'<em>'+(cont[f[0]]||0)+'</em></button>'; }).join('');
+  var ordem={atrasadas:0,problema:1,abertas:2,teste:3,impl:4,manual:5,dia:6};
+  var V=L.filter(function(i){ return COB_FILTRO==='todas'||i.s.k===COB_FILTRO; }).sort(function(a,b){ return ordem[a.s.k]-ordem[b.s.k]||String(a.x.nome).localeCompare(String(b.x.nome),'pt-BR'); });
+  el('cob-lista').innerHTML=V.length?'<div class="hx-rol"><table class="hx-tab"><thead><tr><th>Loja</th><th class="hx-esconde">Valor</th><th class="hx-esconde">Como paga</th><th>Situação</th><th></th></tr></thead><tbody>'+V.map(function(i){ var x=i.x, v=i.s.valor||x.previsto||0, id=esc(x.id);
+    var bts=(x.travada?'<button class="hx-bt lin pq" onclick="event.stopPropagation();liberarTrava(\''+id+'\',3);setTimeout(carregarCobrancas,600)">Liberar 3 dias</button>':'')+(x.grupo==='membro'||x.prod==='aguardando'&&!x.abertas.length?'':'<button class="hx-bt lin pq" onclick="event.stopPropagation();cbGerar(\''+id+'\''+(x.abertas.length?',1':'')+')">'+(x.abertas.length?'Pix e WhatsApp':'Gerar cobrança')+'</button>');
+    return '<tr onclick="cobAbrir(\''+id+'\')"><td><b>'+esc(x.nome)+'</b><br><span class="hx-mu">'+(x.plano?esc(x.plano):'Sem plano')+(x.nf_unit?' · fiscal':'')+'</span><div class="cob-cel">'+(v?'<b>'+reais(v)+'</b>':'')+bts+'</div></td><td class="hx-esconde hx-num">'+(v?reais(v):'<span class="hx-mu">—</span>')+'</td><td class="hx-esconde">'+esc(x.forma)+'</td><td><span class="st '+i.s.cls+'">'+esc(i.s.txt)+'</span></td>'+
+      '<td><div class="hx-ac">'+bts+'</div></td></tr>'; }).join('')+'</tbody></table></div>':'<div class="vazio">Nenhuma loja neste filtro.</div>';
+  atualizarTopo();
+}
+function cobAbrir(id){ CD_ABA='plano'; abrirCliente(id); }
+function cobTeste(){
+  abrirModal('<h3>Testar envio da cobrança</h3><p class="sub">Manda uma mensagem de teste (não é cobrança) para você conferir se o WhatsApp e o e-mail estão saindo.</p><label>Seu WhatsApp com DDD</label><input id="ct-fone" inputmode="tel"><label>Seu e-mail</label><input id="ct-mail" type="email"><div id="ct-res" class="sub" style="margin-top:10px"></div>'+
+    '<p class="sub" style="margin-top:10px">O WhatsApp só sai depois que o modelo <b>'+esc(COB.canais.modelo)+'</b> (categoria Utilidade, português) for aprovado na Meta, com este texto:</p><textarea readonly rows="6" style="width:100%;box-sizing:border-box;font:inherit;font-size:13px">Olá, {{1}}. {{2}}\nValor: {{3}}\nVencimento: {{4}}\nPagar: {{5}}\nEquipe LiveFood</textarea>'+
+    '<div class="acoes"><button class="btn" onclick="fechar()">Fechar</button><button class="btn pri" onclick="cobTestar()">Enviar teste</button></div>');
+}
+function cobTestar(){
+  var f=el('ct-fone').value.trim(), m=el('ct-mail').value.trim(), r=el('ct-res'); if(!f&&!m){ r.textContent='Informe o WhatsApp ou o e-mail.'; return; }
+  r.textContent='Enviando...';
+  chamar('POST','/admin/cobranca-teste',{telefone:f,email:m}).then(function(d){
+    if(!d.ok){ r.textContent=d.mensagem||'Não consegui testar.'; return; }
+    r.innerHTML=(f?'WhatsApp: '+(d.wa?'<b>enviado</b>':'<b style="color:#B91C1C">não saiu</b> ('+esc(d.wa_erro)+')')+'<br>':'')+(m?'E-mail: '+(d.email?'<b>enviado</b>':'<b style="color:#B91C1C">não saiu</b> ('+esc(d.email_erro)+')'):'');
+  }).catch(function(){ r.textContent='Sem conexão.'; });
 }
 function salvarCliente(id){
-  chamar('PATCH','/admin/clientes/'+encodeURIComponent(id),{plano_id:el('ec-plano').value,teste_ate:el('ec-teste').value,slug:el('ec-slug').value.trim(),nome:el('ec-nome').value.trim(),mensalidade_centavos:paraCentavos(el('ec-men').value),taxa_app_centavos:paraCentavos(el('ec-taxa').value),dia_venc:parseInt(el('ec-dia').value,10)||10,livepro:el('ec-lp')&&el('ec-lp').checked?1:0,grupo:el('ec-grupo')?el('ec-grupo').value:undefined,grupo_cob:el('ec-gcmodo')?{modo:el('ec-gcmodo').value,valor_centavos:paraCentavos(el('ec-gcval').value)}:undefined,lp_fluxo:el('ec-lpf')&&el('ec-lpf').checked?1:0,praia:el('ec-praia')&&el('ec-praia').checked?1:0,livebank:el('ec-lb')&&el('ec-lb').checked?1:0,lb_loja:el('ec-lbloja')?el('ec-lbloja').value.trim():undefined,lb_taxas:el('ec-tx-debito')?['debito','credito','parc2_6','parc7_12','pix','voucher'].reduce(function(o,k){ var v=el('ec-tx-'+k).value.trim().replace(',','.'); o[k]=v===''||isNaN(parseFloat(v))?'':parseFloat(v); return o; },{}):undefined}).then(function(d){
+  var temPlano=!!el('ec-plano').value, menTx=el('ec-men').value.trim(), tp=el('ec-prodtp').value;
+  var cob={mens:temPlano&&menTx!==''?paraCentavos(menTx):null,nf:paraCentavosPac(el('ec-nf').value),isento:el('ec-isento').checked?1:0,prod:tp==='data'?(el('ec-prod').value||hojeIso()):tp};
+  if(el('ec-auto').dataset.mexeu) cob.auto=el('ec-auto').checked?1:0;
+  chamar('PATCH','/admin/clientes/'+encodeURIComponent(id),{cob:cob,cnpj:el('ec-cnpj').value.trim(),mensalidade_centavos:temPlano?undefined:paraCentavos(menTx),plano_id:el('ec-plano').value,teste_ate:el('ec-teste').value,slug:el('ec-slug').value.trim(),nome:el('ec-nome').value.trim(),taxa_app_centavos:paraCentavos(el('ec-taxa').value),dia_venc:parseInt(el('ec-dia').value,10)||10,livepro:el('ec-lp')&&el('ec-lp').checked?1:0,grupo:el('ec-grupo')?el('ec-grupo').value:undefined,grupo_cob:el('ec-gcmodo')?{modo:el('ec-gcmodo').value,valor_centavos:paraCentavos(el('ec-gcval').value)}:undefined,lp_fluxo:el('ec-lpf')&&el('ec-lpf').checked?1:0,praia:el('ec-praia')&&el('ec-praia').checked?1:0,livebank:el('ec-lb')&&el('ec-lb').checked?1:0,lb_loja:el('ec-lbloja')?el('ec-lbloja').value.trim():undefined,lb_taxas:el('ec-tx-debito')?['debito','credito','parc2_6','parc7_12','pix','voucher'].reduce(function(o,k){ var v=el('ec-tx-'+k).value.trim().replace(',','.'); o[k]=v===''||isNaN(parseFloat(v))?'':parseFloat(v); return o; },{}):undefined}).then(function(d){
     if(!d.ok){el('ec-erro').textContent=d.mensagem||d.erro||'Erro ao salvar.';return;}
     toast('Dados salvos.');recarregarMantendo(id);
   }).catch(function(){});
@@ -1134,7 +1286,7 @@ function excluirCliente(id){
   var c=CLIENTES.filter(function(x){return x.id===id;})[0]; if(!c) return;
   abrirModal('<h3 style="color:#DC2626">Excluir '+esc(c.nome)+'?</h3><p class="sub">Isso apaga a loja <b>'+esc(c.nome)+'</b> ('+esc(c.id)+') e tudo dela: acessos ao painel e ao app, cardápio, pedidos, mesas, clientes e configurações. <b>Não dá para desfazer.</b></p>'+
   '<label>Para confirmar, digite o nome da loja: <b>'+esc(c.nome)+'</b></label><input id="ex-nome" autocomplete="off">'+
-  '<div class="erro" id="ex-erro"></div><div class="acoes"><button class="btn" onclick="abrirCliente(\''+esc(c.id)+'\')">Cancelar</button><button class="btn perigo" id="ex-btn" onclick="confirmarExclusao(\''+esc(c.id)+'\')">Excluir para sempre</button></div>');
+  '<div class="erro" id="ex-erro"></div><div class="acoes"><button class="btn" onclick="fechar()">Cancelar</button><button class="btn perigo" id="ex-btn" onclick="confirmarExclusao(\''+esc(c.id)+'\')">Excluir para sempre</button></div>');
   setTimeout(function(){var i=el('ex-nome');if(i)i.focus();},50);
 }
 function confirmarExclusao(id){
@@ -1805,7 +1957,7 @@ function cdAba(k){ CD_ABA=k; document.querySelectorAll('#cd-abas button').forEac
 function cdFicha(c){
   var s=situacao(c), pn=planoNome(c.plano_id);
   el('cd-ficha').innerHTML='<div class="a" style="background:'+(c.ativo?corAv(c.nome):'#8A8A92')+'">'+esc((c.nome||'?').charAt(0).toUpperCase())+'</div><h2>'+esc(c.nome)+'</h2><div class="hx-mu">'+(c.slug?'<a href="https://livefood.tec.br/'+esc(c.slug)+'" target="_blank" rel="noopener" style="color:inherit">livefood.tec.br/'+esc(c.slug)+'</a>':esc(c.id))+'</div><span class="st '+s.cls+'">'+s.txt+'</span>'+
-    '<dl><div><dt>Plano</dt><dd>'+(pn?esc(pn):'Sem plano (valores manuais)')+'</dd></div><div><dt>Mensalidade</dt><dd>'+reais(c.mensalidade_centavos)+' · dia '+(c.dia_venc||10)+'</dd></div><div><dt>Taxa por motorista</dt><dd>'+reais(c.taxa_app_centavos)+'</dd></div>'+(c.mens_inicio?'<div><dt>Setup</dt><dd>'+reais(c.setup_centavos)+' em '+(c.setup_parcelas||1)+'x</dd></div><div><dt>Mensalidade começa</dt><dd>'+fmtData(c.mens_inicio)+' · 1ª vence '+fmtData(c.mens_primeiro_venc)+'</dd></div>':'')+'<div><dt>Equipe</dt><dd>'+(c.equipe||0)+' no painel · '+(c.motoristas_ativos||0)+' motorista'+((c.motoristas_ativos||0)===1?'':'s')+'</dd></div><div id="cd-dono-fic"></div></dl>';
+    '<dl><div><dt>Plano</dt><dd>'+(pn?esc(pn):'Sem plano (valores manuais)')+'</dd></div><div><dt>Mensalidade</dt><dd>'+reais(mensDe(c))+' · dia '+(c.dia_venc||10)+'</dd></div><div><dt>Taxa por motorista</dt><dd>'+reais(c.taxa_app_centavos)+'</dd></div>'+(c.mens_inicio&&!(c.cob&&c.cob.prod)?'<div><dt>Setup</dt><dd>'+reais(c.setup_centavos)+' em '+(c.setup_parcelas||1)+'x</dd></div><div><dt>Mensalidade começa</dt><dd>'+fmtData(c.mens_inicio)+' · 1ª vence '+fmtData(c.mens_primeiro_venc)+'</dd></div>':'')+'<div><dt>Equipe</dt><dd>'+(c.equipe||0)+' no painel · '+(c.motoristas_ativos||0)+' motorista'+((c.motoristas_ativos||0)===1?'':'s')+'</dd></div><div id="cd-dono-fic"></div></dl>';
 }
 /* dados do dono na ficha (vêm junto com o acesso ao painel) */
 function cdDonoFicha(cid){
@@ -1819,7 +1971,8 @@ var PAGINAS={
   inicio:{t:function(){ return '<div class="hx-ola"><h1>Olá, '+esc(((USUARIO&&USUARIO.nome)||'').split(' ')[0]||'administrador')+' 👋</h1><p>Tudo do LiveFood num lugar só. Toque num card para abrir.</p></div>'; }},
   clientes:{n:'Clientes',s:'Lojas e restaurantes que usam o LiveFood',b:'<button class="hx-bt br" onclick="exportarClientes()">⬇ Exportar</button><button class="hx-bt esc" onclick="abrirNovoCliente()">+ Novo cliente</button>'},
   cliente:{volta:['#clientes','Clientes']},
-  planos:{n:'Planos',s:'O que cada cliente paga e o que recebe',b:'<button class="hx-bt esc" onclick="abrirPlano()">+ Novo plano</button>'},
+  cobranca:{n:'Cobrança',s:'Faturas, avisos e bloqueio por atraso'},
+  planos:{n:'Planos',s:'Preços e o que cada plano libera',b:'<button class="hx-bt esc" onclick="abrirPlano()">+ Novo plano</button>'},
   financeiro:{n:'Financeiro',s:'Fluxo de caixa e conta do LiveFood',b:'<button class="hx-bt esc" onclick="abrirLanc()">+ Novo lançamento</button>'},
   app:{n:'App do motorista',s:'Motoristas que assinam o app, preços e promoção',b:'<button class="hx-bt esc" onclick="abrirAppCfg()">Preços e promoção</button>'},
   servicos:{n:'Serviços e publicidade',s:'Recarga, consulta de multa e banners do app do motorista'},
@@ -1831,6 +1984,7 @@ var PG_ATUAL='inicio';
 function irPara(pg){
   if(!PAGINAS[pg]) pg='inicio'; if(pg==='cliente'&&!CLI_ABERTO) pg='clientes';
   PG_ATUAL=pg;
+  if(pg==='cobranca') carregarCobrancas();
   document.querySelectorAll('#app .pg').forEach(function(x){ x.classList.toggle('on',x.getAttribute('data-pg')===pg); });
   atualizarTopo(); scrollTo(0,0);
 }
@@ -1842,15 +1996,15 @@ function atualizarTopo(){
   if(!el('hx-tit')) return;
   var hoje=hojeIso(), ativos=CLIENTES.filter(function(c){ return c.ativo; });
   var teste=ativos.filter(function(c){ return c.teste_ate&&c.teste_ate>=hoje; });
-  var pagantes=ativos.filter(function(c){ return !(c.teste_ate&&c.teste_ate>=hoje); });
-  var receita=pagantes.reduce(function(t,c){ return t+(Number(c.mensalidade_centavos)||0); },0);
+  var pagantes=ativos.filter(function(c){ return !(c.teste_ate&&c.teste_ate>=hoje)&&!emImplantacao(c)&&mensDe(c)>0; });
+  var receita=pagantes.reduce(function(t,c){ return t+mensDe(c); },0);
   var atr=(TRAVA_ITENS||[]).filter(function(x){ return x.venc&&x.venc<hoje; }), atrV=atr.reduce(function(t,x){ return t+(Number(x.valor)||0); },0);
   var cliAtr={}; atr.forEach(function(x){ cliAtr[x.cli]=1; }); var nAtr=Object.keys(cliAtr).length;
   var saldo=(el('fin-saldo')||{}).textContent||'—';
   var P=PAGINAS[PG_ATUAL]||{}, t='';
   if(P.t) t=P.t();
   else if(PG_ATUAL==='cliente'){ var c=CLIENTES.filter(function(x){ return x.id===CLI_ABERTO; })[0]||{};
-    t='<div class="hx-miga"><a href="#clientes">← Clientes</a><span>/ '+esc(c.nome||'')+'</span></div><div class="hx-t"><div><h1>'+esc(c.nome||'')+'</h1><p>'+(c.slug?'livefood.tec.br/'+esc(c.slug):esc(c.id||''))+'</p></div><span class="esp"></span>'+(c.slug?'<a class="hx-bt br" href="https://livefood.tec.br/'+esc(c.slug)+'" target="_blank" rel="noopener">Ver cardápio</a>':'')+'<button class="hx-bt esc" onclick="salvarCliente(\''+esc(c.id||'')+'\')">Salvar dados</button></div>'; }
+    t='<div class="hx-miga"><a href="#clientes">← Clientes</a><span>/ '+esc(c.nome||'')+'</span></div><div class="hx-t"><div><h1>'+esc(c.nome||'')+'</h1><p>'+(c.slug?'livefood.tec.br/'+esc(c.slug):esc(c.id||''))+'</p></div><span class="esp"></span>'+(c.slug?'<a class="hx-bt br" href="https://livefood.tec.br/'+esc(c.slug)+'" target="_blank" rel="noopener">Ver cardápio</a>':'')+'<button class="hx-bt esc" onclick="salvarCliente(\''+esc(c.id||'')+'\')">Salvar dados</button>'+(c.piloto?'':'<button class="hx-bt br" style="color:#DC2626" onclick="excluirCliente(\''+esc(c.id||'')+'\')">🗑 Excluir</button>')+'</div>'; }
   else t='<div class="hx-miga"><a href="#inicio">← Início</a><span>/ '+esc(P.n||'')+'</span></div><div class="hx-t"><div><h1>'+esc(P.n||'')+'</h1><p>'+esc(P.s||'')+'</p></div><span class="esp"></span>'+(P.b||'')+'</div>';
   el('hx-tit').innerHTML=t;
   var k='';
@@ -1861,7 +2015,9 @@ function atualizarTopo(){
       hxKpi('Em atraso',reais(atrV),nAtr?nAtr+' cliente'+(nAtr===1?'':'s'):'ninguém em atraso',nAtr?'dn':'up');
   } else if(PG_ATUAL==='cliente'){ var c2=CLIENTES.filter(function(x){ return x.id===CLI_ABERTO; })[0];
     if(c2){ var s2=situacao(c2);
-      k=hxKpi('Mensalidade',reais(c2.mensalidade_centavos),'vence todo dia '+(c2.dia_venc||10))+hxKpi('Plano',esc(planoNome(c2.plano_id)||'Manual'),c2.teste_ate?'teste até '+dataBr(c2.teste_ate):'')+hxKpi('Equipe',(c2.equipe||0),'acessos ao painel')+hxKpi('Situação',s2.txt.split(' · ')[0],s2.txt.split(' · ')[1]||'',s2.k==='atraso'?'dn':(s2.k==='ativo'?'up':'')); } }
+      k=hxKpi('Mensalidade',reais(mensDe(c2)),'vence todo dia '+(c2.dia_venc||10))+hxKpi('Plano',esc(planoNome(c2.plano_id)||'Manual'),c2.teste_ate?'teste até '+dataBr(c2.teste_ate):'')+hxKpi('Equipe',(c2.equipe||0),'acessos ao painel')+hxKpi('Situação',s2.txt.split(' · ')[0],s2.txt.split(' · ')[1]||'',s2.k==='atraso'?'dn':(s2.k==='ativo'?'up':'')); } }
+  else if(PG_ATUAL==='cobranca'&&COB){ var ab=0,at=0,rec=0,pr=0,nA=0; COB.lojas.forEach(function(x){ x.abertas.forEach(function(f){ if(f.situacao==='atrasada') at+=f.valor; else ab+=f.valor; }); if(x.abertas.some(function(f){ return f.situacao==='atrasada'; })) nA++; rec+=x.recebido_mes; if(x.problemas.length) pr++; });
+    k=hxKpi('Em aberto',reais(ab),'ainda no prazo')+hxKpi('Atrasado',reais(at),nA?nA+' loja'+(nA===1?'':'s'):'ninguém',nA?'dn':'up')+hxKpi('Recebido no mês',reais(rec),'faturas pagas')+hxKpi('Com problema',pr,pr?'não estão sendo cobradas direito':'tudo certo',pr?'dn':'up'); }
   else if(PG_ATUAL==='planos'){ var pa=PLANOS.filter(function(p){ return p.ativo; }), cont={}; ativos.forEach(function(c){ if(c.plano_id) cont[c.plano_id]=(cont[c.plano_id]||0)+1; });
     var top=PLANOS.slice().sort(function(a,b){ return (cont[b.id]||0)-(cont[a.id]||0); })[0];
     k=hxKpi('Planos ativos',pa.length,PLANOS.filter(function(p){ return p.padrao; }).length?'1 padrão':'')+hxKpi('Mais usado',top?esc(top.nome):'—',top?(cont[top.id]||0)+' clientes':'')+hxKpi('Sem plano',ativos.filter(function(c){ return !c.plano_id; }).length,'valores manuais')+hxKpi('Receita mensal',reais(receita),'todos os planos'); }
