@@ -9619,7 +9619,7 @@ function clAbrir(j){
   el('sh-cli').querySelector('h3').textContent='Cliente '+s.joia+' · '+s.nome;
   var st=s.bloqueado?'<div style="background:#fdecec;color:#b91c1c;border-radius:10px;padding:9px 12px;font-weight:700;margin-bottom:12px">⛔ Bloqueado por cobrança vencida · deve '+moeda(s.devendo)+'</div>':(s.devendo>0?'<div style="background:#fff4db;color:#92580a;border-radius:10px;padding:9px 12px;font-weight:700;margin-bottom:12px">Deve '+moeda(s.devendo)+'</div>':'');
   el('cl-corpo').innerHTML=st+clForm(s,false)+'<div style="font-weight:800;margin:20px 0 8px">💳 Cartão do cliente</div><div id="cl-cart"></div><div style="font-weight:800;margin:20px 0 8px">Pedidos do cliente</div><div id="cl-fat" data-j="'+esc(s.joia)+'"></div><div id="cl-nf"><button class="btn pri" type="button" id="cl-nf-bt" data-j="'+esc(s.joia)+'" onclick="nfCliente(this.getAttribute(\'data-j\'))" style="width:100%;margin:0 0 10px">🧾 Nota fiscal</button></div><div id="cl-pdf"></div><div id="cl-hist" style="color:var(--muted);font-size:13px">Carregando…</div>';
-  abrir('sh-cli'); ccCarregar(j);
+  abrir('sh-cli'); cclCarregar(j);
   clApi('/painel/atend-cliente?joia='+encodeURIComponent(j)).then(function(d){
     var b=el('cl-hist'); if(!b) return; if(!d||!d.ok){ b.textContent=(d&&d.mensagem)||'Sem histórico.'; return; }
     var ps=d.pedidos||[]; if(window.cliPdfPronto) cliPdfPronto(d);   /* relatório em PDF (cliente-pdf.js) */
@@ -9649,37 +9649,37 @@ function clSalvar(novo){
 }
 /* ── (276) CARTÃO DO CLIENTE (NFC/RFID) na ficha do cliente: cadastrar, recarregar, bloquear e ver o extrato.
    O cartão só identifica (o número de série); o saldo fica no servidor. Nada grava ao mexer: só nos botões Salvar/Confirmar. ── */
-var CC={lista:[],cfg:{pre:0,pos:0,limite:0},joia:''};
+var CCL={lista:[],cfg:{pre:0,pos:0,limite:0},joia:''};
 var CC_FORMAS=[['dinheiro','Dinheiro'],['pix','Pix'],['credito','Cartão de crédito'],['debito','Cartão de débito']];
 function ccNum(s){ s=String(s==null?'':s).replace(/[^\d,.]/g,''); if(s.indexOf(',')>=0) s=s.replace(/\./g,'').replace(',','.'); var v=parseFloat(s); return v>0?Math.round(v*100)/100:0; }
 function ccFinal(u){ u=String(u||''); return u.length>6?'…'+u.slice(-6):u; }
 function ccOpcoes(){ return CC_FORMAS.map(function(f){ return '<option value="'+f[0]+'">'+f[1]+'</option>'; }).join(''); }
-function ccCarregar(j){
-  CC.joia=String(j); var b=el('cl-cart'); if(!b) return; b.innerHTML='<div style="color:var(--muted);font-size:13px">Carregando…</div>';
+function cclCarregar(j){
+  CCL.joia=String(j); var b=el('cl-cart'); if(!b) return; b.innerHTML='<div style="color:var(--muted);font-size:13px">Carregando…</div>';
   clApi('/painel/atend-cartao-lista').then(function(d){
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||(d&&d.erro==='rota_nao_encontrada'?'Publique o Worker 276 para usar os cartões.':'Não carregou os cartões.'));
-    CC.lista=d.cartoes||[]; CC.cfg=d.cfg||CC.cfg; ccPintar();
+    CCL.lista=d.cartoes||[]; CCL.cfg=d.cfg||CCL.cfg; cclPintar();
   }).catch(function(e){ var b2=el('cl-cart'); if(b2) b2.innerHTML='<div style="color:var(--muted);font-size:13px">'+esc(e.message||'Não carregou os cartões.')+'</div>'; });
 }
-function ccPintar(){
-  var b=el('cl-cart'); if(!b) return; try{ if(CC.ctl){ CC.ctl.abort(); CC.ctl=null; } }catch(e){}
-  var meus=CC.lista.filter(function(c){ return String(c.joia)===CC.joia; }), h='';
+function cclPintar(){
+  var b=el('cl-cart'); if(!b) return; try{ if(CCL.ctl){ CCL.ctl.abort(); CCL.ctl=null; } }catch(e){}
+  var meus=CCL.lista.filter(function(c){ return String(c.joia)===CCL.joia; }), h='';
   meus.forEach(function(c){
     var pre=c.modo==='pre', u=esc(c.uid), bl=c.ativo?'':' <span style="color:#fff;background:#ef4444;border-radius:10px;padding:2px 8px;font-size:11px;font-weight:800">Bloqueado</span>';
     h+='<div style="border:1px solid var(--border);border-radius:12px;padding:10px;margin-bottom:8px"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>'+(pre?'Com crédito':'Paga no final')+'</b>'+bl+'<span style="font-size:12px;color:var(--muted)">cartão '+esc(ccFinal(c.uid))+'</span><span style="margin-left:auto;font-weight:800;font-size:15px">'+(pre?moeda(c.saldo):(c.limite>0?'limite '+moeda(c.limite):'limite da loja'))+'</span></div>'
      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">'+(pre&&c.ativo?'<button class="btn pri sm" type="button" onclick="ccRecForm(\''+u+'\')">Recarregar</button>':'')+'<button class="btn sec sm" type="button" onclick="ccExtrato(\''+u+'\')">Extrato</button><button class="btn sec sm" type="button" onclick="ccAtivo(\''+u+'\','+(c.ativo?0:1)+')">'+(c.ativo?'Bloquear':'Desbloquear')+'</button></div><div id="cc-x-'+u+'"></div></div>'; });
   if(!meus.length) h+='<div style="font-size:13px;color:var(--muted);margin-bottom:8px">Este cliente ainda não tem cartão.</div>';
-  h+=(CC.cfg.pre||CC.cfg.pos)?'<button class="btn pri wide" type="button" onclick="ccNovoForm()">Cadastrar cartão</button>':'<div style="font-size:12.5px;color:var(--muted)">Para cadastrar cartão, ligue o cartão do cliente em Configurações › Formas de pagamento.</div>';
+  h+=(CCL.cfg.pre||CCL.cfg.pos)?'<button class="btn pri wide" type="button" onclick="ccNovoForm()">Cadastrar cartão</button>':'<div style="font-size:12.5px;color:var(--muted)">Para cadastrar cartão, ligue o cartão do cliente em Configurações › Formas de pagamento.</div>';
   b.innerHTML=h;
 }
 function ccNovoForm(){
-  var b=el('cl-cart'), c=CC.cfg, op=function(v,t){ return '<option value="'+v+'">'+t+'</option>'; }, lb='font-size:12px;color:var(--muted)';
+  var b=el('cl-cart'), c=CCL.cfg, op=function(v,t){ return '<option value="'+v+'">'+t+'</option>'; }, lb='font-size:12px;color:var(--muted)';
   b.innerHTML='<div style="border:1px solid var(--border);border-radius:12px;padding:12px">'
    +'<label style="'+lb+'">Tipo de cartão</label><select class="inp" id="cc-modo" onchange="ccModo()" style="margin-bottom:10px">'+(c.pre?op('pre','Com crédito (o cliente recarrega)'):'')+(c.pos?op('pos','Paga no final (consome e fecha a conta)'):'')+'</select>'
    +'<label style="'+lb+'">Cartão</label><div style="display:flex;gap:6px;margin-bottom:10px"><input class="inp" id="cc-uid" placeholder="Aproxime do leitor USB ou digite o número" autocomplete="off" style="margin:0;flex:1">'+(('NDEFReader' in window)?'<button class="btn sec sm" type="button" onclick="ccLerNfc(\'cc-uid\')">Ler no celular</button>':'')+'</div>'
    +'<div id="cc-pre"><label style="'+lb+'">Crédito inicial (R$)</label><input class="inp" id="cc-sal" inputmode="decimal" placeholder="0,00" style="margin-bottom:10px"><label style="'+lb+'">Como o cliente pagou</label><select class="inp" id="cc-forma" style="margin-bottom:10px">'+ccOpcoes()+'</select></div>'
    +'<div id="cc-pos" style="display:none"><label style="'+lb+'">Limite deste cartão (R$) · vazio = limite da loja</label><input class="inp" id="cc-lim" inputmode="decimal" style="margin-bottom:10px"></div>'
-   +'<div id="cc-erro" style="color:var(--red);font-size:12.5px;margin-bottom:6px"></div><div style="display:flex;gap:8px"><button class="btn pri" style="flex:1" type="button" onclick="ccSalvar()">Salvar cartão</button><button class="btn sec" type="button" onclick="ccPintar()">Cancelar</button></div></div>';
+   +'<div id="cc-erro" style="color:var(--red);font-size:12.5px;margin-bottom:6px"></div><div style="display:flex;gap:8px"><button class="btn pri" style="flex:1" type="button" onclick="ccSalvar()">Salvar cartão</button><button class="btn sec" type="button" onclick="cclPintar()">Cancelar</button></div></div>';
   ccModo();
   if('NDEFReader' in window) ccLerNfc('cc-uid');   /* já deixa o leitor ligado: com ele ligado o Chrome segura o toque e o Android não abre uma aba em branco */
 }
@@ -9687,29 +9687,29 @@ function ccModo(){ var m=el('cc-modo'); if(!m) return; el('cc-pre').style.displa
 /* o Chrome do Android lê o número de série do cartão (NTAG, MIFARE) pelo NFC; no computador use o leitor USB (digita o número) */
 function ccLerNfc(id){
   if(!('NDEFReader' in window)){ aviso('Este aparelho não lê NFC pelo navegador. Use o Chrome no Android ou um leitor USB.'); return; }
-  try{ if(CC.ctl) CC.ctl.abort(); }catch(e){}
-  var ctl=new AbortController(), rd=new NDEFReader(); CC.ctl=ctl;
-  rd.onreading=function(ev){ var i=el(id); if(i) i.value=ev.serialNumber||''; ctl.abort(); CC.ctl=null; aviso('Cartão lido'); };
+  try{ if(CCL.ctl) CCL.ctl.abort(); }catch(e){}
+  var ctl=new AbortController(), rd=new NDEFReader(); CCL.ctl=ctl;
+  rd.onreading=function(ev){ var i=el(id); if(i) i.value=ev.serialNumber||''; ctl.abort(); CCL.ctl=null; aviso('Cartão lido'); };
   rd.onreadingerror=function(){ aviso('Não consegui ler. Encoste de novo e segure parado.'); };
   rd.scan({signal:ctl.signal}).then(function(){ aviso('Aproxime o cartão do celular'); }).catch(function(e){ aviso(e&&e.name==='NotAllowedError'?'Libere o NFC para este site no cadeado do endereço.':'Não consegui ligar o NFC.'); });
 }
 function ccSalvar(){
   var er=el('cc-erro'); er.textContent=''; var modo=el('cc-modo').value;
-  var b={uid:el('cc-uid').value.trim(),joia:CC.joia,modo:modo,saldo:modo==='pre'?ccNum(el('cc-sal').value):0,forma:modo==='pre'?el('cc-forma').value:'dinheiro',limite:modo==='pos'?ccNum(el('cc-lim').value):0};
+  var b={uid:el('cc-uid').value.trim(),joia:CCL.joia,modo:modo,saldo:modo==='pre'?ccNum(el('cc-sal').value):0,forma:modo==='pre'?el('cc-forma').value:'dinheiro',limite:modo==='pos'?ccNum(el('cc-lim').value):0};
   if(!b.uid){ er.textContent='Aproxime o cartão ou digite o número.'; return; }
-  clApi('/painel/atend-cartao-salvar',b).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não salvou'); aviso(d.novo?'Cartão cadastrado':'Cartão atualizado'); ccCarregar(CC.joia); }).catch(function(e){ er.textContent=e.message||'Não salvou'; });
+  clApi('/painel/atend-cartao-salvar',b).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não salvou'); aviso(d.novo?'Cartão cadastrado':'Cartão atualizado'); cclCarregar(CCL.joia); }).catch(function(e){ er.textContent=e.message||'Não salvou'; });
 }
 function ccRecForm(u){
   var x=el('cc-x-'+u); if(!x) return; var lb='font-size:12px;color:var(--muted)';
-  x.innerHTML='<div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)"><label style="'+lb+'">Valor da recarga (R$)</label><input class="inp" id="cc-rv" inputmode="decimal" placeholder="0,00" style="margin-bottom:8px"><label style="'+lb+'">Como o cliente pagou</label><select class="inp" id="cc-rf" style="margin-bottom:8px">'+ccOpcoes()+'</select><div id="cc-re" style="color:var(--red);font-size:12.5px;margin-bottom:6px"></div><div style="display:flex;gap:8px"><button class="btn pri sm" type="button" onclick="ccRecarregar(\''+u+'\')">Confirmar recarga</button><button class="btn sec sm" type="button" onclick="ccPintar()">Cancelar</button></div></div>';
+  x.innerHTML='<div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)"><label style="'+lb+'">Valor da recarga (R$)</label><input class="inp" id="cc-rv" inputmode="decimal" placeholder="0,00" style="margin-bottom:8px"><label style="'+lb+'">Como o cliente pagou</label><select class="inp" id="cc-rf" style="margin-bottom:8px">'+ccOpcoes()+'</select><div id="cc-re" style="color:var(--red);font-size:12.5px;margin-bottom:6px"></div><div style="display:flex;gap:8px"><button class="btn pri sm" type="button" onclick="ccRecarregar(\''+u+'\')">Confirmar recarga</button><button class="btn sec sm" type="button" onclick="cclPintar()">Cancelar</button></div></div>';
 }
 function ccRecarregar(u){
   var er=el('cc-re'), v=ccNum(el('cc-rv').value); er.textContent=''; if(!(v>0)){ er.textContent='Informe o valor da recarga.'; return; }
-  clApi('/painel/atend-cartao-recarga',{uid:u,valor:v,forma:el('cc-rf').value}).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não recarregou'); aviso('Recarga feita · saldo '+moeda(d.saldo)); ccCarregar(CC.joia); }).catch(function(e){ er.textContent=e.message||'Não recarregou'; });
+  clApi('/painel/atend-cartao-recarga',{uid:u,valor:v,forma:el('cc-rf').value}).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não recarregou'); aviso('Recarga feita · saldo '+moeda(d.saldo)); cclCarregar(CCL.joia); }).catch(function(e){ er.textContent=e.message||'Não recarregou'; });
 }
 function ccAtivo(u,a){
   if(!a&&!confirm('Bloquear este cartão? Ele deixa de funcionar até ser desbloqueado.')) return;
-  clApi('/painel/atend-cartao-ativo',{uid:u,ativo:a}).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não mudou'); aviso(a?'Cartão desbloqueado':'Cartão bloqueado'); ccCarregar(CC.joia); }).catch(function(e){ aviso(e.message||'Não mudou'); });
+  clApi('/painel/atend-cartao-ativo',{uid:u,ativo:a}).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não mudou'); aviso(a?'Cartão desbloqueado':'Cartão bloqueado'); cclCarregar(CCL.joia); }).catch(function(e){ aviso(e.message||'Não mudou'); });
 }
 function ccExtrato(u){
   var x=el('cc-x-'+u); if(!x) return; x.innerHTML='<div style="margin-top:8px;font-size:12.5px;color:var(--muted)">Carregando…</div>';
