@@ -57,6 +57,12 @@ li[role=button]:hover,li[role=button]:focus-visible{background:var(--s2);outline
 .res div small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
 .res .tt{font-size:16px;font-weight:800;color:var(--text)}.res .tt b{font-size:20px}
 .nota{margin:14px 4px 0;font-size:12.5px;font-weight:600;color:var(--muted);line-height:1.5}
+/* contrato da proposta: aparece quando existe o arquivo contratos/<código da proposta>.pdf */
+.ctr{display:grid;grid-template-columns:52px 1fr auto;align-items:center;gap:13px;padding:11px 14px;background:#fff;border:1px solid var(--border);border-radius:16px;text-decoration:none;color:var(--text);transition:background .15s}
+.ctr:hover,.ctr:focus-visible{background:var(--s2);outline:none}
+.ctr:focus-visible{border-color:var(--border2)}
+.ctr .go{font-size:13px;font-weight:800;white-space:nowrap;border:1.5px solid var(--border2);border-radius:99px;padding:8px 14px}
+@media(max-width:400px){.ctr{grid-template-columns:52px 1fr}.ctr .go{grid-column:2;justify-self:start}}
 .bar{position:sticky;bottom:0;background:rgba(255,255,255,.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid var(--border2);padding:10px 18px calc(10px + env(safe-area-inset-bottom))}
 .bar>div{max-width:720px;margin:0 auto;display:flex;align-items:center;gap:14px}
 .bar .v{flex:1;min-width:0}
@@ -100,7 +106,8 @@ small .pix,.d .pix{color:#15803D;font-weight:800}
 var Q=new URLSearchParams(location.search),SLUG=(Q.get('p')||'').toLowerCase().replace(/[^a-z0-9-]/g,''),PREVIA=Q.get('previa')==='1';
 /* ?api=... troca o servidor só em testes locais (localhost) */
 var API=((location.hostname==='localhost'||location.hostname==='127.0.0.1')&&Q.get('api'))||'https://giro-os-api.nucleofull.workers.dev';
-var P=null,ORD=[];
+var P=null,ORD=[],CONTRATO='';
+var IC_DOC='<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg>';
 var MARCAS='<div class="marcas"><img src="livefood-logo.png" alt="LiveFood"><i></i><span class="cf">checkfest</span></div>';
 var IC_SERV='<svg viewBox="0 0 24 24"><path d="M14.5 6.5a4 4 0 0 0-5 5L4 17l3 3 5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z"/></svg>';
 var IC_CX='<svg viewBox="0 0 24 24"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>';
@@ -176,6 +183,7 @@ function desenhar(){
    '</div>'+
    /* a mensalidade vem depois da soma dos itens: é o que o cliente paga todo mês, separado do projeto */
    hMes+(mensal&&hMes?'<div class="res" style="margin-top:8px"><div class="tt"><span>Todo mês'+(planoVar(p.plano)?'<small style="font-weight:600">'+esc(planoVar(p.plano))+'</small>':'')+'</span><b>'+R(mensal)+'/mês</b></div></div>':'')+
+   (CONTRATO?'<h2>Contrato<small>leia antes de aprovar</small></h2><a class="ctr" href="'+esc(CONTRATO)+'" target="_blank" rel="noopener"><span class="ic">'+IC_DOC+'</span><span class="d"><b>Contrato de prestação de serviços</b><small>Documento em PDF</small></span><span class="go">Ver contrato</span></a>':'')+
    '<p class="nota">'+(doRep?(p.status==='aprovada'?'Proposta aprovada. Qualquer dúvida, fale com '+esc(repNome||'o seu representante')+' pelo botão abaixo.':'Ao aprovar, você fala direto com '+esc(repNome||'o seu representante')+' no WhatsApp para fechar.'+(so?' Os preços dos equipamentos são os do Mercado Livre e podem mudar.':'')):(p.status==='aprovada'?'Os links para comprar cada equipamento foram enviados no seu WhatsApp. Se precisar, toque em Aprovar para receber de novo.':(so?'Ao aprovar, você recebe no WhatsApp os links para comprar cada equipamento. Os preços dos equipamentos são os do Mercado Livre e podem mudar.':'Ao aprovar, nossa equipe fala com você no WhatsApp para combinar o pagamento e a instalação.')))+'</p></div>'+
    '<div class="bar"><div><span class="v"><small>Total'+(mensal?' · + '+R(mensal)+'/mês':'')+'</small><b>'+R(total)+'</b></span>'+
     (link?'<a href="'+esc(link)+'"'+(PREVIA?' onclick="alert(\'Prévia. Para o cliente, este botão abre o WhatsApp '+(doRep?'do representante':'do LiveFood')+' com a mensagem de aprovação pronta.\');return false"':' target="_blank" rel="noopener"')+'>'+WA+'Aprovar</a>':'')+
@@ -194,12 +202,21 @@ function abrir(k){
 function fechar(){el('fundo').classList.remove('on')}
 addEventListener('keydown',function(e){if(e.key==='Escape')fechar()});
 
+/* Contrato: se existir contratos/<código>.pdf no site, a proposta ganha o botão "Ver contrato". Sem o arquivo, nada muda. */
+async function contrato(){
+  try{
+    var u='contratos/'+SLUG+'.pdf',r=await fetch(u,{method:'HEAD',cache:'no-store'});
+    if(r.ok&&/pdf/i.test(r.headers.get('content-type')||'')){CONTRATO=u;desenhar()}
+  }catch(e){}
+}
+
 (async function(){
   if(!SLUG){aviso('Link incompleto','Confira o link que você recebeu ou peça um novo ao LiveFood.');return}
   try{
     var r=await fetch(API+'/proposta/'+SLUG),d=await r.json();
     if(!d.ok||!d.proposta){aviso('Proposta não encontrada','Confira o link que você recebeu ou peça um novo ao LiveFood.');return}
     P=d.proposta;desenhar();
+    contrato();
   }catch(e){aviso('Não consegui abrir agora','Confira a sua internet e tente de novo em instantes.')}
 })();
 </script>
