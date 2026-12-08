@@ -1055,7 +1055,7 @@ var IMP_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-w
 var CDA={k:'',o:{}};
 function cdDoItem(c,x){ var o=[]; x.src.forEach(function(s){ var n=c.pedidos.indexOf(s.k); if(n>=0&&o.indexOf(n)<0) o.push(n); }); return o; }
 function cdPedido(c,i,k){ var p=c.pedidos[k]; return '<div class="cdp"><div class="cdph"><span class="q"><b>#'+plab(p)+'</b> '+hrBR(p.criado)+(p.atend?' · '+esc(p.atend):'')+'</span><button type="button" class="bimp" onclick="reimp('+i+','+k+',this)" aria-label="Imprimir o pedido '+plab(p)+' inteiro"><span>Imprimir</span></button></div>'+(p.partes&&p.partes.length?partesHtml(i,k):String(p.itens||'').split('; ').map(function(t){ return '<div class="pi">'+esc(t)+'</div>'; }).join(''))+(p.obs?'<div class="pi" style="color:var(--mu2)">Obs.: '+esc(p.obs)+'</div>':'')+'</div>'; }
-function cdAbre(a){ var x=CDL[a]; if(!x) return; if(CDA.o[x.id]) CDA.o[x.id]=0; else CDA.o[x.id]=1; var i=comIdx(CDA.k); if(i>=0) comDet(i); }
+function cdAbre(a){ var x=CDL[a]; if(!x) return; if(CDA.o[x.id]) CDA.o[x.id]=0; else CDA.o[x.id]=1; var i=comIdx(CDA.k); if(i>=0) comDet(i); else if(CDA.k.charAt(0)==='E') entDetRepinta(); }
 /* ── (ATEND-74) conta da mesa: tela cheia, itens iguais somados numa linha só, × para remover o que foi lançado errado ── */
 var CDL=[], TIRA=0;
 function comItens(c){
@@ -3439,8 +3439,38 @@ function entTile(c,i){
   var tipo=c.misto?(c.parte==='B'?'Bebida':'Comida'):c.ap?'AP':mesa?'Mesa':'Pedido', num=c.ap?c.ap:mesa?c.mesa:'#'+(c.cod||plab(p));
   return '<button type="button" class="ct" id="cm'+i+'" style="border:2px solid #16A34A" onclick="entDet('+i+')"><small>'+esc(tipo)+'</small><b>'+esc(num)+'</b><span class="v" style="color:#16A34A">PAGO</span><em>'+hrBR(p.criado)+(g?' · 📍 '+g:'')+'</em>'+(c.joia&&c.nome?'<em>'+esc(c.nome)+'</em>':'')+'</button>';
 }
-function entDet(i){ var c=COMS[i]; if(!c) return; ENTD=loteChave(c); entDetPinta(i); }
-function entDetPinta(i){ folha('Para entregar','<div id="entDetBx">'+entregaCard(COMS[i],i).replace(' id="cm'+i+'"','')+'</div>',''); }
+function entDet(i){ var c=COMS[i]; if(!c) return; ENTD=loteChave(c); CDA={k:'E'+ENTD,o:{}}; entDetPinta(i); }
+/* mesma tela cheia da conta (comDet): itens em linhas, total e botões; no lugar de Fechar conta fica o Entregue */
+function entDetPinta(i){
+  var c=COMS[i], p=c.pedidos[0], y=$('entDetBx')&&$('sh').style.display==='flex'?$('shB').scrollTop:0;
+  CDL=comItens(c);
+  var n=0; CDL.forEach(function(x){ n+=x.qty===Math.round(x.qty)?x.qty:1; });
+  var tit=c.ap?'AP '+c.ap+(c.torre?' · Torre '+c.torre:''):comTit(c)||'Pedido #'+plab(p);
+  var quem=['#'+plab(p),c.joia?pill(c.joia):'',c.nome&&c.nome!==tit?esc(c.nome):'','<b style="color:#16A34A">PAGO</b>'].filter(Boolean).join(' · ');
+  var tira=TIRA; TIRA=0;   /* pedido já pago: nada de remover item */
+  var lista=CDL.map(function(x,a){
+    var ab=CDA.o[x.id]===1, ks=cdDoItem(c,x);
+    var d=x.l?descItem({tam:x.l.tam||'',sab:x.l.sab||[],borda:'',adds:[],obs:x.l.obs||''},1):'', v=x.l?(Number(x.l.unit)||0)*x.qty:0, nome=x.l?x.l.nome:x.txt;
+    return '<div class="cdi"'+(ab?' style="border-bottom:0"':'')+'><div class="tq" onclick="cdAbre('+a+')">'+(x.l?'<b class="q">'+String(x.qty).replace('.',',')+'×</b>':'')+'<div class="n"><b>'+esc(nome)+'<i>'+(ab?'▲':'▼')+'</i></b>'+(d?'<small>'+d+'</small>':'')+'</div>'+(v?'<span class="v">'+brl(v)+'</span>':'')+'</div>'
+      +(ks.length?'<button type="button" class="ri" onclick="reimpItem('+i+','+a+',this)" aria-label="Imprimir '+esc(nome)+'">'+IMP_SVG+'<span>Imprimir</span></button>':'')+'</div>'
+      +adLista(x,a,"''")
+      +(ab?'<div class="cdv">'+ks.map(function(j){ return cdPedido(c,i,j); }).join('')+'</div>':'');
+  }).join('');
+  TIRA=tira;
+  var lugar=!c.ap;
+  var acs=lugar?((c.geo||(c.foto&&c.foto.k))?'<button class="bt s" type="button" onclick="entAbre('+i+')">🧭 Ir até o cliente</button>':'')+'<button class="bt s" type="button" onclick="entAqui('+i+')">📍 Estou aqui</button>':'';
+  var ok='<button class="bt g fc" type="button" onclick="entregueMarca('+i+')">✓ Entregue</button>';
+  var h='<i id="entDetBx"></i><div class="cd2"><div class="cde">'
+    +'<div class="cdr"><span>'+quem+'</span><span style="margin-left:auto">'+(n?n+(n===1?' item':' itens')+' · ':'')+hrBR(p.criado)+(p.atend?' · '+esc(p.atend):'')+'</span></div>'
+    +(lugar?'<div style="margin-bottom:8px">'+locHtml(c,i)+'</div>':'')
+    +'<div class="cdl">'+lista+'</div>'
+    +'<button class="bt s" type="button" style="margin:10px 0 4px" onclick="reimp('+i+',0,this)">🖨 <span>Imprimir</span></button>'
+    +(c.servico>0?'<div style="display:flex;justify-content:space-between;font-size:14px;color:var(--mu2);padding:8px 0"><span>Serviço do garçom</span><b>'+brl(c.servico)+'</b></div>':'')
+    +(p.obs?'<div class="cdh2">Obs.: '+esc(p.obs)+'</div>':'')
+    +'</div><div class="cdir"><div class="cdac"><div class="cdtot"><span>Total pago</span><b>'+brl(c.total)+'</b></div>'+ok.replace('class="bt g fc"','class="bt g cdfc"')+'<div class="cdg">'+acs+'</div></div></div></div>';
+  folha(tit,h,'<div class="cdf"><div class="tt"><span>Total pago</span><b>'+brl(c.total)+'</b></div><div class="ac">'+acs+'</div>'+ok+'</div>');
+  $('sh').className='cheia duo'; $('shB').scrollTop=y;
+}
 function entDetRepinta(){
   if(!$('entDetBx')||$('sh').style.display!=='flex') return;
   var n=-1; COMS.forEach(function(c,i){ if(c.pago&&loteChave(c)===ENTD) n=i; });
