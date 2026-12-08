@@ -2125,8 +2125,6 @@ function atualizarTopo(){
   var teste=ativos.filter(function(c){ return c.teste_ate&&c.teste_ate>=hoje; });
   var pagantes=ativos.filter(function(c){ return mensDe(c)+licDe(c)>0; });
   var somaDe=function(l,f){ return l.reduce(function(t,c){ return t+f(c); },0); }, receita=somaDe(pagantes,function(c){ return mensDe(c)+licDe(c); });
-  var recLic=somaDe(pagantes,licDe), recFora=somaDe(pagantes.filter(function(c){ return emImplantacao(c)||(c.teste_ate&&c.teste_ate>=hoje); }),function(c){ return mensDe(c)+licDe(c); });
-  var recDet=(recLic?'mensalidades '+reais(receita-recLic)+' + licenças '+reais(recLic):'mensalidades das lojas')+(recFora?'<br>'+reais(recFora)+' ainda não cobra (implantação ou teste)':'');
   var atr=(TRAVA_ITENS||[]).filter(function(x){ return x.venc&&x.venc<hoje; }), atrV=atr.reduce(function(t,x){ return t+(Number(x.valor)||0); },0);
   var cliAtr={}; atr.forEach(function(x){ cliAtr[x.cli]=1; }); var nAtr=Object.keys(cliAtr).length;
   var saldo=(el('fin-saldo')||{}).textContent||'—';
@@ -2140,7 +2138,7 @@ function atualizarTopo(){
   if(PG_ATUAL==='inicio'||PG_ATUAL==='clientes'){
     k=hxKpi('Clientes ativos',ativos.length,teste.length?teste.length+' em teste':'')+
       (PG_ATUAL==='clientes'?setupTotalKpi(ativos):'')+
-      hxKpi('Receita mensal',reais(receita),recDet)+
+      hxKpi('Receita mensal',reais(receita))+
       (PG_ATUAL==='inicio'?hxKpi('Saldo em conta',esc(saldo),'Conta Asaas'):hxKpi('Em teste',teste.length,teste.filter(function(c){ return c.teste_ate===hoje; }).length?'alguns terminam hoje':'grátis por enquanto'))+
       hxKpi('Em atraso',reais(atrV),nAtr?nAtr+' cliente'+(nAtr===1?'':'s'):'ninguém em atraso',nAtr?'dn':'up');
   } else if(PG_ATUAL==='cliente'){ var c2=CLIENTES.filter(function(x){ return x.id===CLI_ABERTO; })[0];
