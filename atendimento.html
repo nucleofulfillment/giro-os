@@ -2346,10 +2346,23 @@ function lcLeu(uid){
     if(r._h===401){ mostraLogin('Entre de novo.'); return; }
     var c=r.cartao;
     if(!r.ok&&r.erro!=='cartao_desconhecido'){ lcFalha(r.erro==='rota_nao_encontrada'?'Publique o Worker 453 para lançar cartão.':(r._h===0?SEM_REDE:(r.mensagem||'Não consegui ler o cartão.'))); return; }
-    if(c&&c.modo!=='pre'){ lcFalha('Este cartão é de consumo para pagar no final: não recebe crédito.'); return; }
     if(c&&!c.ativo){ lcFalha('Este cartão está bloqueado.'); return; }
+    if(c&&c.modo!=='pre'){ lcMudar(uid,c); return; }
     LC={uid:uid,saldo:c?c.saldo:0,cli:c?{joia:c.joia,nome:c.nome}:null,trava:!!(c&&c.saldo>0),novo:false,nome:'',fone:'',valor:'',forma:'',busy:false,chave:'l'+Date.now()+Math.random().toString(36).slice(2,8)};
     lcForm();
+  });
+}
+/* (ATEND-110) cartão cadastrado como "paga no final": pergunta antes de transformar em cartão com crédito (Worker 455) */
+function lcMudar(uid,c){
+  var dv=Math.round(((c.devendo||0)+(c.aberto||0))*100)/100;
+  folha('Lançar cartão','<div class="aviso am">O cartão de <b>'+esc(c.nome||'cliente')+'</b> está cadastrado para <b>pagar no final</b>.'+(dv>0?' O que já foi consumido ('+brl(dv)+') continua na conta do cliente para pagar.':'')+'</div><div class="er" id="lcEr"></div>',
+    '<button class="bt" style="margin:0 0 8px" onclick="lcMuda(\''+uid+'\')">Mudar para cartão com crédito</button><button class="bt s" style="margin:0" onclick="fecha()">Cancelar</button>');
+}
+function lcMuda(uid){
+  api('/painel/atend-cartao-credito',{uid:uid}).then(function(r){
+    if(r._h===401){ mostraLogin('Entre de novo.'); return; }
+    if(!r.ok){ var e=$('lcEr'); if(e) e.textContent=r.erro==='rota_nao_encontrada'?'Publique o Worker 455 para mudar o cartão.':(r._h===0?SEM_REDE:(r.mensagem||'Não consegui mudar o cartão.')); return; }
+    lcLeu(uid);
   });
 }
 function lcFalha(msg){ bpSom(false); folha('Lançar cartão','<div class="aviso er">'+esc(msg)+'</div>','<button class="bt" style="margin:0 0 8px" onclick="lcAbrir()">Ler outro cartão</button><button class="bt s" style="margin:0" onclick="fecha()">Fechar</button>'); }
