@@ -878,6 +878,7 @@ function situacao(c){
   if(emImplantacao(c)) return {k:'impl',cls:'in',txt:'Em implantação'};
   return {k:'ativo',cls:'ok',txt:'Ativo'};
 }
+function btCobrar(c){ return c.ativo&&!c.piloto?'<button class="hx-bt lin pq" onclick="event.stopPropagation();cobModal(\''+esc(c.id)+'\')">Gerar cobrança</button>':''; }
 function desenharClientes(){
   var at=0,mot=0; CLIENTES.forEach(function(c){if(c.ativo)at++;mot+=c.motoristas_ativos||0;});
   el('cli-resumo').textContent=at+' ativo'+(at===1?'':'s')+' · '+mot+' motorista'+(mot===1?'':'s');
@@ -897,13 +898,13 @@ function desenharClientes(){
   var pags=Math.ceil(L.length/CLI_POR); if(CLI_PG>=pags) CLI_PG=pags-1; var P=L.slice(CLI_PG*CLI_POR,(CLI_PG+1)*CLI_POR);
   el('lista-clientes').innerHTML='<div class="hx-rol"><table class="hx-tab"><thead><tr><th>Cliente</th><th class="hx-esconde">Plano</th><th>Situação</th><th class="hx-esconde">Mensalidade</th><th class="hx-esconde">Vencimento</th><th class="hx-esconde">Uso</th><th></th></tr></thead><tbody>'+
     P.map(function(x){ var c=x.c, pn=planoNome(c.plano_id);
-      return '<tr onclick="abrirCliente(\''+esc(c.id)+'\')"><td><div class="hx-nm"><span class="a" style="background:'+(c.ativo?corAv(c.nome):'#8A8A92')+'">'+esc((c.nome||'?').charAt(0).toUpperCase())+'</span><div><b>'+esc(c.nome)+'</b><small>'+(c.slug?'livefood.tec.br/'+esc(c.slug):esc(c.id))+(c.piloto?' · cliente-base':'')+'</small></div></div></td>'+
+      return '<tr onclick="abrirCliente(\''+esc(c.id)+'\')"><td><div class="hx-nm"><span class="a" style="background:'+(c.ativo?corAv(c.nome):'#8A8A92')+'">'+esc((c.nome||'?').charAt(0).toUpperCase())+'</span><div><b>'+esc(c.nome)+'</b><small>'+(c.slug?'livefood.tec.br/'+esc(c.slug):esc(c.id))+(c.piloto?' · cliente-base':'')+'</small></div></div><div class="cob-cel">'+btCobrar(c)+'</div></td>'+
         '<td class="hx-esconde">'+(pn?'<span class="st in">'+esc(pn)+'</span>':'<span class="hx-mu">Manual</span>')+'</td>'+
         '<td><span class="st '+x.s.cls+'">'+x.s.txt+'</span></td>'+
         '<td class="hx-esconde hx-num">'+(mensDe(c)?reais(mensDe(c)):'<span class="hx-mu">'+(c.cob&&c.cob.junta==='membro'?'no grupo':'—')+'</span>')+(licDe(c)?'<br><span class="hx-mu">+ '+reais(licDe(c))+' licença</span>':'')+'</td>'+
         '<td class="hx-esconde">dia '+(c.dia_venc||10)+'</td>'+
         '<td class="hx-esconde"><b>'+(c.equipe||0)+'</b> na equipe<br><span class="hx-mu">'+(c.motoristas_ativos||0)+' motorista'+((c.motoristas_ativos||0)===1?'':'s')+'</span></td>'+
-        '<td><div class="hx-ac"><button class="hx-bt lin pq" onclick="event.stopPropagation();abrirCliente(\''+esc(c.id)+'\')">Abrir ›</button>'+(c.piloto?'':'<button class="hx-bt lin pq" style="color:#DC2626" title="Excluir cliente" aria-label="Excluir '+esc(c.nome)+'" onclick="event.stopPropagation();excluirCliente(\''+esc(c.id)+'\')">🗑 Excluir</button>')+'</div></td></tr>'; }).join('')+
+        '<td><div class="hx-ac"><button class="hx-bt lin pq" onclick="event.stopPropagation();abrirCliente(\''+esc(c.id)+'\')">Abrir ›</button>'+btCobrar(c)+(c.piloto?'':'<button class="hx-bt lin pq" style="color:#DC2626" title="Excluir cliente" aria-label="Excluir '+esc(c.nome)+'" onclick="event.stopPropagation();excluirCliente(\''+esc(c.id)+'\')">🗑 Excluir</button>')+'</div></td></tr>'; }).join('')+
     '</tbody></table></div>'+
     '<div class="hx-pag"><span>Mostrando <b>'+(CLI_PG*CLI_POR+1)+'–'+(CLI_PG*CLI_POR+P.length)+'</b> de <b>'+L.length+'</b> cliente'+(L.length===1?'':'s')+'</span>'+
     (pags>1?'<div class="hx-pp"><button '+(CLI_PG?'':'disabled')+' onclick="CLI_PG--;desenharClientes()">‹</button>'+Array.apply(null,{length:pags}).map(function(_,i){ return '<button class="'+(i===CLI_PG?'on':'')+'" onclick="CLI_PG='+i+';desenharClientes()">'+(i+1)+'</button>'; }).join('')+'<button '+(CLI_PG<pags-1?'':'disabled')+' onclick="CLI_PG++;desenharClientes()">›</button></div>':'')+'</div>';
@@ -1280,6 +1281,56 @@ function cbMostrar(nome,x,existente){
     '<div class="acoes"><button class="btn" onclick="fechar()">Fechar</button></div>');
 }
 function cbCopiar(k){ var v=CB_COB&&CB_COB[k]; if(!v){ toast('Não veio do Asaas.',true); return; } navigator.clipboard.writeText(v).then(function(){ toast('Copiado.'); }).catch(function(){ toast('Não consegui copiar.',true); }); }
+/* ── (ADMIN-COB) gerar cobrança pela lista: mensalidade, setup ou os dois. Cada um vira um link do Asaas, numa mensagem só ── */
+var CM=null;
+function cobModal(id){
+  var c=CLIENTES.filter(function(x){return x.id===id;})[0]; if(!c) return;
+  CM={id:id,nome:c.nome};
+  abrirModal('<h3>Gerar cobrança · '+esc(c.nome)+'</h3><div id="cm-corpo"><div class="vazio">Carregando...</div></div><div class="acoes"><button class="btn" onclick="fechar()">Cancelar</button><button class="btn pri" id="cm-ok" onclick="cobModalGerar()" disabled>Gerar link</button></div>');
+  var base='/admin/clientes/'+encodeURIComponent(id);
+  Promise.all([chamar('GET',base+'/faturas'),chamar('GET',base+'/setup')]).then(function(r){
+    if(!el('cm-corpo')||!CM||CM.id!==id) return;
+    if(!r[0].ok){ el('cm-corpo').innerHTML='<div class="erro">'+esc(r[0].mensagem||'Não consegui carregar.')+'</div>'; return; }
+    var res=r[0].resumo, aberta=r[0].faturas.filter(function(f){ return f.tipo==='ciclo'&&(f.situacao==='aberta'||f.situacao==='atrasada'); }).pop(), st=r[1].ok?r[1].setup:null;
+    var mOk=false, mTxt;
+    if(aberta){ mOk=true; mTxt='Já há uma em aberto: <b>'+reais(aberta.valor)+'</b>, venc. '+fmtData(aberta.venc)+'. Uso a mesma.'; }
+    else if(res.grupo==='membro') mTxt='Vai na fatura da conta principal do grupo.';
+    else if(res.prod==='aguardando') mTxt='Loja em implantação: marque a entrada em produção na ficha.';
+    else if(!(res.previsto>=500)) mTxt='Sem valor definido na ficha.';
+    else { mOk=true; mTxt=res.itens.map(function(i){ return esc(i[0])+': '+reais(i[1]); }).join('<br>')+'<br><b>Total '+reais(res.previsto)+'</b>, venc. '+fmtData(res.proxima)+(c.mens_inicio&&!(c.cob&&c.cob.prod)&&c.mens_inicio>hojeIso()?'<br><span style="color:#B45309;font-weight:700">Com o setup salvo, a mensalidade desta loja começa só em '+fmtData(c.mens_inicio)+'. Para cobrar antes, mude o "Início da mensalidade" na ficha.</span>':''); }
+    var pend=st?st.parcelas.filter(function(p){ return p.status!=='pago'; }):[];
+    var sTxt=!st?(c.cob&&c.cob.isento?'Loja isenta de setup.':'Nenhum setup salvo. Cadastre na ficha, em Plano e cobrança.'):(pend.length?'<select id="cm-parc" style="margin-top:4px">'+pend.map(function(p){ return '<option value="'+p.n+'">Parcela '+p.n+' de '+st.n+': '+reais(p.valor_centavos)+', venc. '+fmtData(p.venc)+'</option>'; }).join('')+'</select>':'Setup todo recebido.');
+    var op=function(k,titulo,pode,texto){ return '<div style="margin-top:10px;padding:12px;border:1px solid #F3D9C9;border-radius:12px'+(pode?'':';opacity:.6')+'"><label style="display:flex;align-items:center;gap:8px;margin:0;font-weight:800"><input type="checkbox" id="cm-'+k+'" style="width:auto;margin:0"'+(pode?'':' disabled')+' onchange="cobModalBotao()"> '+titulo+'</label><div style="font-size:13px;margin-top:6px">'+texto+'</div></div>'; };
+    el('cm-corpo').innerHTML=op('mens','Mensalidade',mOk,mTxt)+op('setup','Setup (implantação)',pend.length>0,sTxt)+(c.cnpj?'':'<p class="sub" style="margin:8px 0 0;color:#B91C1C">Sem CNPJ na ficha: o Asaas pode recusar.</p>')+'<p class="sub" style="margin:8px 0 0">Nada é enviado ao cliente sozinho.</p><div class="erro" id="cm-erro"></div>';
+  }).catch(function(){ if(el('cm-corpo')) el('cm-corpo').innerHTML='<div class="erro">Não consegui carregar. Confira a internet.</div>'; });
+}
+function cobModalBotao(){ el('cm-ok').disabled=!(el('cm-mens').checked||el('cm-setup').checked); }
+function cobModalGerar(){
+  var id=CM.id, nome=CM.nome, base='/admin/clientes/'+encodeURIComponent(id), pedidos=[], b=el('cm-ok');
+  if(el('cm-mens').checked) pedidos.push(['Mensalidade',base+'/gerar-cobranca',{}]);
+  if(el('cm-setup').checked) pedidos.push(['Setup',base+'/setup-cobrar',{n:parseInt(el('cm-parc').value,10)}]);
+  b.disabled=true; b.textContent='Gerando...'; el('cm-erro').textContent='';
+  var feitas=[], erros=[];
+  pedidos.reduce(function(p,x){ return p.then(function(){ return chamar('POST',x[1],x[2]).then(function(d){
+    if(d.ok) feitas.push({tipo:x[0],c:d.cobranca,existente:d.existente});
+    else erros.push(x[0]+': '+(/CNPJ/.test(d.mensagem||'')?'falta o CNPJ desta loja. Preencha na ficha, salve e tente de novo.':(d.mensagem||'não consegui gerar.')));
+  }).catch(function(){ erros.push(x[0]+': sem resposta do servidor.'); }); }); },Promise.resolve()).then(function(){
+    if(PG_ATUAL==='cliente'&&CLI_ABERTO===id){ cbFaturas(id); stCarregar(id); }
+    if(!feitas.length){ if(el('cm-erro')){ el('cm-erro').textContent=erros.join(' '); b.textContent='Gerar link'; b.disabled=false; } return; }
+    if(feitas.length===1) cbMostrar(nome,feitas[0].c,feitas[0].existente); else cobModalDois(nome,feitas);
+    if(erros.length) toast(erros.join(' '),true);
+  });
+}
+function cobModalDois(nome,l){
+  var a=l[0].c, z=l[1].c, texto=a.texto+'\n\n———\n\n'+z.texto.replace(/^Olá, [^!]*! /,'');
+  CB_COB={texto:texto,pix:a.pix,link:a.link,pix2:z.pix,link2:z.link};
+  var zap=String(a.whats).split('?text=')[0]+'?text='+encodeURIComponent(texto);
+  abrirModal('<h3>'+esc(nome)+' · '+reais(a.valor+z.valor)+'</h3><p class="sub">Dois links do Asaas numa mensagem só.</p>'+
+    '<label>Mensagem pronta</label><textarea readonly rows="10" style="width:100%;box-sizing:border-box;font:inherit;font-size:13px">'+esc(texto)+'</textarea>'+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><a class="btn pri" href="'+esc(zap)+'" target="_blank" rel="noopener">Abrir no WhatsApp</a><button class="btn" onclick="cbCopiar(\'texto\')">Copiar mensagem</button></div>'+
+    l.map(function(x,i){ var n=i?'2':''; return '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><b style="font-size:13px;min-width:150px">'+x.tipo+' · '+reais(x.c.valor)+'</b><button class="btn peq" onclick="cbCopiar(\'link'+n+'\')">Copiar link</button><button class="btn peq" onclick="cbCopiar(\'pix'+n+'\')">Copiar Pix</button></div>'; }).join('')+
+    '<div class="acoes"><button class="btn" onclick="fechar()">Fechar</button></div>');
+}
 function cbReenviar(id,k){
   if(!confirm('Enviar o aviso desta fatura agora por WhatsApp e e-mail?')) return;
   chamar('POST','/admin/clientes/'+encodeURIComponent(id)+'/aviso',{k:k}).then(function(d){
@@ -2072,8 +2123,10 @@ function atualizarTopo(){
   if(!el('hx-tit')) return;
   var hoje=hojeIso(), ativos=CLIENTES.filter(function(c){ return c.ativo; });
   var teste=ativos.filter(function(c){ return c.teste_ate&&c.teste_ate>=hoje; });
-  var pagantes=ativos.filter(function(c){ return !(c.teste_ate&&c.teste_ate>=hoje)&&!emImplantacao(c)&&mensDe(c)+licDe(c)>0; });
-  var receita=pagantes.reduce(function(t,c){ return t+mensDe(c)+licDe(c); },0);
+  var pagantes=ativos.filter(function(c){ return mensDe(c)+licDe(c)>0; });
+  var somaDe=function(l,f){ return l.reduce(function(t,c){ return t+f(c); },0); }, receita=somaDe(pagantes,function(c){ return mensDe(c)+licDe(c); });
+  var recLic=somaDe(pagantes,licDe), recFora=somaDe(pagantes.filter(function(c){ return emImplantacao(c)||(c.teste_ate&&c.teste_ate>=hoje); }),function(c){ return mensDe(c)+licDe(c); });
+  var recDet=(recLic?'mensalidades '+reais(receita-recLic)+' + licenças '+reais(recLic):'mensalidades das lojas')+(recFora?'<br>'+reais(recFora)+' ainda não cobra (implantação ou teste)':'');
   var atr=(TRAVA_ITENS||[]).filter(function(x){ return x.venc&&x.venc<hoje; }), atrV=atr.reduce(function(t,x){ return t+(Number(x.valor)||0); },0);
   var cliAtr={}; atr.forEach(function(x){ cliAtr[x.cli]=1; }); var nAtr=Object.keys(cliAtr).length;
   var saldo=(el('fin-saldo')||{}).textContent||'—';
@@ -2087,7 +2140,7 @@ function atualizarTopo(){
   if(PG_ATUAL==='inicio'||PG_ATUAL==='clientes'){
     k=hxKpi('Clientes ativos',ativos.length,teste.length?teste.length+' em teste':'')+
       (PG_ATUAL==='clientes'?setupTotalKpi(ativos):'')+
-      hxKpi('Receita mensal',reais(receita),pagantes.length?'média '+reais(pagantes.length?Math.round(receita/pagantes.length):0)+' por cliente':'mensalidades dos clientes')+
+      hxKpi('Receita mensal',reais(receita),recDet)+
       (PG_ATUAL==='inicio'?hxKpi('Saldo em conta',esc(saldo),'Conta Asaas'):hxKpi('Em teste',teste.length,teste.filter(function(c){ return c.teste_ate===hoje; }).length?'alguns terminam hoje':'grátis por enquanto'))+
       hxKpi('Em atraso',reais(atrV),nAtr?nAtr+' cliente'+(nAtr===1?'':'s'):'ninguém em atraso',nAtr?'dn':'up');
   } else if(PG_ATUAL==='cliente'){ var c2=CLIENTES.filter(function(x){ return x.id===CLI_ABERTO; })[0];
