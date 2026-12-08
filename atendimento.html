@@ -1311,7 +1311,9 @@ function destAplica(p){
   if(!d) return p;
   var o={},k; for(k in p) o[k]=p[k];
   var quem=[d.nome,d.fone].filter(Boolean).join(' - ');
-  o.obs=[(d.tipo==='retirada'?'*** PARA RETIRAR NO BALCAO *** '+quem:'*** ENTREGA *** '+(quem?quem+' | ':'')+'ENTREGAR EM: '+destEnd(d)+(d.ref?' (Ref: '+d.ref+')':'')+(d.taxa>0?' | TAXA DE ENTREGA: R$ '+taxaTxt(Number(d.taxa)):'')),p.obs].filter(Boolean).join(' | ');
+  var taxaIt=d.tipo!=='retirada'&&d.taxa>0&&!!p.destino&&!p.reimp;   /* pedido novo: a taxa vira o último item */
+  o.obs=[(d.tipo==='retirada'?'*** PARA RETIRAR NO BALCAO *** '+quem:'*** ENTREGA *** '+(quem?quem+' | ':'')+'ENTREGAR EM: '+destEnd(d)+(d.ref?' (Ref: '+d.ref+')':'')+(d.taxa>0&&!taxaIt?' | TAXA DE ENTREGA: R$ '+taxaTxt(Number(d.taxa)):'')),p.obs].filter(Boolean).join(' | ');
+  if(taxaIt) o.taxaItem=Number(d.taxa);
   if(!o.mesa||ehBalM(o.mesa)||ehSMM(o.mesa)){ if(!o.joia&&(d.nome||/^(cliente balc|sem mesa|mesa |cart|balc)/i.test(o.nome||''))) o.nome=''; o.mesa=''; o.modo=''; o.joia=d.tipo==='retirada'?'RETIRADA':'ENTREGA'; }
   return o;
 }
@@ -3855,6 +3857,7 @@ function tkNaLoja(){
 }
 function imprimeFila(p,fila,extras){
   var pags=[];
+  if(p.taxaItem&&fila.length) fila=[[fila[0][0],fila[0][1].concat([{nome:'TAXA DE ENTREGA',qty:1,unit:p.taxaItem,sab:[],adds:[]}]),fila[0][2],fila[0][3]]].concat(fila.slice(1));
   fila.forEach(function(x){ pags.push(slipSetor(p,x[0],x[1],x[2],x[3])); });
   if(extras) pags=extras.concat(pags);
   /* (ATEND-57) L300 (Android antigo): a ficha sai ampliada e cortada; fica desligada nela até o app corrigir a impressão. A impressora da loja não muda. */
