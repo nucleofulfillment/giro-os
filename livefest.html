@@ -147,6 +147,22 @@ a{color:inherit}
 .bal{background:#F1F1F3;border-radius:14px;padding:9px 13px;font-size:13.5px;font-weight:800;margin-top:6px}
 .qr{display:flex;justify-content:center;margin:8px 0}.qr img{width:220px;height:220px}
 .copia{display:flex;gap:8px;margin-top:8px}.copia input{flex:1;font:inherit;font-size:12px;padding:10px;border-radius:10px;border:1.5px solid #E2E2E6;background:#F7F7F8;min-width:0}
+/* entrar: segue o tema claro ou escuro */
+.en{min-height:100vh;display:flex;flex-direction:column;background:radial-gradient(120% 46% at 50% 0,rgba(255,45,135,.2),transparent 70%) var(--bg);color:var(--tx);padding-bottom:max(24px,env(safe-area-inset-bottom))}
+.en .bar{background:transparent;position:relative}
+.en .bar .marca{position:absolute;left:0;right:0;text-align:center;font-size:30px;pointer-events:none}
+.en .lg{padding-top:22px}.en .lg .lvL{width:128px}
+.en .bal{position:relative;background:var(--c1);color:var(--tx);box-shadow:var(--sh);font-size:15px;line-height:1.35;padding:13px 18px;border-radius:18px;margin-top:16px;text-wrap:balance}
+.en .bal::before{content:'';position:absolute;left:50%;top:-6px;width:14px;height:14px;margin-left:-7px;background:var(--c1);border-radius:3px;transform:rotate(45deg)}
+.encx{margin:18px 16px 0;padding:18px;border-radius:22px;background:var(--c1);box-shadow:var(--sh)}
+.encx label{display:block;font-size:12.5px;font-weight:800;color:var(--mu)}
+.encx .inp{background:var(--c2);color:var(--tx);border-color:transparent;font-size:19px;text-align:center;padding:15px}
+.encx .inp:focus{background:var(--c2);border-color:var(--mg)}
+.encx .inp::placeholder{color:var(--mu2);letter-spacing:normal}
+.encx .nota{color:var(--mu);text-align:center}
+.encx .bt{margin-top:12px;padding:16px}
+.enpe{margin:14px 24px 0;text-align:center;font-size:12.5px;font-weight:600;color:var(--mu)}
+.en .erro{text-align:center;color:#E5484D}
 /* ingressos */
 .ing{color:#fff;margin:12px 16px;border-radius:22px;background:linear-gradient(160deg,#2A1030,#120A1C);overflow:hidden;border:1px solid rgba(255,255,255,.08)}
 .ing .t1{padding:14px 16px}.ing .t1 small{font-size:11px;font-weight:800;letter-spacing:.1em;color:var(--lf2);text-transform:uppercase}.ing .t1 b{display:block;font-size:18px;margin-top:4px}.ing .t1 span{font-size:12.5px;font-weight:600;opacity:.8}
@@ -417,7 +433,7 @@ addEventListener('message',function(e){ var m=e.data, f=M3&&M3.f; if(!m||!f||e.s
 function continuar(){ if(!S.tk){ S.volta=checkout; return entrar(); } checkout(); }
 /* ---------- entrar: só o WhatsApp ---------- */
 function entrar(){
-  tela('<div class="pg"><div class="bar">'+voltar(S.ev?'eventoPinta()':'agenda()')+'<b></b></div><div class="lg"><div class="lvL" id="lvL"></div><div class="bal">Oi! É só o seu WhatsApp.</div><h2>Entrar na LiveFest</h2><p>Uma conta para todos os eventos.</p></div><div style="padding:6px 22px"><input class="inp" id="fo" type="tel" inputmode="numeric" autocomplete="tel" placeholder="(47) 99999-9999" maxlength="16"><div id="cdBox" hidden><input class="inp" id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Código de 6 números" style="letter-spacing:6px;text-align:center;font-size:20px"><div class="nota" style="text-align:center">Digite o código que chegou no WhatsApp.</div></div><button class="bt w" id="bE" style="margin-top:12px" onclick="pedeCodigo()">Receber código</button></div><div class="erro" id="er"></div></div>','entrar');
+  tela('<div class="en"><div class="bar">'+voltar(S.ev?'eventoPinta()':'agenda()')+'<span class="marca">live<i>fest</i></span></div><div class="lg"><div class="lvL" id="lvL"></div><div class="bal" id="enF">Digite seu número e receba o código.</div></div><div class="encx"><label for="fo">Seu WhatsApp</label><input class="inp" id="fo" type="tel" inputmode="numeric" autocomplete="tel" placeholder="(47) 99999-9999" maxlength="16"><div id="cdBox" hidden><input class="inp" id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="Código" style="letter-spacing:6px"><div class="nota">São 6 números, enviados no seu WhatsApp.</div></div><button class="bt w" id="bE" onclick="pedeCodigo()">Receber código</button></div><div class="erro" id="er"></div><div class="enpe">Uma conta para todos os eventos.</div></div>','entrar');
   mascoteOk(); el('fo').focus();
 }
 function pedeCodigo(){
@@ -425,7 +441,7 @@ function pedeCodigo(){
   if(!el('cdBox').hidden){ var cd=el('cd').value.replace(/\D/g,''); if(cd.length!==6){ el('er').textContent='Digite os 6 números.'; return; } b.disabled=true;
     api('/fest/conta/entrar',{fone:fo,codigo:cd}).then(function(d){ b.disabled=false; if(!d.ok){ el('er').textContent=d.mensagem||'Não deu certo.'; return; } S.tk=d.token; try{ localStorage.setItem('fest_tk',S.tk); }catch(e){} var v=S.volta; S.volta=null; (v||meus)(); }); return; }
   if(fo.length<10){ el('er').textContent='Confira o número: DDD + número.'; return; } b.disabled=true; el('er').textContent='';
-  api('/fest/conta/codigo',{fone:fo}).then(function(d){ b.disabled=false; if(!d.ok&&d.erro!=='aguarde'){ el('er').textContent=d.mensagem||'Não consegui enviar.'; return; } el('cdBox').hidden=false; el('fo').readOnly=true; b.textContent='Entrar'; el('cd').focus(); if(d.erro==='aguarde') el('er').textContent='Já enviamos um código. Digite abaixo.'; });
+  api('/fest/conta/codigo',{fone:fo}).then(function(d){ b.disabled=false; if(!d.ok&&d.erro!=='aguarde'){ el('er').textContent=d.mensagem||'Não consegui enviar.'; return; } el('cdBox').hidden=false; el('fo').readOnly=true; b.textContent='Entrar'; el('enF').textContent='Agora é só digitar o código.'; el('cd').focus(); if(d.erro==='aguarde') el('er').textContent='Já enviamos um código. Digite abaixo.'; });
 }
 /* ---------- compra: dados do comprador só aqui, e uma vaga por pessoa (mesa e camarote: titular + convidados opcionais) ---------- */
 function vagas(it){ var v=[]; it.forEach(function(i){ for(var u=0;u<i.qtd;u++) for(var p=0;p<(i.x.pessoas||1);p++) v.push({x:i.x,meia:i.meia,titular:p===0,p:p,n:i.x.pessoas||1,mesa:i.mesas&&i.mesas[u]}); }); return v; }
