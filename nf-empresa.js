@@ -12,12 +12,14 @@
    +'#nfemp input,#nfemp select{font:inherit;font-size:16px;color:#0f172a;background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:9px 10px;margin:0;width:100%;box-sizing:border-box}'
    +'#nfemp .m{flex:1 1 calc(50% - 10px)}#nfemp .p{flex:0 1 110px}#nfemp .g{flex:1 1 200px}'
    +'#nfemp .rd{padding:12px 16px;border-top:1px solid #e2e8f0;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}#nfemp .er{flex:1 1 100%;color:#b91c1c;font-size:12.5px;font-weight:700}'
+   +'#nfemp .av{flex:1 1 100%;margin-top:6px;font-size:12.5px;font-weight:700;color:#15803d}#nfemp .av:empty{display:none}#nfemp .av.ru{color:#b91c1c}'
    +'#nfemp button{font:inherit;font-weight:800;border-radius:10px;padding:10px 16px;cursor:pointer;border:1px solid #cbd5e1;background:#f1f5f9;color:#0f172a}#nfemp button.ok{background:#ea580c;border-color:#ea580c;color:#fff}#nfemp button:disabled{opacity:.6}';
   function fecha(){ var o=document.getElementById('nfemp'); if(o) o.remove(); }
-  function monta(chamar,d,depois){
+  function monta(chamar,d,depois,salvo){
     var campo=function(id,rot,v,cls,extra){ return '<label class="'+(cls||'')+'">'+rot+'<input id="nfe-'+id+'" value="'+esc(v)+'" autocomplete="off" '+(extra||'')+'></label>'; };
     var cpf=d.doc.length===11, ind=cpf?1:d.indIE;
     var h='<div class="cx" role="dialog" aria-modal="true"><div class="tp"><b>'+(cpf?'Produtor rural':'Empresa')+' que recebe a NF-e</b><span>'+(cpf?'CPF ':'CNPJ ')+esc(fmt(d.doc))+' · fica guardado para as próximas notas</span></div><div class="bd">'
+     +(cpf?'':'<label><button type="button" id="nfe-bcnpj">Buscar dados pelo CNPJ</button></label><div class="av" id="nfe-av" role="status"></div>')
      +campo('razao',cpf?'Nome do produtor':'Razão social',d.razao,'','maxlength="60"')
      +(cpf?'':'<label class="m">Inscrição estadual<select id="nfe-indIE"><option value="9"'+(ind===9?' selected':'')+'>Não é contribuinte</option><option value="1"'+(ind===1?' selected':'')+'>Contribuinte (tem inscrição)</option><option value="2"'+(ind===2?' selected':'')+'>Isento de inscrição</option></select></label>')
      +campo('ie','Número da inscrição estadual',d.ie,'m','inputmode="numeric" maxlength="14"')
@@ -44,6 +46,36 @@
         set('bairro',x.bairro); set('cidade',x.cidade); set('uf',x.uf); set('ibge',x.ibge);
       }).catch(function(){ b.disabled=false; er('Não consegui buscar o CEP.'); });
     };
+    /* (454) razão social e endereço vêm do cadastro da Receita; e-mail e telefone só entram se estiverem vazios; a inscrição estadual não vem. */
+    var buscaCnpj=function(){
+      var b=document.getElementById('nfe-bcnpj'), av=document.getElementById('nfe-av');
+      var diz=function(t,ruim){ av.className=ruim?'av ru':'av'; av.textContent=t; };
+      var antes={}; ['razao','email','fone','cep','tlog','log','num','comp','bairro','cidade','uf','ibge'].forEach(function(i){ antes[i]=v(i); });
+      /* o que a pessoa digitar enquanto a consulta roda não é trocado */
+      var poe=function(i,x){ var e=document.getElementById('nfe-'+i); if(e&&v(i)===antes[i]) e.value=String(x||'').slice(0,e.maxLength>0?e.maxLength:200); };
+      b.disabled=true; er(''); diz('Buscando o CNPJ…');
+      chamar('/painel/nfce/cnpj?cnpj='+d.doc).then(function(x){
+        if(!document.contains(b)) return; b.disabled=false;
+        if(!x||!x.ok){ diz(x&&x.erro==='sem_permissao'?'Este acesso ainda não pode buscar o CNPJ. Preencha à mão.':'Não consegui buscar esse CNPJ agora. Preencha à mão.',1); return; }
+        var r=x.dados, email=String(r.email||'').toLowerCase().trim(), fone=String(r.fone||'').split(/[\/;,]/)[0].replace(/\D/g,'').replace(/^0+/,'');
+        if(r.razao) poe('razao',r.razao);
+        if(!antes.email&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) poe('email',email);
+        if(!antes.fone&&(fone.length===10||fone.length===11)) poe('fone',fone);
+        /* endereço troca inteiro, para não misturar a rua de um lugar com o CEP de outro */
+        var mexeu=['cep','log','num','comp','bairro','cidade','uf'].some(function(i){ return v(i)!==antes[i]; });
+        if(!mexeu&&r.log&&r.cep){
+          var l=String(r.log), t=TLOG.filter(function(t){ return l.toLowerCase().indexOf(t.toLowerCase()+' ')===0; })[0];
+          if(t) l=l.slice(t.length+1);
+          poe('tlog',t||'Rua'); poe('log',l); poe('num',r.num||'S/N'); poe('comp',r.comp); poe('bairro',r.bairro);
+          poe('cep',r.cep); poe('cidade',r.cidade); poe('uf',String(r.uf||'').toUpperCase()); poe('ibge',r.ibge);
+          if(!r.ibge) busca();
+        }
+        var sit=String(r.situacao||'').trim();
+        if(sit&&sit.toUpperCase()!=='ATIVA') diz('Atenção: situação cadastral '+sit+'. Confira antes de emitir.',1);
+        else diz('Dados preenchidos. Confira e salve. A inscrição estadual não vem na busca.');
+      }).catch(function(){ if(!document.contains(b)) return; b.disabled=false; diz('Não consegui buscar o CNPJ. Confira a internet.',1); });
+    };
+    if(!cpf){ document.getElementById('nfe-bcnpj').onclick=buscaCnpj; if(!salvo) buscaCnpj(); }
     document.getElementById('nfe-bcep').onclick=busca;
     document.getElementById('nfe-cep').onchange=function(){ if(v('cep').replace(/\D/g,'').length===8) busca(); };
     document.getElementById('nfe-x').onclick=fecha;
@@ -58,6 +90,6 @@
     if(!document.getElementById('nfemp-css')){ var s=document.createElement('style'); s.id='nfemp-css'; s.textContent=CSS; document.head.appendChild(s); }
     var o=document.createElement('div'); o.id='nfemp'; o.innerHTML='<div class="cx"><div class="tp"><b>Carregando…</b></div></div>'; document.body.appendChild(o);
     var falha=function(t){ var e=document.getElementById('nfemp'); if(!e) return; e.innerHTML='<div class="cx"><div class="tp"><b>'+esc(t)+'</b></div><div class="rd"><button type="button" id="nfe-x">Fechar</button></div></div>'; document.getElementById('nfe-x').onclick=fecha; };
-    chamar('/painel/nfce/destinatario?doc='+doc).then(function(x){ if(!document.getElementById('nfemp')) return; if(!x||!x.ok){ falha((x&&x.mensagem)||'Não consegui abrir.'); return; } monta(chamar,x.dados,depois); }).catch(function(){ falha('Não consegui abrir. Confira a internet.'); });
+    chamar('/painel/nfce/destinatario?doc='+doc).then(function(x){ if(!document.getElementById('nfemp')) return; if(!x||!x.ok){ falha((x&&x.mensagem)||'Não consegui abrir.'); return; } monta(chamar,x.dados,depois,x.salvo); }).catch(function(){ falha('Não consegui abrir. Confira a internet.'); });
   };
 })();
