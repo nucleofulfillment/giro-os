@@ -1564,8 +1564,8 @@ function buscaJoia(){
   if(!j){ box.innerHTML=''; return Promise.resolve(null); }
   return api('/painel/atend-socio?joia='+encodeURIComponent(j)).then(function(d){
     if(!d.ok){ box.innerHTML='<div class="aviso er">'+esc(d.mensagem||'Joia não encontrada.')+'</div>'; return null; }
-    var s=d.socio; COM.nome=s.nome; COM.dev=s.devendo; COM.bloq=s.bloqueado;
-    var h='<div class="aviso ok">'+esc(s.nome)+' · '+pill(s.joia)+'</div>';
+    var s=d.socio; COM.nome=s.nome; COM.dev=s.devendo; COM.bloq=s.bloqueado; COM.cred=s.credito!=null?{j:String(s.joia),v:s.credito}:null;
+    var h='<div class="aviso ok">'+esc(s.nome)+' · '+pill(s.joia)+(s.credito!=null?' · 💳 crédito '+brl(s.credito):'')+'</div>';
     if(s.bloqueado) h='<div class="aviso er">⛔ CLIENTE BLOQUEADO: cobrança vencida há '+s.dias_atraso+' dias ('+brl(s.devendo)+'). '+(GEST?'<button class="bt mini r" style="margin-top:8px" onclick="liberaBloq()">Liberar mesmo assim</button>':'Chame o gerente.')+'</div>';
     else if(s.devendo>0) h+='<div class="aviso am">Conta em aberto: '+brl(s.devendo)+'</div>';
     box.innerHTML=h; return s;
@@ -1605,7 +1605,7 @@ function abreComanda(){
 }
 function mostraComanda(){
   var t=[]; if(COM.sm) t.push('Sem mesa'); else if(ehSMM(COM.mesa)) t.push(smTit(COM.mesa)); else if(ehBalM(COM.mesa)) t.push('Comanda '+String(COM.mesa).slice(3)+' · <button type="button" onclick="balPerguntaMesa()" style="border:0;background:var(--pri);color:#fff;border-radius:8px;padding:3px 10px;font:inherit;font-weight:800;cursor:pointer">'+(COM.entMesa?'Mesa '+esc(COM.entMesa)+' ✎':'Vincular mesa')+'</button>'); else if(COM.avulso) t.push('Balcão'); else if(COM.mesa) t.push((COM.modo==='balcao'?'Balcão ':'Mesa ')+esc(COM.mesa)); if(COM.joia) t.push(pill(COM.joia));
-  try{ nfcChipPinta(); }catch(e){} $('chipT').innerHTML=t.join(' · '); $('chipS').textContent=COM.ident||(COM.sm||ehSMM(COM.mesa)?'Sem cliente':(COM.nome||'Comanda aberta')); $('chip').classList.remove('hide');
+  try{ nfcChipPinta(); }catch(e){} $('chipT').innerHTML=t.join(' · '); $('chipS').textContent=COM.ident||(COM.sm||ehSMM(COM.mesa)?'Sem cliente':(COM.nome||'Comanda aberta'))+(COM.joia&&COM.cred&&COM.cred.j===String(COM.joia)?' · crédito no cartão '+brl(COM.cred.v):''); $('chip').classList.remove('hide');
 }
 function trocaComanda(){ if(CART.length&&!confirm('Há itens no pedido que ainda não foram enviados. Trocar de comanda mesmo assim?')) return; zeraComanda(); }
 function zeraComanda(){ DN={k:'',tipo:''}; try{ $('p-ident').removeAttribute('data-cli'); }catch(e){} CHAMAR=''; COPOS=null; NFCG=null; try{ nfcChipPinta(); }catch(e){}   /* (250) */ _ab=0; AUTOJ=''; AUTOM=''; carregaAbertas(); if(D&&D.perfil==='atendente') COM.modo='balcao'; else if(!GEST) COM.modo='mesa'; else if(COM.modoAntes) COM.modo=COM.modoAntes;   /* (386) abrir comanda da balança não deixa o garçom preso no modo Balcão */ COM={mesa:'',joia:'',nome:'',modo:COM.modo,dev:0,bloq:false,liberar:false}; modo(COM.modo); CART=[]; $('chip').classList.add('hide'); $('iMesa').value=''; $('iJoia').value=''; if($('iBal')) $('iBal').value=''; $('joiaInfo').innerHTML=''; $('sugs').innerHTML=''; $('idErr').textContent=''; limpaBusca(); ['p-cats','p-prods'].forEach(function(i){ $(i).classList.add('hide'); }); $('p-ident').classList.remove('hide'); cartBar(); window.scrollTo(0,0); if(JOIA_ABC) joiaTeclado(true); try{ hubPinta(); }catch(e){} if(!hubOn()) foco('#iJoia'); }   /* (228) começa pelo cliente */
@@ -2503,8 +2503,9 @@ function ccpIdentifica(uid){
       COMS.forEach(function(k,i){ var e=$('cm'+i); if(!e) return; if(String(k.joia)!==String(c.joia)) e.style.display='none'; else if(e.style.display!=='none') ach++; });
       toast(ach?c.nome+': comanda na tela':c.nome+' não tem comanda aberta'); return;
     }
+    if(ABA==='soc'){ bpSom(true); clienteDet(c.joia,true); return; }   /* (ATEND-112) na aba Clientes o cartão abre a conta dele, com o saldo */
     bpSom(true); aba('ped'); if(COM.avulso||COM.mesa||COM.joia) zeraComanda();
-    $('iJoia').value=c.joia; toast(c.nome+' identificado'); abreComanda();
+    $('iJoia').value=c.joia; toast(c.nome+(c.modo==='pre'?' · crédito '+brl(c.saldo):' identificado')); abreComanda();
   });
 }
 function ccpCobrar(){ if(!CCP.c||!CCP.cb) return; var c=CCP.c, cb=CCP.cb; CCP.on=0; CCP.cb=null; cb(c); }
@@ -3531,6 +3532,7 @@ function clienteDet(joia,fresh){
     var c=d.cliente, ab=0, pd=0, cb=0, pg=0;
     d.pedidos.forEach(function(p){ if(p.situacao==='pago') pg+=p.total; else if(p.situacao==='aberto') ab+=p.total; else if(p.situacao==='pendurado') pd+=p.total; else cb+=p.total; });
     var h='<div style="margin:4px 0 8px"><b style="font-size:18px">'+esc(c.nome)+'</b> '+pill(c.joia)+(c.bloqueado?' <span class="tag r">BLOQUEADO · '+c.dias_atraso+' dias</span>':'')+'<div style="font-size:13px;color:var(--mu2)">'+esc(c.fone||'sem celular')+'</div></div>'
+     +(c.credito!=null?'<div class="aviso ok" style="font-size:17px;margin-bottom:8px">💳 Crédito no cartão: <b>'+brl(c.credito)+'</b></div>':'')   /* (ATEND-112) */
      +'<div class="row2" style="gap:8px;margin-bottom:6px"><div class="cm" style="margin:0"><small>Pendurado</small><br><b style="color:#B4540A">'+brl(pd)+'</b></div><div class="cm" style="margin:0"><small>Cobrança aberta</small><br><b style="color:var(--er)">'+brl(cb)+'</b></div><div class="cm" style="margin:0"><small>Pago</small><br><b style="color:var(--ok)">'+brl(pg)+'</b></div></div>'
      +(ab>0?'<div class="aviso am">Comanda em aberto agora: '+brl(ab)+'</div>':'');
     var jm=REC.marcados.filter(function(m){ return String(m.joia)===String(c.joia); })[0];
