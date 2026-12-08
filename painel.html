@@ -3262,8 +3262,9 @@ function ddMostrarLogin(){ document.documentElement.classList.remove('dd-ret'); 
     if(window.LiveMascote) poeLive(); else { try{ mpLiveCarregar(poeLive); }catch(e){} }
   }
   function some(){ clearInterval(L.t); clearTimeout(L.fim); L.t=null; L.n=0; L.feitos=0; L.real=null; if(L.live){ try{ L.live.pensando(false); }catch(e){} } if(L.el) L.el.remove(); }
-  function tique(){ if(L.real!=null) L.pct=L.real*.99; else { L.pct+=(92-L.pct)*.07; if(Date.now()-L.ini>90000){ some(); return; } } pinta(); }
-  function comeca(){ L.n++; clearTimeout(L.fim); if(L.t){ if(L.t===1) L.t=setInterval(tique,100); if(L.pct>90) L.pct=90; pinta(); return; } L.pct=0; L.real=null; L.ini=Date.now(); mostra(); pinta(); L.t=setInterval(tique,100); }
+  function tique(){ var h=L.el&&L.el.parentNode; if(h&&h!==document.body&&!h.classList.contains('on')) L.el.remove();   /* fechou a janela: a barra não volta quando ela for reaberta */
+    if(L.real!=null) L.pct=L.real*.99; else { L.pct+=(92-L.pct)*.07; if(Date.now()-L.ini>90000){ some(); return; } } pinta(); }
+  function comeca(){ L.n++; clearTimeout(L.fim); if(L.t){ if(L.t===1) L.t=setInterval(tique,100); if(L.pct>90) L.pct=90; if(L.el&&!L.el.isConnected) mostra(); pinta(); return; } L.pct=0; L.real=null; L.ini=Date.now(); mostra(); pinta(); L.t=setInterval(tique,100); }
   function pronto(){ clearInterval(L.t); L.pct=100; pinta('Salvo!'); if(L.live){ try{ L.live.pensando(false); L.live.expressao('animado'); L.live.icone('check',900); }catch(e){} } L.t=1; }
   function acaba(ok){ L.n=Math.max(0,L.n-1); if(L.n) return; if(!ok){ some(); return; } if(L.pct<100) pronto(); clearTimeout(L.fim); L.fim=setTimeout(some,450); }
   window.fetch=function(u,o){
@@ -9057,17 +9058,17 @@ function cdProd(id){ var i; for(i=0;i<CD.prods.length;i++) if(CD.prods[i].id===i
 /* (436b) banco ocupado ou queda de rede: tenta de novo sozinho, esperando um pouco mais a cada vez */
 var CD_ESPERAS=[1500,4000,9000,20000];
 function cdPassageiro(m){ return /overload|queued|D1_ERROR|ocupado|failed to fetch|networkerror|load failed|unexpected token|not valid json|unexpected end/i.test(String(m||'')); }
-function cdInsiste(fn){
+function cdInsiste(fn,aoRepetir){
   var n=0;
-  function vai(){ return fn().catch(function(e){ if(n>=CD_ESPERAS.length||!cdPassageiro(e&&e.message)) throw e; var t=CD_ESPERAS[n++]; return new Promise(function(ok){ setTimeout(ok,t); }).then(vai); }); }
+  function vai(){ return fn().catch(function(e){ if(n>=CD_ESPERAS.length||!cdPassageiro(e&&e.message)) throw e; var t=CD_ESPERAS[n++]; if(aoRepetir) aoRepetir(); return new Promise(function(ok){ setTimeout(ok,t); }).then(vai); }); }
   return vai();
 }
 function cdNovoId(tipo){ return (tipo==='cat'?'k':'p')+Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
-function cdSalvarApi(tipo,item){
+function cdSalvarApi(tipo,item,aoRepetir){
   /* produto ou categoria nova já vai com o código: repetir o envio grava no mesmo registro, sem duplicar */
   if((tipo==='prod'||tipo==='cat')&&!item.id){ item=JSON.parse(JSON.stringify(item)); item.id=cdNovoId(tipo); }
   var corpo=JSON.stringify({tipo:tipo,item:item});
-  return cdInsiste(function(){ return fetch(DELTADIS_API+'/painel/cardapio-salvar',{method:'POST',headers:cdHdr(),body:corpo}).then(function(r){ return r.json(); }).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não salvou'); return d; }); });
+  return cdInsiste(function(){ return fetch(DELTADIS_API+'/painel/cardapio-salvar',{method:'POST',headers:cdHdr(),body:corpo}).then(function(r){ return r.json(); }).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não salvou'); return d; }); },aoRepetir);
 }
 /* O que acabou de ser salvo aparece na hora: em cardápio grande a recarga demora e a tela ficava com o valor antigo.
    Uma recarga que começou antes do salvamento também não pode trazer o antigo de volta. */
@@ -9109,6 +9110,7 @@ document.addEventListener('paste', function(ev){
   var rd=new FileReader(); rd.onload=function(){ cdFotoReal(rd.result).then(function(u){ CD.foto=u; cdFotoBox(); aviso('Foto colada. Salve o produto para publicar.'); }); }; rd.readAsDataURL(f);
 });
 function cdAbrirForm(p){
+  CD.form=(CD.form||0)+1; el('cd-salvar').disabled=false; el('cd-salvar').textContent='Salvar';
   CD.edit=p?p.id:null; CD.foto=(p&&p.foto)||''; CD.vid=(p&&p.vid)||''; CD.vtipo=(p&&p.vtipo)||'video/mp4'; cdPVPinta();
   el('cd-tit').textContent=p?'Editar produto':'Novo produto';
   el('cd-nome').value=p?p.nome:''; el('cd-barras').value=(p&&p.barras)||''; el('cd-ncm').value=cdNcmFmt((p&&p.ncm)||''); nfProdPinta(p); el('cd-preco').value=(p&&p.preco)?String(p.preco).replace('.',','):'';
@@ -9231,7 +9233,7 @@ function cdFotosIaRoda(){
   passo();
 }
 function cdNovo(){ cdAbrirForm(null); }
-function cdEditar(id){ var p=cdProd(id); if(p) cdAbrirForm(p); }
+function cdEditar(id){ var p=cdProd(id); if(!p) return; if(CD.salvando===id){ aviso('Ainda salvando este produto. Aguarde um instante.'); return; } cdAbrirForm(p); }
 function cdFoto(inp){
   var f=inp.files&&inp.files[0]; if(!f) return;
   var rd=new FileReader();
@@ -9268,8 +9270,10 @@ function cdSalvar(){
   if(it.barras){ var dupB=CD.prods.filter(function(x){ return x.barras===it.barras&&x.id!==CD.edit; })[0]; if(dupB){ el('cd-erro').textContent='Esse código de barras já está em '+dupB.nome+'.'; return; } }
   if(CD.edit){ it.id=CD.edit; var o=cdProd(CD.edit); if(o) it.ordem=o.ordem; }
   var b=el('cd-salvar'); b.disabled=true; b.textContent='Salvando…'; el('cd-erro').textContent='';
-  cdSalvarApi('prod',it).then(function(d){ b.disabled=false; b.textContent='Salvar'; fecharTudo(); aviso('Produto salvo'); cdGuarda(it,d.id); cdCarregar(); })
-    .catch(function(e){ b.disabled=false; b.textContent='Salvar'; el('cd-erro').textContent='Não salvou: '+e.message; });
+  var form=CD.form, mesma=function(){ return CD.form===form&&el('sh-produto').classList.contains('on'); }; CD.salvando=it.id||'';
+  var fim=function(){ if(CD.salvando===(it.id||'')) CD.salvando=''; if(CD.form===form){ b.disabled=false; b.textContent='Salvar'; } };
+  cdSalvarApi('prod',it,function(){ if(mesma()) el('cd-erro').textContent='Conexão ruim, tentando de novo…'; }).then(function(d){ var aberta=mesma(); fim(); if(aberta){ el('cd-erro').textContent=''; fecharTudo(); } aviso('Produto salvo'); cdGuarda(it,d.id); cdCarregar(); })
+    .catch(function(e){ var aberta=mesma(); fim(); if(aberta) el('cd-erro').textContent='Não salvou: '+e.message; else aviso('Não salvou '+esc(it.nome)+': '+esc(e.message)); });
 }
 function cdDuplicar(id){
   var p=cdProd(id); if(!p) return;
