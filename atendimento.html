@@ -775,7 +775,7 @@ function nfcMesaInicia(){
 function nfcMesaLiga(manual){
   if(NFM.on||!('NDEFReader' in window)) return; var rd, ctl;
   try{ rd=new NDEFReader(); ctl=new AbortController(); }catch(e){ return; }
-  rd.onreading=function(ev){ if(NFB.on){ nfbLeu(ev.serialNumber); return; } if(nfcNew()&&!CCP.on&&$('sh')&&$('sh').style.display!=='flex'&&D){ var msgN=ev.message; nfbComanda(String(ev.serialNumber||'').replace(/[^0-9A-Fa-f]/g,'').toUpperCase(),nfcTemMesa(msgN)&&ABA!=='com'?function(){ nfcMesaLeu(msgN); }:null); return; }   /* (321) o cartão com comanda aberta abre a conta dele; cartão com mesa gravada e sem comanda segue como etiqueta de mesa */ if(CCP.on){ ccpLeu(ev.serialNumber); return; } if(ccpLigado()&&!nfcTemMesa(ev.message)){ ccpIdentifica(ev.serialNumber); return; } nfcMesaLeu(ev.message); };   /* (276) com a tela "Cliente Crédito" aberta, o toque é o cartão do cliente, não a etiqueta da mesa */
+  rd.onreading=function(ev){ if(NFB.on){ nfbLeu(ev.serialNumber); return; } if(nfcNew()&&!CCP.on&&$('sh')&&$('sh').style.display!=='flex'&&D){ var msgN=ev.message; nfbComanda(String(ev.serialNumber||'').replace(/[^0-9A-Fa-f]/g,'').toUpperCase(),nfcTemMesa(msgN)&&ABA!=='com'?function(){ nfcMesaLeu(msgN); }:null); return; }   /* (321) o cartão com comanda aberta abre a conta dele; cartão com mesa gravada e sem comanda segue como etiqueta de mesa */ if(CCP.on){ ccpLeu(ev.serialNumber); return; } if(cardNoResumo()&&!nfcNew()&&!nfcTemMesa(ev.message)){ cardToque(ev.serialNumber); return; } if(ccpLigado()&&!nfcTemMesa(ev.message)){ ccpIdentifica(ev.serialNumber); return; } nfcMesaLeu(ev.message); };   /* (276) com a tela "Cliente Crédito" aberta, o toque é o cartão do cliente, não a etiqueta da mesa */
   rd.onreadingerror=function(){ toast('Não consegui ler a etiqueta. Encoste de novo e segure parado.'); };
   rd.scan({signal:ctl.signal}).then(function(){ NFM.on=true; NFM.ctl=ctl; nfcMesaBx('on'); }).catch(function(e){
     NFM.on=false; var n=e&&e.name;
@@ -2035,10 +2035,26 @@ function nfcToggle(on){
   b.setAttribute('onclick','copoOk('+ac+')'); b.textContent=tx+' · '+brl(tot);
   var l=$('nfcG'); if(l&&l.parentNode) l.parentNode.style.borderColor=NFCG?'var(--pri)':'var(--s3)';
 }
+/* ── (ATEND-116) CARTÃO DO CLIENTE AUTOMÁTICO: no resumo do pedido, encostou o cartão, lançou (cobra e manda para a cozinha, Worker 458). Sem saldo, não envia.
+   Na tela inicial, o cartão com crédito só consulta: nome e saldo. ── */
+function cardAuto(){ return ccpLigado()&&!nfcNew()&&!ehBalM(COM.mesa)&&CART.length>0; }
+function cardPede(){
+  if(FC.tef){ toast('O pagamento já foi aprovado na maquininha. Toque em Enviar o pedido.'); return; }
+  if($('pObs')){ FC.obs=$('pObs').value; FC.copos=coposVal(); }
+  FC.imp=true; ccpAbrir(cardLanca,abreCarrinho);
+}
+function cardLanca(c){ FC.cartao=c.uid; FC.cartaoInfo=c; fcResumo('cartao_cliente'); fcConfirma(); }
+function cardNoResumo(){ return !!($('pCard')&&$('sh').style.display==='flex'); }
+function cardToque(uid){ copoOk(function(){ cardPede(); ccpLeu(uid); }); }
+function cardConsulta(c){
+  folha('Cartão do cliente','<div style="text-align:center;padding:8px 0"><div style="font-size:21px;font-weight:900">'+esc(c.nome||'Cliente')+'</div><div style="margin-top:6px">'+pill(c.joia)+'</div><div style="color:var(--mu2);margin-top:16px">Saldo no cartão</div><div style="font-size:44px;font-weight:900;color:var(--ok)">'+brl(c.saldo)+'</div></div>',
+    '<button type="button" class="bt" style="margin:0 0 8px" onclick="fecha()">OK</button><button type="button" class="bt s" style="margin:0" onclick="cardPedidoDe(\''+esc(c.joia)+'\')">Fazer pedido para este cliente</button>'+(GEST?'<button type="button" class="bt s" style="margin:8px 0 0" onclick="clienteDet(\''+esc(c.joia)+'\',true)">Ver a conta</button>':''));
+}
+function cardPedidoDe(j){ fecha(); aba('ped'); if(COM.avulso||COM.mesa||COM.joia) zeraComanda(); $('iJoia').value=j; abreComanda(); }
 function fcCartaoNfc(){
   if($('pObs')){ FC.obs=$('pObs').value; FC.copos=coposVal(); }
   FC.imp=true;
-  ccpAbrir(function(c){ FC.cartao=c.uid; FC.cartaoInfo=c; fcResumo('cartao_cliente'); },abreCarrinho);
+  ccpAbrir(cardLanca,abreCarrinho);
 }
 /* (321) tela "Encoste o cartão": lê só o número do cartão (o cartão não precisa estar cadastrado) */
 var NFB={on:0,cb:null,v:null,busy:0};
@@ -2100,7 +2116,7 @@ function abreCarrinho(){
   h+='<label class="l">Observação do pedido (cozinha)</label><input class="inp" id="pObs" maxlength="300">'+(PRAIA?'<div id="pGps" style="margin-top:12px">'+praiaGpsTxt()+'</div>':'')+'<div class="er" id="pErr"></div>';
   var totC=cartTotal(), hj=cobraHora()&&!ehBalM(COM.mesa);   /* (386) na comanda da balança o item entra na conta: o cliente paga tudo no balcão */
   var smP2=PRAIA&&COM.sm, pd=PRAIA&&hj&&(!COM.avulso||COM.sm);   /* entrega na praia: primeiro gera o pedido, cobra depois na comanda */
-  folha('Pedido · '+(COM.sm?'Sem mesa':ehSMM(COM.mesa)?smTit(COM.mesa):ehBalM(COM.mesa)?'Comanda '+String(COM.mesa).slice(3)+(COM.entMesa?' · Mesa '+COM.entMesa:''):COM.avulso?'Cliente Balcão':[(COM.mesa?(COM.modo==='balcao'?'Balcão ':'Mesa ')+COM.mesa:''),COM.joia].filter(Boolean).join(' · ')),h,'<button class="bt" id="pBt" style="margin:0" onclick="'+(nfcGrav()?'copoOk(nfcGravar)':hj&&!pd?'copoOk('+(nfcOn()&&nfcOk()?'fcCartaoNfc':'fcEscolher')+')':'copoOk(enviaPedido)')+'">'+(nfcGrav()?'Gravar no cartão':hj&&!pd?(nfcOn()&&nfcOk()?'Gravar no cartão':'Fechar comanda'):(COM.avulso&&!smP2?'Finalizar pedido':'Enviar para a cozinha'))+' · '+brl(totC)+'</button>'+(pd?'<button class="bt g" style="margin:8px 0 0;width:100%" onclick="copoOk(fcEscolher)">Cobrar agora</button>':'')+(PRAIA&&(!COM.avulso||COM.sm)?'<button class="bt s" style="margin:8px 0 0;width:100%" onclick="fotoLocalTirar(\'cart\')">📷 Foto do local</button>':'')); foco('#pBt'); fotoLocalBx(); dnCarrega();
+  folha('Pedido · '+(COM.sm?'Sem mesa':ehSMM(COM.mesa)?smTit(COM.mesa):ehBalM(COM.mesa)?'Comanda '+String(COM.mesa).slice(3)+(COM.entMesa?' · Mesa '+COM.entMesa:''):COM.avulso?'Cliente Balcão':[(COM.mesa?(COM.modo==='balcao'?'Balcão ':'Mesa ')+COM.mesa:''),COM.joia].filter(Boolean).join(' · ')),h,(cardAuto()?'<button type="button" class="bt g" id="pCard" style="margin:0 0 8px" onclick="copoOk(cardPede)">💳 Encoste o cartão para lançar</button>':'')+'<button class="bt" id="pBt" style="margin:0" onclick="'+(nfcGrav()?'copoOk(nfcGravar)':hj&&!pd?'copoOk('+(nfcOn()&&nfcOk()?'fcCartaoNfc':'fcEscolher')+')':'copoOk(enviaPedido)')+'">'+(nfcGrav()?'Gravar no cartão':hj&&!pd?(nfcOn()&&nfcOk()?'Gravar no cartão':'Fechar comanda'):(COM.avulso&&!smP2?'Finalizar pedido':'Enviar para a cozinha'))+' · '+brl(totC)+'</button>'+(pd?'<button class="bt g" style="margin:8px 0 0;width:100%" onclick="copoOk(fcEscolher)">Cobrar agora</button>':'')+(PRAIA&&(!COM.avulso||COM.sm)?'<button class="bt s" style="margin:8px 0 0;width:100%" onclick="fotoLocalTirar(\'cart\')">📷 Foto do local</button>':'')); foco('#pBt'); fotoLocalBx(); dnCarrega();
 }
 /* ── (228) COBRAR NA HORA (opção da loja, no painel em Configurações clientes): o garçom fecha a comanda, escolhe a forma de pagamento,
    mostra o resumo para o cliente e só depois do pagamento aprovado o pedido vai para a cozinha. Cancelar não cria pedido nenhum. ── */
@@ -2356,7 +2372,7 @@ function fcEscolher(){
   FC.imp=true;
   var tot=cartTotal(), h='<div style="font-size:15px;margin:4px 0 10px">Total <b style="font-size:22px;color:var(--pri)">'+brl(tot)+'</b></div><div class="sec">Forma de pagamento</div>';
   (D.cfg.cartao_tipo?['credito','debito']:['cartao']).concat(['pix','dinheiro'],COM.joia&&marcarOk()?['marcar']:[]).forEach(function(f){ var x=FC_FORMAS[f]; h+='<button type="button" class="pgop" onclick="fcResumo(\''+f+'\')"><span class="ic">'+x[0]+'</span><span class="n"><b>'+x[1]+'</b><small>'+x[2]+'</small></span><span class="ch">›</span></button>'; });
-  if(ccpLigado()){ var xc=FC_FORMAS.cartao_cliente; h+='<button type="button" class="pgop" onclick="ccpAbrir(function(c){ FC.cartao=c.uid; FC.cartaoInfo=c; fcResumo(\'cartao_cliente\'); },fcEscolher)"><span class="ic">'+xc[0]+'</span><span class="n"><b>'+xc[1]+'</b><small>'+xc[2]+'</small></span><span class="ch">›</span></button>'; }   /* (276) */
+  if(ccpLigado()){ var xc=FC_FORMAS.cartao_cliente; h+='<button type="button" class="pgop" onclick="ccpAbrir(cardLanca,fcEscolher)"><span class="ic">'+xc[0]+'</span><span class="n"><b>'+xc[1]+'</b><small>'+xc[2]+'</small></span><span class="ch">›</span></button>'; }   /* (276) */
   if(D.cfg.dividir){ var xm=FC_FORMAS.misto; h+='<button type="button" class="pgop" onclick="fcDividir()"><span class="ic">'+xm[0]+'</span><span class="n"><b>'+xm[1]+'</b><small>'+xm[2]+'</small></span><span class="ch">›</span></button>'; }
   folha('Fechar comanda',h,'<button class="bt s" style="margin:0" onclick="abreCarrinho()">Voltar ao pedido</button>');
 }
@@ -2378,7 +2394,7 @@ function fcResumo(forma){
     +(FC.obs?'<div class="rzs" style="text-align:left;margin-top:8px">Obs.: '+esc(FC.obs)+'</div>':'')
     +'<div class="er" id="rzErr" style="margin-top:8px"></div></div>'
     +'<div class="rzb"><button class="bt big" id="rzOk"'+(forma==='cartao_cliente'&&FC.cartaoInfo&&ccpFalta(FC.cartaoInfo,tot)?' disabled':'')+' onclick="fcConfirma()">'+(forma==='marcar'?'Confirmar e marcar na conta':forma==='cartao_cliente'?'Cobrar no cartão ✓':FC.tef?'Enviar o pedido (já pago ✓)':posForma(forma)?'💳 Cobrar na maquininha':'Pagamento aprovado ✓')+'</button>'
-    +'<button class="bt s" style="margin:0 0 4px" onclick="fcFechaTela();fcEscolher()">Trocar a forma de pagamento</button>'
+    +(cobraHora()?'<button class="bt s" style="margin:0 0 4px" onclick="fcFechaTela();fcEscolher()">Trocar a forma de pagamento</button>':'<button class="bt s" style="margin:0 0 4px" onclick="fcFechaTela();abreCarrinho()">Voltar ao pedido</button>')
     +'<button class="rzx" onclick="fcCancela()">Cancelar pedido</button></div>';
   document.body.appendChild(d);
   try{ if(window.LiveMascote){ FC.m=LiveMascote.criar($('rzMasc'),{sombra:false,expressao:'animado'}); setTimeout(function(){ try{ FC.m.falar('Seu pedido deu '+brl(tot)); }catch(e){} },400); } }catch(e){}
@@ -2547,7 +2563,8 @@ function ccpIdentifica(uid){
   var ag=Date.now(); if(CCI.ult===uid&&ag-CCI.t<2500) return; CCI.ult=uid; CCI.t=ag;
   if(TROCA||($('chm')&&$('chm').classList.contains('on'))||$('sh').style.display==='flex') return;
   var naCom=(ABA==='com'&&$('bPed')&&!$('v-com').classList.contains('hide')&&!$('bPed').classList.contains('hide'));
-  if(CART.length&&!naCom){ bpSom(false); toast('Envie ou cancele o pedido atual antes de ler outro cartão.'); return; }
+  if($('rz')) return;
+  if(CART.length&&!naCom){ if(ABA==='ped'&&cardAuto()){ abreCarrinho(); toast('Confira o pedido e encoste o cartão de novo para lançar.'); return; } bpSom(false); toast('Envie ou cancele o pedido atual antes de ler outro cartão.'); return; }
   api('/painel/atend-cartao-ler',{uid:uid}).then(function(r){
     if(r._h===401){ mostraLogin('Entre de novo.'); return; }
     var c=r.cartao; if(!r.ok||!c){ bpSom(false); toast(r.erro==='rota_nao_encontrada'?'Publique o Worker 276 para usar o cartão.':(r.mensagem||'Não consegui ler o cartão.')); return; }
@@ -2560,6 +2577,7 @@ function ccpIdentifica(uid){
       toast(ach?c.nome+': comanda na tela':c.nome+' não tem comanda aberta'); return;
     }
     if(ABA==='soc'){ bpSom(true); clienteDet(c.joia,true); return; }   /* (ATEND-112) na aba Clientes o cartão abre a conta dele, com o saldo */
+    if(c.modo==='pre'){ bpSom(true); cardConsulta(c); return; }   /* (ATEND-116) na tela inicial o cartão com crédito só consulta */
     bpSom(true); aba('ped'); if(COM.avulso||COM.mesa||COM.joia) zeraComanda();
     $('iJoia').value=c.joia; toast(c.nome+(c.modo==='pre'?' · crédito '+brl(c.saldo):' identificado')); abreComanda();
   });
@@ -2591,7 +2609,7 @@ function fcConfirma(){
       var ped={num:r.num,sub:r.sub||0,destino:dnVal()||undefined,mesa:COM.mesa||(COM.sm?'':r.mesa)||'',joia:COM.joia,nome:COM.nome,atend:D.usuario,chamar:(chamarAtivo()&&CHAMAR.trim())||COM.ident||'',criado:Date.now(),obs:FC.obs,modo:COM.modo,copos:FC.copos,l:CART.map(function(i){ return {p:i.p,nome:i.nome,qty:i.qty,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs}; })};
       var x=FC_FORMAS[FC.forma]||['','',''], tot=r.total; if(FC.forma==='misto') x=['🔀',(FC.partes||[]).map(function(pt){ return (FC_FORMAS[pt.f]||['',pt.f])[1]+' '+brl(pt.v); }).join(' + ')]; ped.tk=tkv; fcFechaTela(); CART=[]; COPOS=null; FC.partes=null; FC.copos=0; cartBar(); if(FC.imp&&!r.semImp) imprimeAuto(ped);
       zeraComanda();
-      if(window.LiveApp) LiveApp.comemorar({titulo:FC.forma==='marcar'?'Marcado na conta!':'Pedido #'+plab(r)+' pago!',valor:brl(tot),forma:x[0]+' '+x[1],sub:(r.cartao?(r.cartao.modo==='pre'?'Saldo do cartão: '+brl(r.cartao.saldo):'Na conta de '+(r.cartao.nome||'cliente'))+' · ':'')+(tkv?(tkv.linhas.every(Boolean)?'Saindo os tickets 🎟️':'Tickets e comanda saindo 🎟️'):r.semImp?'Sem impressão':'Já foi para a cozinha 🍳'),ms:2200}); else toast('Pedido #'+plab(r)+' pago · '+brl(tot));
+      if(window.LiveApp) LiveApp.comemorar({titulo:FC.forma==='marcar'?'Marcado na conta!':'Pedido #'+plab(r)+' pago!',valor:brl(tot),forma:x[0]+' '+x[1],sub:(r.cartao?(r.cartao.modo==='pre'?(r.cartao.nome?r.cartao.nome+' · ':'')+'saldo '+brl(r.cartao.saldo):'Na conta de '+(r.cartao.nome||'cliente'))+' · ':'')+(tkv?(tkv.linhas.every(Boolean)?'Saindo os tickets 🎟️':'Tickets e comanda saindo 🎟️'):r.semImp?'Sem impressão':'Já foi para a cozinha 🍳'),ms:2200}); else toast('Pedido #'+plab(r)+' pago · '+brl(tot));
       return;
     }
     if(r._h===401){ pyFecha(); mostraLogin('Entre de novo.'); return; }
