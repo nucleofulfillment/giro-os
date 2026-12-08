@@ -8901,8 +8901,9 @@ function clbSalvar(){
 function cdPreco(v){ var n=Number(String(v==null?'':v).replace(/\./g,'').replace(',','.')); if(String(v).indexOf(',')<0&&String(v).indexOf('.')>=0) n=Number(String(v)); return isFinite(n)&&n>=0?n:0; }
 function cdCarregar(){
   var l=el('cd-lista'); if(l&&!CD.carregou) l.innerHTML='<div style="padding:24px;text-align:center;color:var(--muted)">Carregando…</div>';
+  var ini=Date.now();
   return CD.pCarga=cdInsiste(function(){ return fetch(DELTADIS_API+'/painel/cardapio',{headers:cdHdr()}).then(function(r){ return r.json(); }).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não deu'); return d; }); }).then(function(d){
-    CD.cats=d.cats||[]; CD.prods=d.prods||[]; CD.ofs=d.ofertas||[]; CD.cli=d.cli||CD.cli; CD.slug=d.slug||CD.slug; CD.carregou=true; cdPintar(); mqVe();
+    CD.cats=d.cats||[]; CD.prods=cdComSalvos(d.prods||[],ini); CD.ofs=d.ofertas||[]; CD.cli=d.cli||CD.cli; CD.slug=d.slug||CD.slug; CD.carregou=true; cdPintar(); mqVe();
   }).catch(function(e){ CD.pCarga=null; CD.erroCarga=e.message; if(l) l.innerHTML='<div style="padding:24px;text-align:center;color:var(--red)">Não consegui abrir o cardápio: '+esc(e.message)+'</div>'; });
 }
 function cdNomeCat(id){ var i; for(i=0;i<CD.cats.length;i++) if(CD.cats[i].id===id) return CD.cats[i].nome; return ''; }
@@ -9068,10 +9069,23 @@ function cdSalvarApi(tipo,item){
   var corpo=JSON.stringify({tipo:tipo,item:item});
   return cdInsiste(function(){ return fetch(DELTADIS_API+'/painel/cardapio-salvar',{method:'POST',headers:cdHdr(),body:corpo}).then(function(r){ return r.json(); }).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'não salvou'); return d; }); });
 }
+/* O que acabou de ser salvo aparece na hora: em cardápio grande a recarga demora e a tela ficava com o valor antigo.
+   Uma recarga que começou antes do salvamento também não pode trazer o antigo de volta. */
+function cdGuarda(item,id){
+  var c=JSON.parse(JSON.stringify(item)), o=cdProd(id), k; c.id=id;
+  if(o){ for(k in o) if(c[k]===undefined) c[k]=o[k]; CD.prods[CD.prods.indexOf(o)]=c; } else CD.prods.push(c);
+  (CD.salvos=CD.salvos||{})[id]={p:c,t:Date.now()}; cdPintar();
+}
+function cdComSalvos(lista,ini){
+  var s=CD.salvos||{}, tem={}, k;
+  var out=lista.map(function(p){ tem[p.id]=1; return s[p.id]&&s[p.id].t>=ini?s[p.id].p:p; });
+  for(k in s) if(!tem[k]&&s[k].t>=ini) out.push(s[k].p);
+  return out;
+}
 function cdAlternar(id){
   var p=cdProd(id); if(!p) return;
   var c=JSON.parse(JSON.stringify(p)); c.ativo=(p.ativo===false);
-  cdSalvarApi('prod',c).then(function(){ p.ativo=c.ativo; cdPintar(); }).catch(function(e){ aviso('Não salvou: '+esc(e.message)); });
+  cdSalvarApi('prod',c).then(function(){ cdGuarda(c,id); }).catch(function(e){ aviso('Não salvou: '+esc(e.message)); });
 }
 function cdOpcoesCat(sel){
   var h='<option value="">Sem categoria</option>', i;
@@ -9254,7 +9268,7 @@ function cdSalvar(){
   if(it.barras){ var dupB=CD.prods.filter(function(x){ return x.barras===it.barras&&x.id!==CD.edit; })[0]; if(dupB){ el('cd-erro').textContent='Esse código de barras já está em '+dupB.nome+'.'; return; } }
   if(CD.edit){ it.id=CD.edit; var o=cdProd(CD.edit); if(o) it.ordem=o.ordem; }
   var b=el('cd-salvar'); b.disabled=true; b.textContent='Salvando…'; el('cd-erro').textContent='';
-  cdSalvarApi('prod',it).then(function(){ b.disabled=false; b.textContent='Salvar'; fecharTudo(); aviso('Produto salvo'); cdCarregar(); })
+  cdSalvarApi('prod',it).then(function(d){ b.disabled=false; b.textContent='Salvar'; fecharTudo(); aviso('Produto salvo'); cdGuarda(it,d.id); cdCarregar(); })
     .catch(function(e){ b.disabled=false; b.textContent='Salvar'; el('cd-erro').textContent='Não salvou: '+e.message; });
 }
 function cdDuplicar(id){
