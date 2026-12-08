@@ -302,7 +302,7 @@ html,body{background:var(--hx-bg)}
       <h1>Central de controle do LiveFood.</h1>
       <p class="lead">Restaurantes, acessos, equipe e cobrança — tudo da plataforma em um só lugar.</p>
       <div class="chk"><div class="ck">✓</div><span>Cada restaurante com o seu painel e a sua equipe</span></div>
-      <div class="chk"><div class="ck">✓</div><span>Mensalidade do sistema e taxa por motorista do app</span></div>
+      <div class="chk"><div class="ck">✓</div><span>Mensalidade, setup e nota fiscal de cada loja</span></div>
       <div class="chk"><div class="ck">✓</div><span>Acesso protegido, só para o administrador</span></div>
     </div>
     <div class="lg-foot">LiveFood · Administração</div>
@@ -907,8 +907,8 @@ function desenharClientes(){
 }
 /* exportar a lista de clientes para planilha (CSV) */
 function exportarClientes(){
-  var linhas=[['Cliente','Endereço','Plano','Situação','Mensalidade','Taxa por motorista','Vencimento (dia)','Equipe','Motoristas']];
-  CLIENTES.forEach(function(c){ linhas.push([c.nome,c.slug?'livefood.tec.br/'+c.slug:'',planoNome(c.plano_id)||'Manual',situacao(c).txt,(mensDe(c)/100).toFixed(2).replace('.',','),(Number(c.taxa_app_centavos||0)/100).toFixed(2).replace('.',','),c.dia_venc||10,c.equipe||0,c.motoristas_ativos||0]); });
+  var linhas=[['Cliente','Endereço','Plano','Situação','Mensalidade','Vencimento (dia)','Equipe','Motoristas']];
+  CLIENTES.forEach(function(c){ linhas.push([c.nome,c.slug?'livefood.tec.br/'+c.slug:'',planoNome(c.plano_id)||'Manual',situacao(c).txt,(mensDe(c)/100).toFixed(2).replace('.',','),c.dia_venc||10,c.equipe||0,c.motoristas_ativos||0]); });
   var csv='﻿'+linhas.map(function(l){ return l.map(function(v){ v=String(v==null?'':v); return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(';'); }).join('\n');
   var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})); a.download='clientes-livefood-'+hojeIso()+'.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500);
 }
@@ -988,7 +988,7 @@ function fechar(){el('fundo').classList.remove('on');el('modal').innerHTML='';}
 function abrirNovoCliente(){
   abrirModal('<h3>Novo cliente</h3><p class="sub">Cria a empresa e o acesso do dono dela ao painel. A loja nasce <b>em implantação</b>: a mensalidade só é cobrada depois que você marcar a entrada em produção.</p>'+
   '<label>Nome da empresa</label><input id="nc-nome">'+
-  '<div class="linha2"><div><label>Mensalidade (R$)</label><input id="nc-men" inputmode="decimal" placeholder="0,00"></div><div><label>Taxa por motorista no app (R$)</label><input id="nc-taxa" inputmode="decimal" placeholder="0,00"></div></div>'+
+  '<label>Mensalidade (R$)</label><input id="nc-men" inputmode="decimal" placeholder="0,00">'+
   '<div class="linha2"><div><label>Dia do vencimento (1 a 31)</label><input id="nc-dia" inputmode="numeric" maxlength="2" value="10"></div><div></div></div>'+
   '<div style="margin-top:16px;font-weight:800">Dono (acesso ao painel)</div>'+
   '<label>Nome do dono</label><input id="nc-dn"><label>E-mail do dono</label><input id="nc-de" type="email"><label>Celular do dono com DDD (recebe o código de entrada)</label><input id="nc-dt" inputmode="tel" placeholder="47 99999-9999"><label>Senha inicial (mínimo 8 caracteres)</label><input id="nc-ds" type="text" autocomplete="off">'+
@@ -996,7 +996,7 @@ function abrirNovoCliente(){
 }
 function salvarNovoCliente(){
   var nome=el('nc-nome').value.trim(); if(!nome){el('nc-erro').textContent='Informe o nome da empresa.';return;}
-  var corpo={nome:nome,mensalidade_centavos:paraCentavos(el('nc-men').value),taxa_app_centavos:paraCentavos(el('nc-taxa').value),dia_venc:parseInt(el('nc-dia').value,10)||10,dono:{nome:el('nc-dn').value.trim(),email:el('nc-de').value.trim(),telefone:el('nc-dt').value.trim(),senha:el('nc-ds').value}};
+  var corpo={nome:nome,mensalidade_centavos:paraCentavos(el('nc-men').value),dia_venc:parseInt(el('nc-dia').value,10)||10,dono:{nome:el('nc-dn').value.trim(),email:el('nc-de').value.trim(),telefone:el('nc-dt').value.trim(),senha:el('nc-ds').value}};
   el('nc-btn').disabled=true;el('nc-erro').textContent='';
   chamar('POST','/admin/clientes',corpo).then(function(d){
     if(!d.ok){el('nc-erro').textContent=d.mensagem||'Erro ao criar.';el('nc-btn').disabled=false;return;}
@@ -1149,8 +1149,8 @@ function cbHtml(c){
   cbSec('Quanto e quando')+
   '<label>Plano</label><select id="ec-plano" onchange="planoDoCliente(1)"><option value="">Sem plano (valor combinado)</option>'+(PLANOS||[]).map(function(p){return '<option value="'+esc(p.id)+'"'+(c.plano_id===p.id?' selected':'')+'>'+esc(p.nome)+'</option>';}).join('')+'</select><p class="sub" id="ec-plano-info" style="margin:4px 0 0"></p>'+
   '<div class="linha2"><div><label>Mensalidade (R$)</label><input id="ec-men" inputmode="decimal" value="'+esc(men)+'"></div><div><label>Dia do vencimento (1 a 31)</label><input id="ec-dia" inputmode="numeric" maxlength="2" value="'+esc(c.dia_venc||10)+'" oninput="stPrever()"></div></div>'+
-  '<div class="linha2"><div><label>Valor por nota fiscal (R$)</label><input id="ec-nf" inputmode="decimal" placeholder="vazio = não paga" value="'+esc(deCentavosPac(k.nf))+'"></div><div><label>Taxa por motorista (R$)</label><input id="ec-taxa" inputmode="decimal" value="'+esc(deCentavos(c.taxa_app_centavos))+'"></div></div>'+
-  '<p class="sub" style="margin:4px 0 0">Nota fiscal: só para loja que emite pelo LiveFood. A fatura mostra a quantidade e o valor separados da mensalidade. A taxa por motorista só entra no Financeiro, não na fatura.</p>'+
+  '<label>Valor por nota fiscal (R$)</label><input id="ec-nf" inputmode="decimal" placeholder="vazio = não paga" value="'+esc(deCentavosPac(k.nf))+'">'+
+  '<p class="sub" style="margin:4px 0 0">Nota fiscal: só para loja que emite pelo LiveFood. A fatura mostra a quantidade e o valor separados da mensalidade.</p>'+
   '<label>CNPJ para a cobrança</label><input id="ec-cnpj" inputmode="numeric" value="'+esc(c.cnpj||'')+'" placeholder="00.000.000/0000-00">'+
   cbMarca('ec-auto',k.auto,'Cobrar automaticamente (Asaas, e-mail e WhatsApp)','onchange="this.dataset.mexeu=1"')+
   '<p class="sub" style="margin:4px 0 0">Ligado: a fatura sai sozinha no vencimento, com aviso no dia e mais um se ficar em aberto. Desligado: você gera e manda quando quiser.</p>'+
@@ -1276,7 +1276,7 @@ function salvarCliente(id){
   var temPlano=!!el('ec-plano').value, menTx=el('ec-men').value.trim(), tp=el('ec-prodtp').value;
   var cob={mens:temPlano&&menTx!==''?paraCentavos(menTx):null,nf:paraCentavosPac(el('ec-nf').value),isento:el('ec-isento').checked?1:0,prod:tp==='data'?(el('ec-prod').value||hojeIso()):tp};
   if(el('ec-auto').dataset.mexeu) cob.auto=el('ec-auto').checked?1:0;
-  chamar('PATCH','/admin/clientes/'+encodeURIComponent(id),{cob:cob,cnpj:el('ec-cnpj').value.trim(),mensalidade_centavos:temPlano?undefined:paraCentavos(menTx),plano_id:el('ec-plano').value,teste_ate:el('ec-teste').value,slug:el('ec-slug').value.trim(),nome:el('ec-nome').value.trim(),taxa_app_centavos:paraCentavos(el('ec-taxa').value),dia_venc:parseInt(el('ec-dia').value,10)||10,livepro:el('ec-lp')&&el('ec-lp').checked?1:0,grupo:el('ec-grupo')?el('ec-grupo').value:undefined,grupo_cob:el('ec-gcmodo')?{modo:el('ec-gcmodo').value,valor_centavos:paraCentavos(el('ec-gcval').value)}:undefined,lp_fluxo:el('ec-lpf')&&el('ec-lpf').checked?1:0,praia:el('ec-praia')&&el('ec-praia').checked?1:0,livebank:el('ec-lb')&&el('ec-lb').checked?1:0,lb_loja:el('ec-lbloja')?el('ec-lbloja').value.trim():undefined,lb_taxas:el('ec-tx-debito')?['debito','credito','parc2_6','parc7_12','pix','voucher'].reduce(function(o,k){ var v=el('ec-tx-'+k).value.trim().replace(',','.'); o[k]=v===''||isNaN(parseFloat(v))?'':parseFloat(v); return o; },{}):undefined}).then(function(d){
+  chamar('PATCH','/admin/clientes/'+encodeURIComponent(id),{cob:cob,cnpj:el('ec-cnpj').value.trim(),mensalidade_centavos:temPlano?undefined:paraCentavos(menTx),plano_id:el('ec-plano').value,teste_ate:el('ec-teste').value,slug:el('ec-slug').value.trim(),nome:el('ec-nome').value.trim(),dia_venc:parseInt(el('ec-dia').value,10)||10,livepro:el('ec-lp')&&el('ec-lp').checked?1:0,grupo:el('ec-grupo')?el('ec-grupo').value:undefined,grupo_cob:el('ec-gcmodo')?{modo:el('ec-gcmodo').value,valor_centavos:paraCentavos(el('ec-gcval').value)}:undefined,lp_fluxo:el('ec-lpf')&&el('ec-lpf').checked?1:0,praia:el('ec-praia')&&el('ec-praia').checked?1:0,livebank:el('ec-lb')&&el('ec-lb').checked?1:0,lb_loja:el('ec-lbloja')?el('ec-lbloja').value.trim():undefined,lb_taxas:el('ec-tx-debito')?['debito','credito','parc2_6','parc7_12','pix','voucher'].reduce(function(o,k){ var v=el('ec-tx-'+k).value.trim().replace(',','.'); o[k]=v===''||isNaN(parseFloat(v))?'':parseFloat(v); return o; },{}):undefined}).then(function(d){
     if(!d.ok){el('ec-erro').textContent=d.mensagem||d.erro||'Erro ao salvar.';return;}
     toast('Dados salvos.');recarregarMantendo(id);
   }).catch(function(){});
@@ -1311,7 +1311,7 @@ function relancarCobranca(id){
   chamar('POST','/admin/clientes/'+encodeURIComponent(id)+'/cobranca',{mes:mes}).then(function(d){
     if(!d.ok){el('ec-erro').textContent=d.mensagem||d.erro||'Erro.';return;}
     el('ec-erro').textContent='';
-    if(!d.lancamentos){toast('Nada a lançar: verifique se o cliente tem mensalidade ou motoristas.',true);return;}
+    if(!d.lancamentos){toast('Nada a lançar: verifique se o cliente tem mensalidade.',true);return;}
     var p=mes+'-01'; if(p<FC.ini||mes+'-28'>FC.fim){FC.ini=p;FC.fim=ultDia(mes);}
     toast('Cobrança de '+mes.slice(5)+'/'+mes.slice(0,4)+' lançada no fluxo.');carregarFluxo();
   }).catch(function(){});
@@ -1957,7 +1957,7 @@ function cdAba(k){ CD_ABA=k; document.querySelectorAll('#cd-abas button').forEac
 function cdFicha(c){
   var s=situacao(c), pn=planoNome(c.plano_id);
   el('cd-ficha').innerHTML='<div class="a" style="background:'+(c.ativo?corAv(c.nome):'#8A8A92')+'">'+esc((c.nome||'?').charAt(0).toUpperCase())+'</div><h2>'+esc(c.nome)+'</h2><div class="hx-mu">'+(c.slug?'<a href="https://livefood.tec.br/'+esc(c.slug)+'" target="_blank" rel="noopener" style="color:inherit">livefood.tec.br/'+esc(c.slug)+'</a>':esc(c.id))+'</div><span class="st '+s.cls+'">'+s.txt+'</span>'+
-    '<dl><div><dt>Plano</dt><dd>'+(pn?esc(pn):'Sem plano (valores manuais)')+'</dd></div><div><dt>Mensalidade</dt><dd>'+reais(mensDe(c))+' · dia '+(c.dia_venc||10)+'</dd></div><div><dt>Taxa por motorista</dt><dd>'+reais(c.taxa_app_centavos)+'</dd></div>'+(c.mens_inicio&&!(c.cob&&c.cob.prod)?'<div><dt>Setup</dt><dd>'+reais(c.setup_centavos)+' em '+(c.setup_parcelas||1)+'x</dd></div><div><dt>Mensalidade começa</dt><dd>'+fmtData(c.mens_inicio)+' · 1ª vence '+fmtData(c.mens_primeiro_venc)+'</dd></div>':'')+'<div><dt>Equipe</dt><dd>'+(c.equipe||0)+' no painel · '+(c.motoristas_ativos||0)+' motorista'+((c.motoristas_ativos||0)===1?'':'s')+'</dd></div><div id="cd-dono-fic"></div></dl>';
+    '<dl><div><dt>Plano</dt><dd>'+(pn?esc(pn):'Sem plano (valores manuais)')+'</dd></div><div><dt>Mensalidade</dt><dd>'+reais(mensDe(c))+' · dia '+(c.dia_venc||10)+'</dd></div>'+(c.mens_inicio&&!(c.cob&&c.cob.prod)?'<div><dt>Setup</dt><dd>'+reais(c.setup_centavos)+' em '+(c.setup_parcelas||1)+'x</dd></div><div><dt>Mensalidade começa</dt><dd>'+fmtData(c.mens_inicio)+' · 1ª vence '+fmtData(c.mens_primeiro_venc)+'</dd></div>':'')+'<div><dt>Equipe</dt><dd>'+(c.equipe||0)+' no painel · '+(c.motoristas_ativos||0)+' motorista'+((c.motoristas_ativos||0)===1?'':'s')+'</dd></div><div id="cd-dono-fic"></div></dl>';
 }
 /* dados do dono na ficha (vêm junto com o acesso ao painel) */
 function cdDonoFicha(cid){
