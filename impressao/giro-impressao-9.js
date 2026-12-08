@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 8;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 9;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -266,28 +266,31 @@ function etiqueta(p, cfg) {
   if (p.nome && p.joia) { b.raw(10).bold(true).size(1, 2); quebra(p.nome + ' [' + p.joia + ']', COLS).forEach(l => b.ln(l)); b.size(1, 1).bold(false); }
   if (p.atend) b.ln('Atendente: ' + p.atend);
   b.ln(tr);
-  /* (v7) FECHAMENTO é só conferência da conta: um item por linha, letra normal, valor à direita (menos papel) */
-  if (p.fechamento) (p.l || []).forEach(l => {
-    const m = /(?:^| - )(R\$ [\d.,]+)$/.exec(String(l.tam || '')), preco = m ? m[1] : '', tam = m ? String(l.tam).slice(0, m.index) : l.tam;
+  /* (v9) TODA comanda no mesmo padrão: um item por linha, letra normal, valor à direita (menos papel).
+     A observação do item fica em linha própria, em negrito, para a cozinha não perder. */
+  (p.l || []).forEach(l => {
+    const m = p.fechamento ? /(?:^| - )(R\$ [\d.,]+)$/.exec(String(l.tam || '')) : null, preco = m ? m[1] : String(l.preco || ''), tam = m ? String(l.tam).slice(0, m.index) : l.tam;
     const pre = l.qty + 'x ', nm = quebra(String(l.nome).toUpperCase(), COLS - pre.length - (preco ? preco.length + 1 : 0)), um = pre + nm[0];
     b.bold(true).ln(preco ? um + ' '.repeat(Math.max(1, COLS - um.length - preco.length)) + preco : um); nm.slice(1).forEach(x => b.ln(' '.repeat(pre.length) + x)); b.bold(false);
-    const n = (l.sab || []).length, det = [tam].concat((l.sab || []).map(x => (n > 1 ? '1/' + n + ' ' : '') + x), l.borda ? 'Borda: ' + l.borda : '', (l.adds || []).map(a => '+ ' + a), l.obs).filter(Boolean).join(', ');
+    const n = (l.sab || []).length, det = [tam].concat((l.sab || []).map(x => (n > 1 ? '1/' + n + ' ' : '') + x), l.borda ? 'Borda: ' + l.borda : '', (l.adds || []).map(a => '+ ' + a)).filter(Boolean).join(', ');
     if (det) quebra(det, COLS - 3).forEach(x => b.ln('   ' + x));
+    if (l.obs) { b.bold(true); quebra('>> ' + String(l.obs).toUpperCase(), COLS - 3).forEach(x => b.ln('   ' + x)); b.bold(false); }
   });
-  else (p.l || []).forEach(l => {
-    /* (v8) valor do item à direita, na mesma linha do nome */
-    const preco = String(l.preco || ''), pre = l.qty + 'x ', nm = quebra(String(l.nome).toUpperCase(), COLS - pre.length - (preco ? preco.length + 1 : 0)), um = pre + nm[0];
-    b.bold(true).size(1, 2).ln(preco ? um + ' '.repeat(Math.max(1, COLS - um.length - preco.length)) + preco : um); nm.slice(1).forEach(x => b.ln(' '.repeat(pre.length) + x)); b.size(1, 1).bold(false);
-    const sub = []; if (l.tam) sub.push(l.tam); const n = (l.sab || []).length; (l.sab || []).forEach(x => sub.push((n > 1 ? '1/' + n + ' ' : '') + x)); if (l.borda) sub.push('Borda: ' + l.borda); (l.adds || []).forEach(a => sub.push('+ ' + a));
-    b.bold(true).size(1, 2);
-    sub.forEach(s => quebra(s, COLS - 3).forEach(x => b.ln('   ' + x)));
-    if (l.obs) quebra('>> ' + String(l.obs).toUpperCase(), COLS - 3).forEach(x => b.ln('   ' + x));
-    b.size(1, 1).bold(false);
-    b.raw(10);
-  });
-  /* (v7) no fechamento a faixa do alto já avisa que não é pedido novo: não repete na observação */
-  const obs = p.fechamento ? String(p.obs || '').split(' | ').filter(s => !/^(FECHAMENTO - |CONTA COMPLETA:)/.test(s)).join(' | ') : p.obs;
-  if (obs) { b.ln(tr).bold(true).size(1, p.fechamento ? 1 : 2); quebra('OBS: ' + obs, COLS).forEach(x => b.ln(x)); b.size(1, 1).bold(false); }
+  /* (v9) entrega e retirada num bloco próprio: quem, telefone e endereço, uma informação por linha */
+  const e = p.ent;
+  if (e) {
+    const linha = (t) => { if (t) quebra(String(t), COLS).forEach(x => b.ln(x)); };
+    b.ln(tr).bold(true).size(1, 2).ln(e.tipo === 'retirada' ? 'RETIRAR NO BALCAO' : 'ENTREGA').size(1, 1);
+    linha(String(e.nome || '').toUpperCase() + (e.joia ? '  [' + e.joia + ']' : ''));
+    b.bold(false); linha(e.fone);
+    if (e.tipo !== 'retirada') {
+      b.bold(true); linha([e.rua, e.numero].filter(Boolean).join(', ').toUpperCase()); b.bold(false);
+      linha(e.compl); linha(e.bairro); if (e.ref) linha('Ref: ' + e.ref);
+    }
+  }
+  /* (v7) no fechamento a faixa do alto já avisa que não é pedido novo: não repete na observação. (v9) cada aviso em sua linha */
+  const obs = String(p.obs || '').split(' | ').filter(s => s && !(p.fechamento && /^(FECHAMENTO - |CONTA COMPLETA:)/.test(s)));
+  if (obs.length) { b.ln(tr).bold(true); obs.forEach((s, i) => quebra((i ? '' : 'OBS: ') + s, COLS).forEach(x => b.ln(x))); b.bold(false); }
   /* total do pedido: referência para o garçom cobrar */
   if (Number(p.total) > 0) { const te = p.fechamento ? 'TOTAL DA CONTA' : Number(p.totalPedido) > 0 ? 'TOTAL DESTA COMANDA' : 'TOTAL DO PEDIDO', td = 'R$ ' + Number(p.total).toFixed(2).replace('.', ','); b.ln(tr).bold(true).size(1, 2).ln(te + ' '.repeat(Math.max(1, COLS - te.length - td.length)) + td).size(1, 1).bold(false); if (Number(p.totalPedido) > 0) b.ln('Pedido completo: R$ ' + Number(p.totalPedido).toFixed(2).replace('.', ',')); }
   /* QR com o número do pedido no rodapé: desligado a pedido da loja (07/12/2026) para gastar menos papel. Para voltar, QR_PEDIDO = true.
@@ -855,7 +858,7 @@ function montar(j, cfg) {
 }
 async function umaRodada(cfg) {
   const avisos = enviosAAvisar();
-  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=415' + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
+  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=461' + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
   if (est.semNet) { log('Conexão voltou.'); est.semNet = false; }
   if (!r.ok) {
     const m = String(r.mensagem || r._h); if (m !== est.recusa) log('Fila recusou: ' + m);
