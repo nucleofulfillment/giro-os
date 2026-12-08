@@ -214,6 +214,8 @@ html,body{background:var(--hx-bg)}
 #app main{max-width:1240px;padding:0 22px 50px}
 .hx-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:-58px;position:relative;z-index:2;margin-bottom:6px}
 .hx-kpis:empty{display:none}
+.hx-kpis.cinco{grid-template-columns:repeat(5,1fr)}.hx-kpis.cinco .hx-kpi b{font-size:21px}
+@media(max-width:700px){.hx-kpis.cinco .hx-kpi b{font-size:17px}}
 .hx-kpi{background:#fff;border-radius:18px;padding:16px 18px;box-shadow:0 14px 34px -20px rgba(60,20,0,.45);min-width:0}
 .hx-kpi small{display:block;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--hx-mu)}
 .hx-kpi b{display:block;font-size:26px;font-weight:800;letter-spacing:-.02em;margin:6px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -277,7 +279,8 @@ html,body{background:var(--hx-bg)}
 /* cards antigos dentro das telas: mesmo cantinho e sombra */
 #app .card{border-radius:20px;border:1px solid var(--hx-ln);box-shadow:0 12px 30px -24px rgba(0,0,0,.35);margin:18px 0 0}
 #app .duo{margin-top:18px}
-@media(max-width:900px){.hx-kpis{grid-template-columns:repeat(2,1fr)}.hx-det{grid-template-columns:1fr}}
+@media(max-width:1100px){.hx-kpis.cinco{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:900px){.hx-kpis,.hx-kpis.cinco{grid-template-columns:repeat(2,1fr)}.hx-det{grid-template-columns:1fr}}
 @media(max-width:700px){.hx-esconde{display:none}.hx-nm{min-width:0}.hx-tab th:last-child,.hx-tab td:last-child{display:none}#hx-tit{padding-bottom:78px}.hx-kpi b{font-size:21px}#app header .papel{display:none}.cob-cel{display:flex!important}}
 .cob-cel{display:none;flex-direction:column;align-items:flex-start;gap:6px;margin-top:8px}.cob-cel .hx-bt{white-space:nowrap}
 @media(max-width:700px){#cob-lista .st{white-space:normal}}
@@ -1042,6 +1045,7 @@ function abrirCliente(id){
   (function(){ var t=c.lb_taxas||{}, cp=[['debito','Débito'],['credito','Crédito à vista'],['parc2_6','Parcelado 2 a 6x'],['parc7_12','Parcelado 7 a 12x'],['pix','Pix'],['voucher','Vale-refeição']];   /* (LB-02) taxas do contrato com a Vileve */
     return '<label style="margin-top:12px">Taxas do contrato com a Vileve (%)</label><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px">'+cp.map(function(x){ return '<div><small style="display:block;font-size:12px;font-weight:700;color:#6B6B73;margin-bottom:3px">'+x[1]+'</small><input id="ec-tx-'+x[0]+'" inputmode="decimal" placeholder="ex.: 1,99" value="'+esc(t[x[0]]!=null?String(t[x[0]]).replace('.',','):'')+'"></div>'; }).join('')+'</div><p class="sub" style="margin:4px 0 0">O LiveBank usa essas taxas para mostrar o bruto, a taxa e o líquido de cada venda. A Vileve não manda a taxa junto com a venda.</p>'; })()+
   '</div><div data-aba="avancado">'+
+  '<div style="margin-top:14px"><b>Certificado digital</b></div><div id="ct-box"><div class="vazio">Carregando...</div></div>'+
   (function(){ var filhas=CLIENTES.filter(function(x){ return x.grupo===c.id; }); var ops=CLIENTES.filter(function(x){ return x.id!==c.id&&!x.grupo; });   /* (269) grupo de lojas */
     return '<label style="margin-top:14px">Faz parte do grupo de (outra loja da mesma empresa)</label>'+(filhas.length?'<p class="sub" style="margin:4px 0 0"><b>Conta principal</b> das lojas: '+filhas.map(function(f){ return esc(f.nome); }).join(', ')+'.</p><input type="hidden" id="ec-grupo" value="">':
       '<select id="ec-grupo"><option value="">— nenhum (loja independente) —</option>'+ops.map(function(x){ return '<option value="'+esc(x.id)+'"'+(c.grupo===x.id?' selected':'')+'>'+esc(x.nome)+'</option>'; }).join('')+'</select><p class="sub" style="margin:4px 0 0">Ex.: o Restaurante faz parte do grupo da Padaria. As lojas do grupo usam um LivePro só (o da principal), e o dono troca de loja pelo Hub, Painel e Atendimento. Cada loja continua com o próprio cardápio, link e pedidos.</p>'); })()+
@@ -1061,7 +1065,7 @@ function abrirCliente(id){
   el('cd-abas').innerHTML=ABAS.map(function(x){ return '<button type="button" data-a="'+x[0]+'" onclick="cdAba(\''+x[0]+'\')">'+x[1]+'</button>'; }).join('');
   cdAba(abaAntes);
   cdFicha(c);
-  carregarDono(c.id);planoDoCliente();stCarregar(c.id);cbFaturas(c.id);cbIsento();
+  carregarDono(c.id);planoDoCliente();stCarregar(c.id);cbFaturas(c.id);cbIsento();ctCarregar(c.id);
 }
 /* ── SETUP do cliente: valor, parcelas e 1º vencimento. As parcelas vão para o fluxo ("Lançar parcelas no fluxo"); a mensalidade só começa 30 dias depois do 1º vencimento.
    O campo "Asaas" de cada parcela é só um texto (id ou link da cobrança) para a integração futura: aqui nada chama o Asaas. ── */
@@ -1093,7 +1097,7 @@ function stCarregar(id){
 function stDesenhar(id){
   var s=SETUP_ST[id];
   if(s){ el('st-val').value=deCentavos(s.valor_centavos); el('st-n').value=String(s.n); el('st-v1').value=s.venc1; }
-  stPrever();
+  stPrever(); atualizarTopo();
   var L=el('st-lista'); if(!L) return;
   if(!s){ L.innerHTML=''; return; }
   var tem=s.parcelas.some(function(p){ return p.no_fluxo; }), stx={pago:'Paga',pendente:'No fluxo',nao_lancada:'Não lançada'};
@@ -1130,6 +1134,55 @@ function stLancar(){
     var p=d.setup.venc1; if(p<FC.ini||d.setup.parcelas[d.setup.parcelas.length-1].venc>FC.fim){ FC.ini=p<FC.ini?p.slice(0,8)+'01':FC.ini; var u=d.setup.parcelas[d.setup.parcelas.length-1].venc; if(u>FC.fim) FC.fim=ultDia(u.slice(0,7)); }
     toast('Parcelas do setup lançadas no fluxo.'); carregarFluxo();
   }).catch(function(){});
+}
+/* ── (ADMIN-CERT) certificado digital da loja: arquivo e senha ficam cifrados no servidor; para abrir pede a senha do Admin ── */
+function ctRota(id){ return '/admin/clientes/'+encodeURIComponent(id)+'/certificado'; }
+function ctCarregar(id){
+  chamar('GET',ctRota(id)).then(function(d){ if(CLI_ABERTO===id) ctDesenhar(id,d.ok?d.certificado:null,d.ok?'':(d.mensagem||'Não consegui carregar.')); })
+  .catch(function(){ if(CLI_ABERTO===id) ctDesenhar(id,null,'Não consegui carregar.'); });
+}
+function ctValidade(v){
+  if(!v) return '';
+  var dias=Math.round((Date.parse(v+'T12:00:00Z')-Date.parse(hojeIso()+'T12:00:00Z'))/86400000);
+  return dias<0?'<span style="color:#B91C1C;font-weight:800">Vencido em '+fmtData(v)+'</span>':(dias<=30?'<span style="color:#B45309;font-weight:800">Vence em '+fmtData(v)+' ('+dias+' dia'+(dias===1?'':'s')+')</span>':'Vence em '+fmtData(v));
+}
+function ctDesenhar(id,c,erro){
+  var box=el('ct-box'); if(!box) return; var i=esc(id);
+  box.innerHTML=(c?'<div style="margin-top:8px;padding:12px;border:1px solid #CDE9CF;border-radius:12px;background:#F4FBF4"><b>✓ '+esc(c.nome)+'</b><p class="sub" style="margin:4px 0 8px">Guardado com a senha em '+fmtData(new Date(c.atualizado-3*3600000).toISOString().slice(0,10))+(c.validade?' · '+ctValidade(c.validade):'')+'</p><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn peq" onclick="ctAbrir(\''+i+'\')">Baixar e ver a senha</button><button type="button" class="btn peq perigo" onclick="ctApagar(\''+i+'\')">Apagar</button></div></div>':
+    '<p class="sub" style="margin:4px 0 0">Guarde aqui o certificado A1 da empresa com a senha.</p>')+
+  '<label style="margin-top:10px">'+(c?'Trocar o arquivo (.pfx ou .p12)':'Arquivo do certificado (.pfx ou .p12)')+'</label><input type="file" id="ct-arq" accept=".pfx,.p12">'+
+  '<div class="linha2"><div><label>Senha do certificado</label><input type="password" id="ct-senha" autocomplete="new-password"></div><div><label>Validade (opcional)</label><input type="date" id="ct-val" value="'+esc(c&&c.validade||'')+'"></div></div>'+
+  '<div class="erro" id="ct-erro">'+esc(erro||'')+'</div><button type="button" class="btn peq" id="ct-salvar" onclick="ctSalvar(\''+i+'\')">Guardar certificado</button>';
+}
+function ctSalvar(id){
+  var f=el('ct-arq').files[0], s=el('ct-senha').value, v=el('ct-val').value, er=el('ct-erro'), b=el('ct-salvar'); er.textContent='';
+  var mandar=function(corpo){ b.disabled=true; chamar('PUT',ctRota(id),corpo).then(function(d){ b.disabled=false; if(!d.ok){ er.textContent=d.mensagem||d.erro||'Não guardou.'; return; } if(CLI_ABERTO===id) ctDesenhar(id,d.certificado); toast('Certificado guardado.'); }).catch(function(){ b.disabled=false; er.textContent='Não guardou. Confira a internet.'; }); };
+  if(!f){ if(s){ er.textContent='Escolha o arquivo do certificado.'; return; } mandar({validade:v}); return; }
+  if(!s){ er.textContent='Digite a senha do certificado.'; return; }
+  if(f.size>60000){ er.textContent='Esse arquivo é grande demais para ser um certificado A1.'; return; }
+  var r=new FileReader(); r.onload=function(){ mandar({nome:f.name,arquivo:String(r.result).split(',')[1]||'',senha:s,validade:v}); }; r.readAsDataURL(f);
+}
+function ctAbrir(id){
+  abrirModal('<h3>Abrir o certificado</h3><p class="sub">Por segurança, digite a sua senha do Admin.</p><label>Sua senha</label><input type="password" id="ct-minha" autocomplete="current-password"><div class="erro" id="ct-merro"></div><div id="ct-aberto"></div><div class="acoes"><button class="btn" onclick="fechar()">Fechar</button><button class="btn pri" id="ct-ok" onclick="ctConfirmar(\''+esc(id)+'\')">Abrir</button></div>');
+}
+var CT_ABERTO=null;
+function ctConfirmar(id){
+  el('ct-merro').textContent='';
+  chamar('POST',ctRota(id),{minha_senha:el('ct-minha').value}).then(function(d){
+    if(!el('ct-aberto')) return;
+    if(!d.ok){ el('ct-merro').textContent=d.mensagem||d.erro||'Não abriu.'; return; }
+    CT_ABERTO=d; el('ct-minha').value=''; el('ct-ok').style.display='none';
+    el('ct-aberto').innerHTML='<label>Senha do certificado</label><input id="ct-vsenha" readonly value="'+esc(d.senha)+'"><div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn peq" onclick="ctCopiar()">Copiar senha</button><button type="button" class="btn peq" onclick="ctBaixar()">Baixar '+esc(d.nome)+'</button></div>';
+  }).catch(function(){});
+}
+function ctCopiar(){ var i=el('ct-vsenha'); i.select(); if(navigator.clipboard) navigator.clipboard.writeText(i.value).then(function(){ toast('Senha copiada.'); }); }
+function ctBaixar(){
+  var d=CT_ABERTO; if(!d) return; var bin=atob(d.arquivo), u=new Uint8Array(bin.length), i; for(i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+  var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([u],{type:'application/x-pkcs12'})); a.download=d.nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },2000);
+}
+function ctApagar(id){
+  if(!confirm('Apagar o certificado guardado desta loja? Não dá para desfazer.')) return;
+  chamar('DELETE',ctRota(id)).then(function(d){ if(d.ok&&CLI_ABERTO===id){ ctDesenhar(id,null); toast('Certificado apagado.'); } }).catch(function(){});
 }
 function ecTeste(d){ var i=el('ec-teste'); if(!d){ i.value=''; return; } var t=new Date(hojeIso()+'T12:00:00'); t.setDate(t.getDate()+d); i.value=t.toISOString().slice(0,10); }
 function planoDoCliente(mudou){
@@ -1203,7 +1256,7 @@ function cbFaturas(id){
         (f.itens.length>1?'<div class="sub" style="margin:4px 0 0">'+f.itens.map(function(i){ return esc(i[0])+': '+reais(i[1]); }).join(' · ')+'</div>':'')+
         (u?'<div class="sub" style="margin:4px 0 0">Último aviso: '+esc(cbEnvio(u))+'</div>':'')+
         (ab?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn peq" onclick="cbGerar(\''+esc(id)+'\',1)">Pix e WhatsApp</button><button type="button" class="btn peq" onclick="cbReenviar(\''+esc(id)+'\',\''+esc(f.k)+'\')">Enviar aviso agora</button></div>':'')+'</div>'; }).join(''):'<div class="sub" style="margin:0">Nenhuma fatura ainda.</div>';
-  }).catch(function(){});
+  }).catch(function(){ if(CLI_ABERTO===id&&el('cb-resumo')) el('cb-resumo').innerHTML='<div class="vazio">Não consegui carregar a cobrança. <button type="button" class="btn peq" onclick="cbFaturas(\''+esc(id)+'\')">Tentar de novo</button></div>'; });
 }
 /* gera (ou mostra a que já está em aberto) e deixa pronto para mandar na mão */
 var CB_COB=null;
@@ -1996,6 +2049,15 @@ function irPara(pg){
 }
 function rotaHash(){ irPara((location.hash||'#inicio').slice(1)); }
 window.addEventListener('hashchange',rotaHash);
+/* (ADMIN-CERT) valor de implantação da loja: total, parcelas e quanto já entrou */
+function setupKpi(c){
+  var s=SETUP_ST[c.id], isento=c.cob&&c.cob.isento;
+  if(s){ var pg=s.parcelas.filter(function(p){ return p.status==='pago'; }), rec=pg.reduce(function(t,p){ return t+p.valor_centavos; },0);
+    return hxKpi('Setup',reais(s.valor_centavos),s.n+'x · '+(rec>=s.valor_centavos?'recebido':(rec?'falta '+reais(s.valor_centavos-rec):'a receber')),rec>=s.valor_centavos?'up':''); }
+  if(isento) return hxKpi('Setup','Isento','sem implantação');
+  if(c.setup_centavos) return hxKpi('Setup',reais(c.setup_centavos),(c.setup_parcelas||1)+'x');
+  return hxKpi('Setup','—','não definido');
+}
 function hxKpi(t,v,d,cls){ return '<div class="hx-kpi"><small>'+t+'</small><b>'+v+'</b><span class="'+(cls||'')+'">'+(d||'&nbsp;')+'</span></div>'; }
 /* números de cada tela e resumo dos cards do início (refaz sempre que um dado chega do servidor) */
 function atualizarTopo(){
@@ -2021,13 +2083,13 @@ function atualizarTopo(){
       hxKpi('Em atraso',reais(atrV),nAtr?nAtr+' cliente'+(nAtr===1?'':'s'):'ninguém em atraso',nAtr?'dn':'up');
   } else if(PG_ATUAL==='cliente'){ var c2=CLIENTES.filter(function(x){ return x.id===CLI_ABERTO; })[0];
     if(c2){ var s2=situacao(c2);
-      k=hxKpi('Mensalidade',reais(mensDe(c2)),'vence todo dia '+(c2.dia_venc||10))+hxKpi('Plano',esc(planoNome(c2.plano_id)||'Manual'),c2.teste_ate?'teste até '+dataBr(c2.teste_ate):'')+hxKpi('Equipe',(c2.equipe||0),'acessos ao painel')+hxKpi('Situação',s2.txt.split(' · ')[0],s2.txt.split(' · ')[1]||'',s2.k==='atraso'?'dn':(s2.k==='ativo'?'up':'')); } }
+      k=hxKpi('Mensalidade',reais(mensDe(c2)),'vence todo dia '+(c2.dia_venc||10))+setupKpi(c2)+hxKpi('Plano',esc(planoNome(c2.plano_id)||'Manual'),c2.teste_ate?'teste até '+dataBr(c2.teste_ate):'')+hxKpi('Equipe',(c2.equipe||0),'acessos ao painel')+hxKpi('Situação',s2.txt.split(' · ')[0],s2.txt.split(' · ')[1]||'',s2.k==='atraso'?'dn':(s2.k==='ativo'?'up':'')); } }
   else if(PG_ATUAL==='cobranca'&&COB){ var ab=0,at=0,rec=0,pr=0,nA=0; COB.lojas.forEach(function(x){ x.abertas.forEach(function(f){ if(f.situacao==='atrasada') at+=f.valor; else ab+=f.valor; }); if(x.abertas.some(function(f){ return f.situacao==='atrasada'; })) nA++; rec+=x.recebido_mes; if(x.problemas.length) pr++; });
     k=hxKpi('Em aberto',reais(ab),'ainda no prazo')+hxKpi('Atrasado',reais(at),nA?nA+' loja'+(nA===1?'':'s'):'ninguém',nA?'dn':'up')+hxKpi('Recebido no mês',reais(rec),'faturas pagas')+hxKpi('Com problema',pr,pr?'não estão sendo cobradas direito':'tudo certo',pr?'dn':'up'); }
   else if(PG_ATUAL==='planos'){ var pa=PLANOS.filter(function(p){ return p.ativo; }), cont={}; ativos.forEach(function(c){ if(c.plano_id) cont[c.plano_id]=(cont[c.plano_id]||0)+1; });
     var top=PLANOS.slice().sort(function(a,b){ return (cont[b.id]||0)-(cont[a.id]||0); })[0];
     k=hxKpi('Planos ativos',pa.length,PLANOS.filter(function(p){ return p.padrao; }).length?'1 padrão':'')+hxKpi('Mais usado',top?esc(top.nome):'—',top?(cont[top.id]||0)+' clientes':'')+hxKpi('Sem plano',ativos.filter(function(c){ return !c.plano_id; }).length,'valores manuais')+hxKpi('Receita mensal',reais(receita),'todos os planos'); }
-  el('hx-kpis').innerHTML=k; el('hx-tit').style.paddingBottom=k?'':'34px';   /* telas sem números: o laranja fica mais baixo */
+  el('hx-kpis').innerHTML=k; el('hx-kpis').classList.toggle('cinco',PG_ATUAL==='cliente'); el('hx-tit').style.paddingBottom=k?'':'34px';   /* telas sem números: o laranja fica mais baixo */
   /* resumo dos cards do início */
   var tx=function(id,v){ var e=el(id); if(e) e.textContent=v; };
   tx('hc-cli',ativos.length+' ativo'+(ativos.length===1?'':'s')+(teste.length?' · '+teste.length+' em teste':''));
