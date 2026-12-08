@@ -775,7 +775,7 @@ function nfcMesaInicia(){
 function nfcMesaLiga(manual){
   if(NFM.on||!('NDEFReader' in window)) return; var rd, ctl;
   try{ rd=new NDEFReader(); ctl=new AbortController(); }catch(e){ return; }
-  rd.onreading=function(ev){ if(NFB.on){ nfbLeu(ev.serialNumber); return; } if(nfcNew()&&!CCP.on&&$('sh')&&$('sh').style.display!=='flex'&&D){ var msgN=ev.message; nfbComanda(String(ev.serialNumber||'').replace(/[^0-9A-Fa-f]/g,'').toUpperCase(),nfcTemMesa(msgN)&&ABA!=='com'?function(){ nfcMesaLeu(msgN); }:null); return; }   /* (321) o cartão com comanda aberta abre a conta dele; cartão com mesa gravada e sem comanda segue como etiqueta de mesa */ if(CCP.on){ ccpLeu(ev.serialNumber); return; } if(cardNoResumo()&&!nfcNew()&&!nfcTemMesa(ev.message)){ cardToque(ev.serialNumber); return; } if(ccpLigado()&&!nfcTemMesa(ev.message)){ ccpIdentifica(ev.serialNumber); return; } nfcMesaLeu(ev.message); };   /* (276) com a tela "Cliente Crédito" aberta, o toque é o cartão do cliente, não a etiqueta da mesa */
+  rd.onreading=function(ev){ if(NFB.on){ nfbLeu(ev.serialNumber); return; } if(!CCP.on&&D&&ccpLigado()&&nfcTemMesa(ev.message)){ cardOuMesa(ev.serialNumber,ev.message); return; } if(nfcNew()&&!CCP.on&&$('sh')&&$('sh').style.display!=='flex'&&D){ var msgN=ev.message; nfbComanda(String(ev.serialNumber||'').replace(/[^0-9A-Fa-f]/g,'').toUpperCase(),nfcTemMesa(msgN)&&ABA!=='com'?function(){ nfcMesaLeu(msgN); }:null); return; }   /* (321) o cartão com comanda aberta abre a conta dele; cartão com mesa gravada e sem comanda segue como etiqueta de mesa */ if(CCP.on){ ccpLeu(ev.serialNumber); return; } if(cardNoResumo()&&!nfcNew()&&!nfcTemMesa(ev.message)){ cardToque(ev.serialNumber); return; } if(ccpLigado()&&!nfcTemMesa(ev.message)){ ccpIdentifica(ev.serialNumber); return; } nfcMesaLeu(ev.message); };   /* (276) com a tela "Cliente Crédito" aberta, o toque é o cartão do cliente, não a etiqueta da mesa */
   rd.onreadingerror=function(){ toast('Não consegui ler a etiqueta. Encoste de novo e segure parado.'); };
   rd.scan({signal:ctl.signal}).then(function(){ NFM.on=true; NFM.ctl=ctl; nfcMesaBx('on'); }).catch(function(e){
     NFM.on=false; var n=e&&e.name;
@@ -2086,7 +2086,7 @@ function cardConsulta(c){
   folha('Cartão do cliente','<div style="text-align:center;padding:8px 0"><div style="font-size:21px;font-weight:900">'+esc(c.nome||'Cliente')+'</div><div style="margin-top:6px">'+pill(c.joia)+'</div><div style="color:var(--mu2);margin-top:16px">Saldo no cartão</div><div style="font-size:44px;font-weight:900;color:var(--ok)">'+brl(c.saldo)+'</div></div>',
     '<button type="button" class="bt" style="margin:0 0 8px" onclick="fecha()">OK</button><button type="button" class="bt s" style="margin:0" onclick="cardPedidoDe(\''+esc(c.joia)+'\')">Fazer pedido para este cliente</button>'+(GEST?'<button type="button" class="bt s" style="margin:8px 0 0" onclick="clienteDet(\''+esc(c.joia)+'\',true)">Ver a conta</button>':''));
 }
-function cardPedidoDe(j){ fecha(); aba('ped'); if(COM.avulso||COM.mesa||COM.joia) zeraComanda(); $('iJoia').value=j; abreComanda(); }
+function cardPedidoDe(j){ fecha(); aba('ped'); if(COM.avulso||COM.mesa||COM.joia) zeraComanda(); $('iJoia').value=j; COM.mesaOk=true; abreComanda(); }   /* (ATEND-118) vindo do cartao, nao sugere a ultima mesa do cliente */
 function fcCartaoNfc(){
   if($('pObs')){ FC.obs=$('pObs').value; FC.copos=coposVal(); }
   FC.imp=true;
@@ -2592,6 +2592,11 @@ function ccpLeu(uid){
   });
 }
 /* na tela do pedido: encostar o cartão do cliente já identifica o cliente e abre a comanda (loja com cartão ligado) */
+/* (ATEND-118) cartao de cliente que tambem tem uma mesa gravada nele: vale o CARTAO (antes o app puxava a mesa gravada). Nao sendo cartao cadastrado, segue como etiqueta de mesa. */
+function cardOuMesa(uid,msg){
+  var u=String(uid||'').replace(/[^0-9A-Fa-f]/g,'').toUpperCase(); if(u.length<4){ nfcMesaLeu(msg); return; }
+  api('/painel/atend-cartao-ler',{uid:u}).then(function(r){ if(!(r&&r.ok&&r.cartao)){ nfcMesaLeu(msg); return; } if(cardNoResumo()) cardToque(u); else ccpIdentifica(u); });
+}
 function nfcTemMesa(msg){ var rs=(msg&&msg.records)||[], i; for(i=0;i<rs.length;i++){ var r=rs[i]; if(r.recordType==='url'||r.recordType==='absolute-url'||r.recordType==='text'){ try{ if(nfcMesaDaUrl(new TextDecoder(r.encoding||'utf-8').decode(r.data))) return true; }catch(e){} } } return false; }
 var CCI={ult:'',t:0};
 function ccpIdentifica(uid){
