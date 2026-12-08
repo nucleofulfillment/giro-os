@@ -46,17 +46,41 @@
         set('bairro',x.bairro); set('cidade',x.cidade); set('uf',x.uf); set('ibge',x.ibge);
       }).catch(function(){ b.disabled=false; er('Não consegui buscar o CEP.'); });
     };
-    /* (454) razão social e endereço vêm do cadastro da Receita; e-mail e telefone só entram se estiverem vazios; a inscrição estadual não vem. */
+    /* (ATEND-112) inscrição estadual pela consulta pública do CNPJ.ws, feita direto do navegador (3 por minuto por internet).
+       Número já escrito nunca é apagado nem trocado. */
+    var buscaIE=function(antes,base,ruim){
+      var b=document.getElementById('nfe-bcnpj'), av=document.getElementById('nfe-av');
+      var diz=function(t,r){ av.className=r?'av ru':'av'; av.textContent=(base+' '+t).trim(); };
+      var acabou=false, fim=function(t,r){ if(acabou) return; acabou=true; clearTimeout(rel); if(!document.contains(b)) return; b.disabled=false; diz(t,ruim||r); };
+      var falhou=function(){ fim('Não consegui consultar a inscrição estadual: escolha à mão.',1); };
+      var rel=setTimeout(falhou,10000);
+      diz('Consultando a inscrição estadual…',ruim);
+      fetch('https://publica.cnpj.ws/cnpj/'+d.doc).then(function(r){ if(!r.ok) throw 0; return r.json(); }).then(function(j){
+        if(acabou||!document.contains(b)) return;
+        var est=(j&&j.estabelecimento)||{}, lista=est.inscricoes_estaduais, uf=(v('uf')||(est.estado&&est.estado.sigla)||'').toUpperCase();
+        if(!Array.isArray(lista)||!uf){ falhou(); return; }
+        if(v('indIE')!==antes.indIE||v('ie')!==antes.ie){ fim('Mantive a inscrição estadual que você escolheu.'); return; }
+        var nums=lista.filter(function(i){ return i&&i.ativo&&i.estado&&i.estado.sigla===uf; }).map(function(i){ return String(i.inscricao_estadual||'').replace(/\D/g,''); }).filter(Boolean);
+        var tem=antes.ie.replace(/\D/g,''), sel=document.getElementById('nfe-indIE'), campo=document.getElementById('nfe-ie');
+        if(tem&&nums.length&&nums.indexOf(tem)<0){ fim('A consulta mostra outra inscrição estadual em '+uf+': '+nums.join(' ou ')+'. Mantive a sua, confira.',1); return; }
+        if(nums.length>1&&!tem){ sel.value='1'; fim('Há mais de uma inscrição ativa em '+uf+': '+nums.join(' ou ')+'. Escreva a certa.',1); return; }
+        if(nums.length){ sel.value='1'; campo.value=tem||nums[0]; fim('Inscrição estadual ativa em '+uf+': preenchida.'); return; }
+        if(tem){ fim('A consulta não mostra inscrição ativa em '+uf+'. Mantive a sua, confira.',1); return; }
+        if(sel.value!=='2') sel.value='9';
+        fim('Não achei inscrição estadual ativa em '+uf+'.');
+      }).catch(falhou);
+    };
+    /* (454) razão social e endereço vêm do cadastro da Receita; e-mail e telefone só entram se estiverem vazios. */
     var buscaCnpj=function(){
       var b=document.getElementById('nfe-bcnpj'), av=document.getElementById('nfe-av');
       var diz=function(t,ruim){ av.className=ruim?'av ru':'av'; av.textContent=t; };
-      var antes={}; ['razao','email','fone','cep','tlog','log','num','comp','bairro','cidade','uf','ibge'].forEach(function(i){ antes[i]=v(i); });
+      var antes={}; ['razao','email','fone','cep','tlog','log','num','comp','bairro','cidade','uf','ibge','indIE','ie'].forEach(function(i){ antes[i]=v(i); });
       /* o que a pessoa digitar enquanto a consulta roda não é trocado */
       var poe=function(i,x){ var e=document.getElementById('nfe-'+i); if(e&&v(i)===antes[i]) e.value=String(x||'').slice(0,e.maxLength>0?e.maxLength:200); };
       b.disabled=true; er(''); diz('Buscando o CNPJ…');
       chamar('/painel/nfce/cnpj?cnpj='+d.doc).then(function(x){
-        if(!document.contains(b)) return; b.disabled=false;
-        if(!x||!x.ok){ diz(x&&x.erro==='sem_permissao'?'Este acesso ainda não pode buscar o CNPJ. Preencha à mão.':'Não consegui buscar esse CNPJ agora. Preencha à mão.',1); return; }
+        if(!document.contains(b)) return;
+        if(!x||!x.ok){ buscaIE(antes,x&&x.erro==='sem_permissao'?'Este acesso ainda não pode buscar o CNPJ. Preencha à mão.':'Não consegui buscar esse CNPJ agora. Preencha à mão.',1); return; }
         var r=x.dados, email=String(r.email||'').toLowerCase().trim(), fone=String(r.fone||'').split(/[\/;,]/)[0].replace(/\D/g,'').replace(/^0+/,'');
         if(r.razao) poe('razao',r.razao);
         if(!antes.email&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) poe('email',email);
@@ -71,8 +95,8 @@
           if(!r.ibge) busca();
         }
         var sit=String(r.situacao||'').trim();
-        if(sit&&sit.toUpperCase()!=='ATIVA') diz('Atenção: situação cadastral '+sit+'. Confira antes de emitir.',1);
-        else diz('Dados preenchidos. Confira e salve. A inscrição estadual não vem na busca.');
+        if(sit&&sit.toUpperCase()!=='ATIVA') buscaIE(antes,'Atenção: situação cadastral '+sit+'. Confira antes de emitir.',1);
+        else buscaIE(antes,'Dados preenchidos. Confira e salve.');
       }).catch(function(){ if(!document.contains(b)) return; b.disabled=false; diz('Não consegui buscar o CNPJ. Confira a internet.',1); });
     };
     if(!cpf){ document.getElementById('nfe-bcnpj').onclick=buscaCnpj; if(!salvo) buscaCnpj(); }
