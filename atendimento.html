@@ -572,15 +572,21 @@ function confereSessao(tk){
 /* ══ (381) NOTAS DO DIA: atalho no Atendimento para ver as vendas pagas de hoje, emitir o cupom fiscal, pôr o CPF e imprimir, sem abrir o painel ══ */
 var NFA={l:[],q:'',prod:0}, NFA_ST={ENVIANDO:['Enviando','#b45309'],FALHOU:['Não enviada','#b91c1c'],ENVIADA:['Em processamento','#b45309'],CONCLUIDO:['Autorizada','#15803d'],REJEITADO:['Recusada','#b91c1c'],DENEGADO:['Negada','#b91c1c'],CANCELANDO:['Cancelando','#b45309'],CANCELADO:['Cancelada','#6b7280']};
 var NFA_FORMA={pix:'Pix',pix_local:'Pix',dinheiro:'Dinheiro',credito:'Crédito',debito:'Débito',cartao:'Cartão',maquina:'Maquininha',link:'Link',misto:'Dividido',conta:'Na conta',cartao_cliente:'Cartão do cliente'};
+/* (ATEND-125) emitir pela comanda: FNF guarda a conta marcada para, depois de receber, abrir a nota só daquela venda */
+var FNF='';
+function nfaPode(){ return !!(D&&D.cfg&&D.cfg.nfce&&(GEST||D.perfil==='atendente')); }
+function nfaDaVenda(ids,num){ NFA.q=''; NFA.so={ids:ids,num:num}; folha('Notas de hoje','<div style="color:var(--mu);font-size:14px">Carregando…</div>',''); nfaCarrega(); }
+function nfaDessa(p){ var s=NFA.so; if(!s) return true; return s.ids.length?s.ids.indexOf(p.id)>=0:Number(p.num)===Number(s.num); }
 function nfaVe(){ var b=$('n-nf'); if(b) b.classList[(D&&D.cfg&&D.cfg.nfce&&(GEST||D.perfil==='atendente'))?'remove':'add']('hide'); }
 function nfaAberta(){ return $('sh').style.display!=='none'&&$('shT').textContent==='Notas de hoje'; }
-function nfaAbrir(){ NFA.q=''; folha('Notas de hoje','<div style="color:var(--mu);font-size:14px">Carregando…</div>',''); nfaCarrega(); }
+function nfaAbrir(){ NFA.q=''; NFA.so=null; folha('Notas de hoje','<div style="color:var(--mu);font-size:14px">Carregando…</div>',''); nfaCarrega(); }
 function nfaCarrega(){ api('/painel/nfce/pedidos').then(function(d){ if(!nfaAberta()) return; if(!d.ok){ $('shB').innerHTML='<div class="er">'+esc(d.mensagem||'Não consegui abrir as notas.')+'</div>'; return; } NFA.l=d.pedidos||[]; NFA.prod=d.producao?1:0; nfaPinta(); }); }
 function nfaDocFmt(d){ d=String(d||''); return d.length===11?d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4'):(d.length===14?d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):d); }
 function nfaPinta(foco){
   var q=String(NFA.q||'').toLowerCase().trim(), qd=q.replace(/\D/g,''), bs='border:1px solid var(--b2);background:var(--s3);color:var(--tx);border-radius:10px;padding:9px 12px;font-weight:700;font-size:13px;cursor:pointer', bp='border:0;background:var(--grad);color:#fff;border-radius:10px;padding:9px 12px;font-weight:800;font-size:13px;cursor:pointer', n=0;
-  var h='<input class="inp" id="nfaQ" placeholder="🔎 Buscar pelo número do pedido ou nome" autocomplete="off" value="'+esc(NFA.q||'')+'" oninput="NFA.q=this.value;nfaPinta(1)">'+(NFA.prod?'':'<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:#b45309">Ambiente de teste: as notas saem sem valor fiscal.</div>');
+  var h=NFA.so?'<div style="font-size:14px;font-weight:800;color:#15803d">Conta fechada ✓ Ponha o CPF se o cliente pedir e toque em Emitir nota.</div><button type="button" style="'+bs+';margin-top:8px" onclick="NFA.so=null;nfaPinta()">Ver todas as notas de hoje</button>':'<input class="inp" id="nfaQ" placeholder="🔎 Buscar pelo número do pedido ou nome" autocomplete="off" value="'+esc(NFA.q||'')+'" oninput="NFA.q=this.value;nfaPinta(1)">'+(NFA.prod?'':'<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:#b45309">Ambiente de teste: as notas saem sem valor fiscal.</div>');
   NFA.l.forEach(function(p,i){
+    if(!nfaDessa(p)) return;
     if(q&&!(String(p.num).indexOf(q)===0||String(p.nome||'').toLowerCase().indexOf(q)>=0||(qd.length>=3&&String(p.doc||'').indexOf(qd)>=0))) return; n++;
     var f=p.nf, s=f?f.status:'', st=f?(NFA_ST[s]||[s,'#6b7280']):null, hr=new Date(p.hora), bt='';
     if(!f||s==='REJEITADO'||s==='FALHOU'||s==='CANCELADO') bt='<button type="button" style="'+bs+'" onclick="nfaDoc('+i+')">'+(p.doc?'Trocar CPF/CNPJ':'CPF/CNPJ na nota')+'</button> '+(p.doc&&p.doc.length===14?'<button type="button" style="'+bs+'" onclick="nfaDest('+i+')">Dados da empresa</button> ':'')+'<button type="button" style="'+bp+'" onclick="nfaEmitir('+i+')">'+(f?'Emitir de novo':'Emitir nota')+'</button>';
@@ -1089,7 +1095,7 @@ function comDet(i){
       +(ab?'<div class="cdv">'+ks.map(function(j){ return cdPedido(c,i,j); }).join('')+'</div>':'');
   }).join('');
   var b=function(a,n,cl){ return '<button class="bt '+(cl||'s')+'" type="button" onclick="comAcao('+q+',\''+a+'\')">'+n+'</button>'; };
-  var acs=(PRAIA?b('lugar','Mudar lugar')+(c.geo||(c.foto&&c.foto.k)?b('localizar','Localizar'):''):b('trocar','Trocar mesa'))+b('pedido','+ Pedido')+(bfCfg()?b('buffet','Buffet'):'')+(COMS.filter(function(x){ return !x.pago; }).length>1?'<button class="bt s" type="button" onclick="jtAbre('+q+')">☑ Juntar contas</button>':'');
+  var acs=(PRAIA?b('lugar','Mudar lugar')+(c.geo||(c.foto&&c.foto.k)?b('localizar','Localizar'):''):b('trocar','Trocar mesa'))+b('pedido','+ Pedido')+(bfCfg()?b('buffet','Buffet'):'')+(nfaPode()?b('nota','🧾 Fechar e emitir nota'):'')+(COMS.filter(function(x){ return !x.pago; }).length>1?'<button class="bt s" type="button" onclick="jtAbre('+q+')">☑ Juntar contas</button>':'');
   var fch='<button class="bt g fc" type="button" onclick="comAcao('+q+',\'fechar\')">'+(REM.pend?'Salvando remoção…':'Fechar conta · '+brl(c.total))+'</button>';
   var h='<i id="detMk" data-k="'+esc(k)+'"></i><div class="cd2"><div class="cde">'
     +'<div class="cdr"><span>'+quem+'</span><span style="margin-left:auto">'+(n?n+(n===1?' item':' itens')+' · ':'')+c.pedidos.length+(c.pedidos.length===1?' pedido':' pedidos')+'</span></div>'
@@ -1508,9 +1514,9 @@ function tiraAvisa(l,sai,mot,c){
   });
 }
 function comAcao(k,a){
-  if(a==='fechar'&&remEspera()) return;
+  if((a==='fechar'||a==='nota')&&remEspera()) return;
   var i=comIdx(k); fecha(); if(i<0){ toast('Essa conta não está mais aberta.'); return; }
-  if(a==='fechar') fechaForm(i); else if(a==='pedido') ativaComanda(COMS[i]); else if(a==='trocar') trocaForm(i); else if(a==='lugar') mudaLugar(i); else if(a==='localizar') entAbreC(COMS[i]); else bfAbrir(COMS[i]);
+  if(a==='fechar'||a==='nota'){ FNF=a==='nota'?comChave(COMS[i]):''; fechaForm(i); } else if(a==='pedido') ativaComanda(COMS[i]); else if(a==='trocar') trocaForm(i); else if(a==='lugar') mudaLugar(i); else if(a==='localizar') entAbreC(COMS[i]); else bfAbrir(COMS[i]);
 }
 /* caixa: o cliente entrega a comanda impressa (campo Comanda) ou diz a mesa (campo Mesa) */
 function rapFoco(){ try{ if(ABA!=='com'||!window.matchMedia('(pointer:fine)').matches||$('sh').style.display==='flex') return; var e=$(D.cfg.balanca?'rapC':'rapM'); if(e&&!$('rap').classList.contains('hide')) e.focus(); }catch(x){} }
@@ -2203,7 +2209,7 @@ function nfbComanda(uid,sem){
   });
 }
 function abreCarrinho(){
-  var h=nfcLinha(); CART.forEach(function(i,k){ h+='<div class="opt"><span class="n"><b>'+i.qty+'x '+esc(i.nome)+'</b><small>'+descItem(i,1)+'</small></span><span class="p">'+brl(i.unit*i.qty)+'</span><button onclick="tiraItem('+k+')" style="border:0;background:var(--s3);border-radius:8px;width:32px;height:32px;font-weight:800">×</button></div>'; });
+  var h=nfcLinha(); CART.forEach(function(i,k){ h+='<div class="opt"><span class="n"><b>'+i.qty+'x '+esc(i.nome)+'</b><small>'+descItem(i,1)+'</small></span><span class="p">'+brl(i.unit*i.qty)+'</span><button type="button" onclick="tiraItem('+k+')" aria-label="'+(umaAUma(i)?'Tirar 1 ':'Remover ')+esc(i.nome)+'" style="border:0;background:var(--s3);color:var(--tx);border-radius:8px;width:'+(umaAUma(i)?48:32)+'px;height:32px;font-weight:800">'+(umaAUma(i)?'−1':'×')+'</button></div>'; });
   h+=srvLinha(srvVal(cartTot()),srvPct());
   h+=coposHtml();
   h+=dnHtml();
@@ -2727,7 +2733,9 @@ function fcConfirma(){
     $('rzErr').innerHTML=r.ok?'O servidor ainda não tem o "cobrar na hora". Publique o Worker 228.':esc(r._h===0?SEM_REDE:(r.mensagem||'Não consegui enviar.'))+(r.erro==='bloqueado'&&r.pode_liberar?'<br><button class="bt mini r" style="margin-top:8px" onclick="COM.liberar=true;fcConfirma()">Liberar mesmo assim</button>':'');
   });
 }
-function tiraItem(k){ CART.splice(k,1); if(!CART.length){ fecha(); cartBar(); } else { abreCarrinho(); cartBar(); } }
+/* (ATEND-125) item lançado várias vezes sai uma unidade por toque; peso quebrado ou unidade única sai a linha */
+function umaAUma(i){ return i.qty>1&&i.qty===Math.round(i.qty); }
+function tiraItem(k){ var it=CART[k]; if(!it) return; if(umaAUma(it)) it.qty-=1; else CART.splice(k,1); if(!CART.length){ fecha(); cartBar(); } else { abreCarrinho(); cartBar(); } }
 function enviaPedido(){
   var b=$('pBt'); b.disabled=true; b.textContent='Enviando…'; $('pErr').textContent=''; var cpE=coposVal();   /* (250) copos */
   var obsP=($('pObs')||{value:''}).value; if(COM.entMesa&&ehBalM(COM.mesa)) obsP=('Entregar na mesa '+COM.entMesa+(obsP?' · '+obsP:'')).slice(0,300);
@@ -2737,7 +2745,7 @@ function enviaPedido(){
       /* venda do balcão sem cliente: já pergunta como o cliente pagou (ou fica em Comandas, se cobrar depois) · (238) garçom sem mesa e sem cliente: igual, com a taxa do garçom */
       var si=!!r.semImp, papel=function(){ if(impOn()&&!si) imprimeAuto(ped); };
       if(avulsoP&&smP&&PRAIA){ toast('Pedido #'+plab(r)+(si?' lançado sem impressão':' enviado para a cozinha')); zeraComanda(); papel(); return; }
-      if(avulsoP){ toast('Pedido #'+plab(r)+' '+(si?'criado sem impressão':smP?'enviado para a cozinha':'criado')); zeraComanda(); papel(); COMS=[{mesa:r.mesa,joia:'',nome:smP?'Sem mesa':'Cliente Balcão',ident:ped.chamar,total:r.total,servico:r.servico||0,pedidos:[],avulso:1}]; fechaForm(0); return; }
+      if(avulsoP){ toast('Pedido #'+plab(r)+' '+(si?'criado sem impressão':smP?'enviado para a cozinha':'criado')); zeraComanda(); papel(); COMS=[{mesa:r.mesa,joia:'',nome:smP?'Sem mesa':'Cliente Balcão',ident:ped.chamar,total:r.total,servico:r.servico||0,pedidos:[],avulso:1,num:r.num}]; FNF=''; fechaForm(0); return; }
       if(window.LiveApp) LiveApp.comemorar({titulo:'Pedido #'+plab(r)+(si?' lançado!':' enviado!'),sub:si?'Sem impressão':'Já está na cozinha 🍳',ms:1700}); else toast('Pedido #'+plab(r)+(si?' lançado sem impressão':' enviado para a cozinha')); zeraComanda(); if(balcaoTela()) aba('com'); papel(); return; }
     if(r._h===401){ mostraLogin('Entre de novo.'); return; }
     b.disabled=false; b.textContent='Enviar para a cozinha'; $('pErr').innerHTML=esc(r._h===0?SEM_REDE:(r.mensagem||'Não consegui enviar.'))+(r.erro==='bloqueado'&&r.pode_liberar?'<br><button class="bt mini r" style="margin-top:8px" onclick="COM.liberar=true;enviaPedido()">Liberar mesmo assim</button>':'');
@@ -3551,7 +3559,7 @@ function trocaFaz(para,juntar){
 /* (159) mesmo desenho das opções de pagamento do cliente na mesa: cartão com ícone, claro que dá para tocar */
 function fechaOpc(i,forma,ic,tit,sub){ return '<button type="button" class="pgop" onclick="fechaFazer('+i+',\''+forma+'\')"><span class="ic">'+ic+'</span><span class="n"><b>'+tit+'</b><small>'+sub+'</small></span><span class="ch">›</span></button>'; }
 function fechaForm(i){
-  var c=comAt(i); if(!c) return; var h='<div style="font-size:15px;margin:6px 0 10px"><b>'+comTit(c)+(c.joia?' '+pill(c.joia):'')+'</b>'+(c.juntas?'<div style="margin:6px 0 2px">'+c.lista.map(function(x){ return '<div style="padding:6px 0;border-bottom:1px solid var(--b2)"><div style="display:flex;justify-content:space-between;font-size:14.5px;font-weight:800"><span>'+(comTit(x)||esc(comRot(x).slice(0,2).join(' ')))+' · '+esc(contaQuem(x))+'</span><span>'+brl(x.total)+'</span></div>'+contaItensHtml(x)+'</div>'; }).join('')+'</div>':c.ident?' · '+esc(c.ident):ehBalM(c.mesa)||ehSMM(c.mesa)?'':' · '+esc(c.nome||''))+(c.servico>0?'<div style="font-size:13.5px;color:var(--mu2);margin-top:6px">Consumo '+brl(Math.round((c.total-c.servico)*100)/100)+' + Serviço do garçom '+brl(c.servico)+'</div>':'<br>')+'<span style="font-size:22px;font-weight:800;color:var(--pri)">'+brl(c.total)+'</span></div>'+'<div class="sec">Forma de pagamento</div>';
+  var c=comAt(i); if(!c) return; var h='<div style="font-size:15px;margin:6px 0 10px"><b>'+comTit(c)+(c.joia?' '+pill(c.joia):'')+'</b>'+(c.juntas?'<div style="margin:6px 0 2px">'+c.lista.map(function(x){ return '<div style="padding:6px 0;border-bottom:1px solid var(--b2)"><div style="display:flex;justify-content:space-between;font-size:14.5px;font-weight:800"><span>'+(comTit(x)||esc(comRot(x).slice(0,2).join(' ')))+' · '+esc(contaQuem(x))+'</span><span>'+brl(x.total)+'</span></div>'+contaItensHtml(x)+'</div>'; }).join('')+'</div>':c.ident?' · '+esc(c.ident):ehBalM(c.mesa)||ehSMM(c.mesa)?'':' · '+esc(c.nome||''))+(c.servico>0?'<div style="font-size:13.5px;color:var(--mu2);margin-top:6px">Consumo '+brl(Math.round((c.total-c.servico)*100)/100)+' + Serviço do garçom '+brl(c.servico)+'</div>':'<br>')+'<span style="font-size:22px;font-weight:800;color:var(--pri)">'+brl(c.total)+'</span></div>'+(nfaPode()?'<label style="display:flex;align-items:center;font-weight:800;font-size:15px;margin:0 0 10px;padding:12px;border:1px solid var(--b2);border-radius:12px"><input type="checkbox" id="fcNf" style="width:22px;height:22px;margin:0 10px 0 0" '+(FNF===comChave(c)?'checked':'')+' onchange="FNF=this.checked?comChave(comAt('+i+')):\'\'">🧾 Emitir nota fiscal desta conta</label>':'')+'<div class="sec">Forma de pagamento</div>';
   ((D.cfg.cartao_tipo&&D.cfg.dividir)?[['credito','Crédito','💳'],['debito','Débito','💳']]:[['cartao','Cartão','💳']]).concat([['pix','Pix','▦'],['dinheiro','Dinheiro','💵']]).forEach(function(f){ h+=fechaOpc(i,f[0],f[2],f[1],'Pagou agora'); });   /* (250) crédito e débito separados também aqui (exige Worker 250) */
   if(D.cfg.dividir) h+='<button type="button" class="pgop" onclick="fechaDividir('+i+')"><span class="ic">🔀</span><span class="n"><b>Dividir o pagamento</b><small>Parte no cartão, parte no Pix ou em dinheiro</small></span><span class="ch">›</span></button>';
   if(D.cfg.dividir&&c.total>0) h+='<button type="button" class="pgop" onclick="rcAbrir('+i+')"><span class="ic">👥</span><span class="n"><b>Rachar a conta</b><small>Por igual ou cada um paga os seus itens</small></span><span class="ch">›</span></button>';
@@ -3571,11 +3579,13 @@ function fechaFazer(i,forma,partes,cartao){
     return;
   }
   var bOk=$('dvOk'); if(bOk){ bOk.disabled=true; bOk.textContent='Fechando…'; }
+  var comNf=nfaPode()&&forma!=='marcar'&&FNF===comChave(c), nfIds=(c.pedidos||[]).map(function(p){ return p.id; }), nfNum=c.num;
   api('/painel/atend-fechar',{mesa:c.mesa,joia:c.joia,conta:c.conta||'',juntas:jun,esperado:esp,forma:forma,tef:pj&&!partes?pj.tef:undefined,cartao:cartao||undefined,partes:partes?partes.map(function(pt){ return {f:pt.f,v:pt.v}; }):undefined}).then(function(r){
     if(r.ok){ _ab=0; fecha(); delete POS.fech[pk]; rcTira(comChave(c)); if(c.juntas){ c.keys.forEach(rcTira); JT=null; VJ=null; } pendTira(); pyReg(true);
       /* conta fechada: valor grande + forma de pagamento; a tela fica até tocar em NOVO PEDIDO */
       var FP={pix:'▦ Pix',cartao:'💳 Cartão',credito:'💳 Crédito',debito:'💳 Débito',dinheiro:'💵 Dinheiro',marcar:'📒 Marcado na conta',cartao_cliente:'💳 Cliente Crédito'};
       if(forma==='misto') FP.misto='🔀 '+(partes||[]).map(function(pt){ return FP[pt.f].replace(/^\S+ /,'')+' '+brl(pt.v); }).join(' + ');
+      if(comNf){ FNF=''; if(COM.avulso||COM.mesa||COM.joia) zeraComanda(); aba(balcaoTela()?'com':'ped'); carregaCom(); toast('Conta fechada · '+brl(r.total)); nfaDaVenda(nfIds,nfNum); return; }
       if(window.LiveApp){ LiveApp.comemorar({titulo:forma==='marcar'?'Marcado na conta!':'Conta fechada!',valor:brl(r.total),forma:FP[forma]||'',sub:c.juntas?c.tit:forma==='marcar'?(c.nome||'Cliente'):(ehSMM(c.mesa)?smTit(c.mesa):c.avulso||ehBalM(c.mesa)?'Cliente Balcão':(c.mesa?'Mesa '+c.mesa:'')),botao:{texto:balcaoTela()?'VOLTAR ÀS COMANDAS':'NOVO PEDIDO',acao:function(){ if(COM.avulso||COM.mesa||COM.joia) zeraComanda(); aba(balcaoTela()?'com':'ped'); }}}); carregaCom(); return; } else toast(forma==='marcar'?'Marcado na conta de '+(c.nome||'cliente')+' · '+brl(r.total):'Conta fechada · '+brl(r.total)); carregaCom(); return; }
     pyReg(false,r._h===0?'Sem rede.':r.mensagem);
     if(r._h===401){ pyFecha(); mostraLogin('Entre de novo.'); return; } if(bOk){ bOk.disabled=false; bOk.textContent='Confirmar'; dvConta(); } var rcB=$('rcOk'); if(rcB) rcB.disabled=false;
