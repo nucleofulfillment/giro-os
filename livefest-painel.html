@@ -206,8 +206,13 @@ function pagina(){
   var l=linkCasa(), ev=D.eventos.filter(function(e){ return e.pub&&e.fim>=hoje(); });
   var h='<div class="tit"><h1>Minha página</h1><p>Só os seus eventos, com a sua marca. Mande no Instagram, no WhatsApp ou na bio.</p></div><div class="cx"><h2>Agenda da casa</h2><div class="link"><span>'+esc(l)+'</span><button class="btn sm" onclick="copiar(\''+esc(l)+'\')">Copiar</button><a class="btn sm pri" href="'+esc(l)+'" target="_blank" rel="noopener">Abrir</a></div><p class="info" style="margin:10px 0 0">Quando o endereço livefest.com.br estiver no ar, ele passa a ser livefest.com.br/'+esc(D.slug||D.cli)+'.</p></div>';
   h+='<div class="cx"><h2>Link de cada evento</h2>'+(ev.length?ev.map(function(e){ var le=linkEv(e); return '<div class="vd"><div>'+esc(e.nome)+'<small>'+esc(le)+'</small></div><button class="btn sm" onclick="copiar(\''+esc(le)+'\')">Copiar</button></div>'; }).join(''):'<p class="info" style="margin:0">Publique um evento para ter o link dele.</p>')+'</div>';
+  /* (452) tema da página da casa: só grava no Salvar */
+  if(TM===null) TM=D.tema||'';
+  h+='<div class="cx"><h2>Tema da sua página</h2><div style="display:flex;gap:8px;flex-wrap:wrap">'+[['','📱 Do celular'],['claro','☀️ Claro'],['escuro','🌙 Escuro']].map(function(o){ return '<button class="btn sm'+(TM===o[0]?' pri':'')+'" onclick="TM=\''+o[0]+'\';pagina()">'+o[1]+'</button>'; }).join('')+'</div><p class="info" style="margin:10px 0">Vale para a Agenda e a página do evento no link da sua casa. A abertura com vídeo é sempre escura. Quem trocar no próprio celular continua vendo o que escolheu.</p><button class="btn pri" id="tmB" onclick="temaSalva()"'+(TM===(D.tema||'')?' disabled':'')+'>Salvar</button></div>';
   el('app').innerHTML=h;
 }
+var TM=null;
+function temaSalva(){ var b=el('tmB'); b.disabled=true; api('/painel/fest-tema',{tema:TM}).then(function(d){ if(!d||!d.ok){ b.disabled=false; toast((d&&d.mensagem)||'Não salvou.'); return; } D.tema=d.tema||''; TM=D.tema; pagina(); toast('Tema salvo'); }).catch(function(){ b.disabled=false; toast('Não salvou.'); }); }
 function abre(id,aba){ EV=D.eventos.filter(function(e){ return e.id===id; })[0]; ABA=aba||'dados'; pinta(); scrollTo(0,0); }
 function folha(h){ var f=document.createElement('div'); f.className='fundo'; f.id='fd'; f.innerHTML='<div class="folha">'+h+'</div>'; f.onclick=function(e){ if(e.target===f) fecha(); }; document.body.appendChild(f); datasVazias(); }
 function fecha(){ var f=el('fd'); if(f) f.remove(); }
