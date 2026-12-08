@@ -519,7 +519,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
   </div>
 
   <!-- COMANDAS -->
-  <div id="v-com" class="main hide"><h2 id="comH">Comandas abertas</h2><button type="button" class="bt s lcBt hide" style="width:100%;margin:0 0 10px" onclick="lcAbrir()">💳 Lançar cartão</button><div id="rap" class="hide"><div id="rapBx"><label>Comanda<input class="inp" id="rapC" inputmode="numeric" maxlength="8" autocomplete="off" enterkeyhint="go" onkeydown="if(event.key==='Enter'){ event.preventDefault(); rapAbre('c'); }"></label><button class="bt" type="button" onclick="rapAbre('c')">Abrir</button></div><div><label>Mesa<input class="inp" id="rapM" inputmode="numeric" maxlength="8" autocomplete="off" enterkeyhint="go" onkeydown="if(event.key==='Enter'){ event.preventDefault(); rapAbre('m'); }"></label><button class="bt" type="button" onclick="rapAbre('m')">Abrir</button></div></div><div class="er" id="rapErr"></div><button id="comBipBt" class="bt g praia hide" style="width:100%;margin:0 0 10px;display:flex;align-items:center;justify-content:center;gap:10px" onclick="comBipar()"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><rect x="2" y="5" width="2" height="14" rx=".5"/><rect x="5.5" y="5" width="1" height="14"/><rect x="8" y="5" width="2.5" height="14" rx=".5"/><rect x="12" y="5" width="1" height="14"/><rect x="14.5" y="5" width="2" height="14" rx=".5"/><rect x="18" y="5" width="1" height="14"/><rect x="20" y="5" width="2" height="14" rx=".5"/></svg>Bipar pedido</button><input class="inp" id="bPed" placeholder="🔎 Buscar por nome ou número do cliente…" oninput="achaPed()" onkeydown="if(event.key==='Enter'){ var cE=comPorPedido(this.value); if(cE&&PRAIA&&(cE.geo||(cE.foto&&cE.foto.k))){ event.preventDefault(); entAbreC(cE); } }" autocomplete="off" style="margin-bottom:12px"><div id="lCom"></div><div id="vendas" class="hide"></div></div>
+  <div id="v-com" class="main hide"><h2 id="comH">Comandas abertas</h2><div id="comTopo" style="display:flex;gap:8px"><button type="button" class="bt s lcBt hide" style="flex:1;width:auto;margin:0 0 10px" onclick="lcAbrir()">💳 Lançar cartão</button><button id="comBipBt" class="bt s praia hide" style="flex:1;width:auto;margin:0 0 10px;display:flex;align-items:center;justify-content:center;gap:10px" onclick="comBipar()"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><rect x="2" y="5" width="2" height="14" rx=".5"/><rect x="5.5" y="5" width="1" height="14"/><rect x="8" y="5" width="2.5" height="14" rx=".5"/><rect x="12" y="5" width="1" height="14"/><rect x="14.5" y="5" width="2" height="14" rx=".5"/><rect x="18" y="5" width="1" height="14"/><rect x="20" y="5" width="2" height="14" rx=".5"/></svg>Bipar pedido</button></div><div id="rap" class="hide"><div id="rapBx"><label>Comanda<input class="inp" id="rapC" inputmode="numeric" maxlength="8" autocomplete="off" enterkeyhint="go" onkeydown="if(event.key==='Enter'){ event.preventDefault(); rapAbre('c'); }"></label><button class="bt" type="button" onclick="rapAbre('c')">Abrir</button></div><div><label>Mesa<input class="inp" id="rapM" inputmode="numeric" maxlength="8" autocomplete="off" enterkeyhint="go" onkeydown="if(event.key==='Enter'){ event.preventDefault(); rapAbre('m'); }"></label><button class="bt" type="button" onclick="rapAbre('m')">Abrir</button></div></div><div class="er" id="rapErr"></div><input class="inp" id="bPed" placeholder="🔎 Buscar por nome ou número do cliente…" oninput="achaPed()" onkeydown="if(event.key==='Enter'){ var cE=comPorPedido(this.value); if(cE&&PRAIA&&(cE.geo||(cE.foto&&cE.foto.k))){ event.preventDefault(); entAbreC(cE); } }" autocomplete="off" style="margin-bottom:12px"><div id="lCom"></div><div id="vendas" class="hide"></div></div>
 
   <!-- CLIENTES -->
   <div id="v-soc" class="main hide">
@@ -3432,6 +3432,20 @@ function loteResolve(entregou){
     lotePegar(x.corpo);
   });
 }
+/* (ATEND-122) entrega paga como card pequeno, igual às contas. O pedido aberto acompanha a lista pela chave (a posição muda quando a lista atualiza). */
+var ENTD=null;
+function entTile(c,i){
+  var p=c.pedidos[0], mesa=c.mesa&&!ehSMM(c.mesa)&&!ehBalM(c.mesa), g=PRAIA&&c.geo&&GEO.pos?geoM(geoDist(GEO.pos,c.geo)):'';
+  var tipo=c.misto?(c.parte==='B'?'Bebida':'Comida'):c.ap?'AP':mesa?'Mesa':'Pedido', num=c.ap?c.ap:mesa?c.mesa:'#'+(c.cod||plab(p));
+  return '<button type="button" class="ct" id="cm'+i+'" style="border:2px solid #16A34A" onclick="entDet('+i+')"><small>'+esc(tipo)+'</small><b>'+esc(num)+'</b><span class="v" style="color:#16A34A">PAGO</span><em>'+hrBR(p.criado)+(g?' · 📍 '+g:'')+'</em>'+(c.joia&&c.nome?'<em>'+esc(c.nome)+'</em>':'')+'</button>';
+}
+function entDet(i){ var c=COMS[i]; if(!c) return; ENTD=loteChave(c); entDetPinta(i); }
+function entDetPinta(i){ folha('Para entregar','<div id="entDetBx">'+entregaCard(COMS[i],i).replace(' id="cm'+i+'"','')+'</div>',''); }
+function entDetRepinta(){
+  if(!$('entDetBx')||$('sh').style.display!=='flex') return;
+  var n=-1; COMS.forEach(function(c,i){ if(c.pago&&loteChave(c)===ENTD) n=i; });
+  if(n<0) fecha(); else entDetPinta(n);
+}
 function entregaCard(c,i){
   if(c.ent) return entLinha(c,i);
   var p=c.pedidos[0], onde=c.ap?'AP '+esc(c.ap)+(c.torre?' · Torre '+esc(c.torre):'')+(c.nome?' · '+esc(c.nome):''):comTit(c)+(c.joia?(c.mesa?' · ':'')+pill(c.joia):'');
@@ -3461,12 +3475,14 @@ function comPinta(d){ if(REM.pend||(d&&d.velho)) return; if(d&&d.ok) TIRA=d.tira
       if(pagos.length) h+='<div class="sec" style="margin:0 0 8px">Para entregar · '+pagos.length+'</div>';
       if(loteOn()&&pagos.length) h+=loteTopo();
     }
-    var emCards=!PRAIA&&!novoV; $('rap').classList.toggle('hide',!emCards); $('v-com').classList.toggle('cards',emCards&&!cobraHora()); var bp0=$('bPed'); if(emCards&&bp0.parentNode!==$('rap')) $('rap').appendChild(bp0); else if(!emCards&&bp0.parentNode===$('rap')) $('lCom').parentNode.insertBefore(bp0,$('lCom')); if(!emCards) $('rapErr').textContent='';
+    var emCards=!novoV;   /* (ATEND-122) praia também */ $('rap').classList.toggle('hide',!emCards); $('v-com').classList.toggle('cards',emCards&&!cobraHora()); var bp0=$('bPed'); if(emCards&&bp0.parentNode!==$('rap')) $('rap').appendChild(bp0); else if(!emCards&&bp0.parentNode===$('rap')) $('lCom').parentNode.insertBefore(bp0,$('lCom')); if(!emCards) $('rapErr').textContent='';
     /* (ATEND-89) todas as lojas: contas abertas em cards pequenos; tocar abre a mesma tela de conta (itens, remover, imprimir, fechar) */
-    COMS.forEach(function(c,i){ if(c.pago&&(!novoV||COMV==='ped')) h+=entregaCard(c,i); });
+    if(novoV){ COMS.forEach(function(c,i){ if(c.pago&&COMV==='ped') h+=entregaCard(c,i); }); }
+    else if(pagos.length) h=h.replace('<div class="sec" style="margin:0 0 8px">Para entregar · '+pagos.length+'</div>','')+'<div class="cmw"><div class="sec">Para entregar · '+pagos.length+'</div><div class="cmg">'+COMS.map(function(c,i){ return c.pago?(c.ent?'':entTile(c,i)):''; }).join('')+'</div></div>';
     if(!novoV||COMV==='contas') h+=comGrupos(); $('lCom').classList.toggle('largo',PRAIA);
     var bpd=$('bPed'); if(bpd) bpd.style.display=novoV?'none':'';   /* na tela nova a busca é o campo abaixo dos botões */
     $('lCom').innerHTML=novoV?h:(cobraHora()&&!PRAIA&&!pagos.length)?(h?'<div class="sec" style="margin-top:22px">Comandas ainda abertas</div>'+h:''):(h||'<p style="color:var(--mu2)">Nenhuma comanda aberta agora.</p>'); achaPed(); loteBarra(pagos);
+    entDetRepinta();
     var ln2=$('loteNum'); if(ln2){ ln2.value=lnV; if(lnF) ln2.focus(); if(novoV) comFiltra(); }   /* (239) cobrar na hora: só mostra se ainda houver alguma aberta */
   }
 function achaPed(){
