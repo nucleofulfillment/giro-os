@@ -594,7 +594,7 @@ function nfaCarrega(){ api('/painel/nfce/pedidos').then(function(d){ if(!nfaAber
 function nfaDocFmt(d){ d=String(d||''); return d.length===11?d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4'):(d.length===14?d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'):d); }
 function nfaPinta(foco){
   var q=String(NFA.q||'').toLowerCase().trim(), qd=q.replace(/\D/g,''), bs='border:1px solid var(--b2);background:var(--s3);color:var(--tx);border-radius:10px;padding:9px 12px;font-weight:700;font-size:13px;cursor:pointer', bp='border:0;background:var(--grad);color:#fff;border-radius:10px;padding:9px 12px;font-weight:800;font-size:13px;cursor:pointer', n=0;
-  var h=NFA.so?'<div style="font-size:14px;font-weight:800;color:#15803d">Conta fechada ✓ Nota desta venda:</div><button type="button" style="'+bs+';margin-top:8px" onclick="NFA.so=null;nfaPinta()">Ver todas as notas de hoje</button>':'<input class="inp" id="nfaQ" placeholder="🔎 Buscar pelo número do pedido ou nome" autocomplete="off" value="'+esc(NFA.q||'')+'" oninput="NFA.q=this.value;nfaPinta(1)">'+(NFA.prod?'':'<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:#b45309">Ambiente de teste: as notas saem sem valor fiscal.</div>');
+  var h=NFA.so?'<div style="font-size:14px;font-weight:800;color:#15803d">'+(NFA.so.voltar?'Parte recebida ✓ Nota desta pessoa:':'Conta fechada ✓ Nota desta venda:')+'</div>'+(NFA.so.voltar?'<button type="button" style="'+bp+';margin:8px 8px 0 0" onclick="nfaVoltaRacha()">Continuar a divisão ›</button>':'')+'<button type="button" style="'+bs+';margin-top:8px" onclick="NFA.so=null;nfaPinta()">Ver todas as notas de hoje</button>':'<input class="inp" id="nfaQ" placeholder="🔎 Buscar pelo número do pedido ou nome" autocomplete="off" value="'+esc(NFA.q||'')+'" oninput="NFA.q=this.value;nfaPinta(1)">'+(NFA.prod?'':'<div style="margin-top:8px;font-size:12.5px;font-weight:700;color:#b45309">Ambiente de teste: as notas saem sem valor fiscal.</div>');
   NFA.l.forEach(function(p,i){
     if(!nfaDessa(p)) return;
     if(q&&!(String(p.num).indexOf(q)===0||String(p.nome||'').toLowerCase().indexOf(q)>=0||(qd.length>=3&&String(p.doc||'').indexOf(qd)>=0))) return; n++;
@@ -1570,7 +1570,7 @@ function rcUnidades(c){
   var o=[];
   c.pedidos.forEach(function(p){
     var ls=[], soma=0, tp=Math.round(Number(p.total)*100);
-    (p.l||[]).forEach(function(l,j){ var q=Math.max(1,Math.round(Number(l.qty)||1)), un=Math.round((Number(l.unit)||0)*100); for(var x=0;x<q;x++){ ls.push({k:p.num+'-'+(p.sub||0)+'-'+j+'-'+x,n:l.nome+(l.tam?' ('+l.tam+')':''),b:un}); soma+=un; } });
+    (p.l||[]).forEach(function(l,j){ var tem=Number(l.qty)||1, q=Math.max(1,Math.round(tem)), qd=tem/q, un=Math.round((Number(l.unit)||0)*100*qd); for(var x=0;x<q;x++){ ls.push({k:p.num+'-'+(p.sub||0)+'-'+j+'-'+x,n:l.nome+(l.tam?' ('+l.tam+')':'')+(tem<0.999?' · resta '+String(Math.round(tem*100)/100).replace('.',','):''),b:un,id:p.id,j:j,qtd:qd,nome:l.nome}); soma+=un; } });
     if(!ls.length||!soma){ o.push({k:p.num+'-'+(p.sub||0),n:String(p.itens||'Pedido #'+plab(p)),v:tp}); return; }
     var ac=0; ls.forEach(function(u,x){ u.v=x===ls.length-1?tp-ac:Math.round(u.b*tp/soma); ac+=u.v; o.push(u); });
   });
@@ -1583,7 +1583,7 @@ function rcPartes(c,r){
   rcUnidades(c).forEach(function(u){
     var n=dv[u.k]||1; if(n<2){ o.push(u); return; }
     var b=Math.floor(u.v/n), r=u.v-b*n;
-    for(var i=0;i<n;i++) o.push({k:u.k+'/'+(i+1)+'de'+n,n:u.n,v:b+(i<r?1:0),pai:u.k,i:i+1,de:n,tot:u.v});
+    for(var i=0;i<n;i++) o.push({k:u.k+'/'+(i+1)+'de'+n,n:u.n,v:b+(i<r?1:0),pai:u.k,i:i+1,de:n,tot:u.v,id:u.id,j:u.j,qtd:u.qtd/n,nome:u.nome});
   });
   return o;
 }
@@ -1647,7 +1647,7 @@ function rcPinta(){
     var vs=rcIguais(), falta=0;
     h+='<div style="display:flex;align-items:center;gap:10px;margin:0 0 10px"><b style="flex:1">Quantas pessoas?</b><button class="bt s" type="button" style="width:52px;margin:0" onclick="rcN(-1)">−</button><b style="font-size:24px;min-width:34px;text-align:center">'+RC.n+'</b><button class="bt s" type="button" style="width:52px;margin:0" onclick="rcN(1)">+</button></div>';
     vs.forEach(function(v,k){ if(!RC.f[k]) falta+=v; h+='<div class="dvp"><div class="dvh"><span>PESSOA '+(k+1)+'</span><b style="font-size:17px">'+brl(v/100)+'</b></div>'+rcBotoes(RC.f[k],'rcForma('+k+',')+'</div>'; });
-    h+='<p style="font-size:13px;font-weight:700;color:var(--mu2);margin:8px 0 0">'+(falta?'Marque a forma de cada pessoa conforme for pagando. Falta '+brl(falta/100)+'.':'Todos marcados ✓')+'</p>';
+    h+='<p style="font-size:13px;font-weight:700;color:var(--mu2);margin:8px 0 0">'+(falta?'Marque a forma de cada pessoa conforme for pagando. Falta '+brl(falta/100)+'.':'Todos marcados ✓')+'</p>'+(rcSep(c)?'<p style="font-size:12.5px;color:var(--mu2);margin:6px 0 0">Aqui sai uma nota só. Para uma nota por pessoa, volte e use Por itens.</p>':'');
     pe=fecharBt(!falta);
   } else {
     var us=rcPartes(c), foi={}, sv=0, resta=0;
@@ -1655,10 +1655,21 @@ function rcPinta(){
     RC.pagos.forEach(function(p,k){ h+='<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--b2)"><span style="flex:1;font-weight:800;color:#16A34A">✓ Pessoa '+(k+1)+' · '+esc(rcFormaNm(p.f))+'</span><b>'+brl(p.v/100)+'</b><button type="button" onclick="rcDesfaz('+k+')" title="Desfazer" style="border:0;background:var(--s3);border-radius:8px;width:32px;height:32px;font-weight:800">×</button></div>'; });
     var livres=us.filter(function(u){ return !foi[u.k]; });
     livres.forEach(function(u){ resta+=u.v; if(RC.sel[u.k]) sv+=u.v; });
+    var sep=rcSep(c);
+    if(sep) (RC.hist||[]).forEach(function(p,k){ h+='<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--b2)"><span style="flex:1;font-weight:800;color:#16A34A">✓ Pessoa '+(k+1)+' · '+esc(rcFormaNm(p.f))+' · recebido</span><b>'+brl(p.v)+'</b></div>'; });
     h+=rcLinhas(livres);
     if(livres.length){
+      if(sep){
+        var np=(RC.hist||[]).length+1;
+        h=h.replace('</div>','</div><p style="margin:0 0 8px;font-weight:700;color:var(--mu2)">Marque os itens da pessoa '+np+'. Falta pagar '+brl(resta/100)+'. Para pagar só um pedaço, toque em Dividir.</p>')+'<button type="button" class="bt s" style="margin:2px 0 10px" onclick="rcTudo()">Marcar tudo o que falta</button><div class="dvp"><div class="dvh"><span>PESSOA '+np+' PAGA</span><b style="font-size:19px;color:var(--pri)">'+brl(sv/100)+'</b></div>'+rcBotoes(RC.forma,'rcQual(')+'</div>'
+          +'<label style="display:flex;align-items:center;font-weight:800;font-size:15px;margin:10px 0 0;padding:12px;border:1px solid var(--b2);border-radius:12px"><input type="checkbox" id="rcNf" style="width:22px;height:22px;margin:0 10px 0 0" '+(RC.nf?'checked':'')+' onchange="RC.nf=this.checked;rcPinta()">🧾 Emitir nota para esta pessoa</label>'
+          +(RC.nf?'<label class="dsl" for="rcDocI">CPF ou CNPJ na nota (opcional)</label><input class="inp" id="rcDocI" inputmode="numeric" maxlength="18" autocomplete="off" placeholder="Em branco: sem documento" value="'+esc(RC.doc||'')+'" oninput="RC.doc=this.value">':'')
+          +'<p style="font-size:12.5px;color:var(--mu2);margin:8px 0 0">Ao confirmar, esses itens já saem da conta como pagos.</p>';
+        pe='<button class="bt" type="button" id="rcPg" style="margin:0" onclick="rcPagaSep()"'+(sv&&RC.forma&&!RCENV?'':' disabled')+'>'+(RCENV?'Salvando…':'Confirmar pagamento · '+brl(sv/100))+'</button>';
+      } else {
       h=h.replace('</div>','</div><p style="margin:0 0 8px;font-weight:700;color:var(--mu2)">Marque os itens da pessoa '+(RC.pagos.length+1)+'. Falta pagar '+brl(resta/100)+'. Para pagar só um pedaço, toque em Dividir.</p>')+'<button type="button" class="bt s" style="margin:2px 0 10px" onclick="rcTudo()">Marcar tudo o que falta</button><div class="dvp"><div class="dvh"><span>PESSOA '+(RC.pagos.length+1)+' PAGA</span><b style="font-size:19px;color:var(--pri)">'+brl(sv/100)+'</b></div>'+rcBotoes(RC.forma,'rcQual(')+'</div>';
       pe='<button class="bt" type="button" id="rcPg" style="margin:0" onclick="rcPaga()"'+(sv&&RC.forma?'':' disabled')+'>Confirmar pagamento · '+brl(sv/100)+'</button>';
+      }
     } else { h+='<p style="font-weight:800;color:#16A34A;margin:10px 0 0">Todos os itens pagos ✓</p>'; pe=fecharBt(true); }
   }
   h+='<div class="er" id="fcErr"></div>';
@@ -1673,6 +1684,35 @@ function rcMarca(k){ if(RC.sel[k]) delete RC.sel[k]; else RC.sel[k]=1; rcPinta()
 function rcTudo(){ var foi={}; RC.pagos.forEach(function(p){ p.u.forEach(function(x){ foi[x]=1; }); }); var c=comAt(comIdx(RC.k)); if(!c) return; rcPartes(c).forEach(function(u){ if(!foi[u.k]) RC.sel[u.k]=1; }); rcPinta(); }
 function rcQual(f){ RC.forma=f; rcPinta(); }
 function rcPaga(){ var c=comAt(comIdx(RC.k)); if(!c||!RC.forma) return; var v=0, ks=[]; rcPartes(c).forEach(function(u){ if(RC.sel[u.k]){ v+=u.v; ks.push(u.k); } }); if(!ks.length) return; RC.pagos.push({u:ks,v:v,f:RC.forma}); RC.sel={}; RC.forma=''; $('shB').scrollTop=0; rcPinta(); }
+/* (ATEND-127) NOTA POR PESSOA (Worker 462): em loja com nota fiscal, cada pessoa do Por itens vira uma venda na hora.
+   Nas outras lojas, em contas juntas ou sem itens detalhados, o Rachar continua como antes (uma venda só no fim) */
+var RCENV=0;
+function rcSep(c){ return nfaPode()&&!!c&&!c.juntas&&c.pedidos.length>0&&c.pedidos.every(function(p){ return p.id&&p.l&&p.l.length; }); }
+function rcPagaSep(){
+  var k=RC.k, c=comAt(comIdx(k)); if(!c||!RC.forma||RCENV||remEspera()) return;
+  var us=rcPartes(c).filter(function(u){ return RC.sel[u.k]; }); if(!us.length) return;
+  var nf=!!RC.nf, doc=String(RC.doc||'').replace(/\D/g,''), forma=RC.forma, er=$('fcErr');
+  if(nf&&doc&&doc.length!==11&&doc.length!==14){ er.textContent='O CPF tem 11 números e o CNPJ tem 14. Confira o documento da nota.'; return; }
+  var tirou={}; us.forEach(function(u){ if(u.pai) tirou[u.pai]=(tirou[u.pai]||0)+1; });
+  var linhas=us.map(function(u){ return {id:u.id,j:u.j,nome:u.nome,qtd:u.qtd,v:u.v/100,resto:u.pai?u.de-tirou[u.pai]:0}; });
+  var hist=(RC.hist||[]).slice(); RCENV=1; rcPinta();
+  api('/painel/atend-parte-fechar',{mesa:c.mesa,joia:c.joia,conta:c.conta||'',forma:forma,esperado:c.total,linhas:linhas}).then(function(r){
+    if(r._h===401){ RCENV=0; mostraLogin('Entre de novo.'); return; }
+    if(!r.ok){ RCENV=0; var msg=r.erro==='rota_nao_encontrada'?'Publique o Worker 462 para separar as notas.':r._h===0?'Sem rede. Confira a conta antes de tentar de novo.':(r.mensagem||'Não consegui receber.'); var volta=function(){ var i=comIdx(k); if(i<0){ fecha(); toast(msg); return; } rcAbrir(i); $('fcErr').textContent=msg; }; comBusca().then(function(d){ if(d&&d.ok) comPinta(d); volta(); },volta); return; }
+    hist.push({v:r.total,f:forma}); rcTira(k);
+    var fim=function(d){
+      RCENV=0; if(d&&d.ok) comPinta(d);
+      var i=r.fechou?-1:comIdx(k), x=i>=0?comAt(i):null;
+      if(x){ var g={k:k,id:rcId(x),t:Date.now(),tot:x.total,modo:'itens',n:2,f:[],pagos:[],sel:{},forma:'',div:{},hist:hist}; (r.restos||[]).forEach(function(z){ g.div[z.num+'-'+z.sub+'-'+z.j+'-0']=z.n; }); rcTodos()[k]=g; rcGrava(); }
+      else { if(COM.avulso||COM.mesa||COM.joia) zeraComanda(); aba(balcaoTela()?'com':'ped'); }
+      toast(x?'Recebido '+brl(r.total)+' · falta '+brl(x.total):'Conta fechada · '+brl(r.total));
+      if(nf){ nfaDaVenda(r.ids,r.num,doc); NFA.so.voltar=x?k:''; return; }
+      if(x) rcAbrir(i); else fecha();
+    };
+    comBusca().then(fim,function(){ fim(null); });
+  });
+}
+function nfaVoltaRacha(){ var i=comIdx(NFA.so&&NFA.so.voltar); NFA.so=null; if(i<0){ fecha(); return; } rcAbrir(i); }
 function rcDesfaz(k){ RC.pagos.splice(k,1); rcPinta(); }
 function rcFecha(){
   var i=comIdx(RC.k), c=comAt(i); if(!c){ fecha(); toast('Essa conta não está mais aberta.'); return; }
