@@ -864,6 +864,7 @@ function corAv(t){ var h=0; String(t||'').split('').forEach(function(ch){ h=(h*3
 function planoNome(id){ var p=(PLANOS||[]).filter(function(x){ return x.id===id; })[0]; return p?p.nome:''; }
 function diasEntre(iso){ return Math.round((new Date(hojeIso()+'T12:00:00')-new Date(String(iso).slice(0,10)+'T12:00:00'))/864e5); }
 /* situação do cliente: desativado, em atraso (fatura vencida em aberto), em teste ou ativo */
+function licDe(c){ return Number(c.lic_total)||0; }
 function mensDe(c){ return Number(c.mens_efetiva!=null?c.mens_efetiva:c.mensalidade_centavos)||0; }
 function emImplantacao(c){ return !!(c.cob&&c.cob.prod==='aguardando'); }
 function situacao(c){
@@ -896,7 +897,7 @@ function desenharClientes(){
       return '<tr onclick="abrirCliente(\''+esc(c.id)+'\')"><td><div class="hx-nm"><span class="a" style="background:'+(c.ativo?corAv(c.nome):'#8A8A92')+'">'+esc((c.nome||'?').charAt(0).toUpperCase())+'</span><div><b>'+esc(c.nome)+'</b><small>'+(c.slug?'livefood.tec.br/'+esc(c.slug):esc(c.id))+(c.piloto?' · cliente-base':'')+'</small></div></div></td>'+
         '<td class="hx-esconde">'+(pn?'<span class="st in">'+esc(pn)+'</span>':'<span class="hx-mu">Manual</span>')+'</td>'+
         '<td><span class="st '+x.s.cls+'">'+x.s.txt+'</span></td>'+
-        '<td class="hx-esconde hx-num">'+(mensDe(c)?reais(mensDe(c)):'<span class="hx-mu">'+(c.cob&&c.cob.junta==='membro'?'no grupo':'—')+'</span>')+'</td>'+
+        '<td class="hx-esconde hx-num">'+(mensDe(c)?reais(mensDe(c)):'<span class="hx-mu">'+(c.cob&&c.cob.junta==='membro'?'no grupo':'—')+'</span>')+(licDe(c)?'<br><span class="hx-mu">+ '+reais(licDe(c))+' licença</span>':'')+'</td>'+
         '<td class="hx-esconde">dia '+(c.dia_venc||10)+'</td>'+
         '<td class="hx-esconde"><b>'+(c.equipe||0)+'</b> na equipe<br><span class="hx-mu">'+(c.motoristas_ativos||0)+' motorista'+((c.motoristas_ativos||0)===1?'':'s')+'</span></td>'+
         '<td><div class="hx-ac"><button class="hx-bt lin pq" onclick="event.stopPropagation();abrirCliente(\''+esc(c.id)+'\')">Abrir ›</button>'+(c.piloto?'':'<button class="hx-bt lin pq" style="color:#DC2626" title="Excluir cliente" aria-label="Excluir '+esc(c.nome)+'" onclick="event.stopPropagation();excluirCliente(\''+esc(c.id)+'\')">🗑 Excluir</button>')+'</div></td></tr>'; }).join('')+
@@ -907,8 +908,8 @@ function desenharClientes(){
 }
 /* exportar a lista de clientes para planilha (CSV) */
 function exportarClientes(){
-  var linhas=[['Cliente','Endereço','Plano','Situação','Mensalidade','Vencimento (dia)','Equipe','Motoristas']];
-  CLIENTES.forEach(function(c){ linhas.push([c.nome,c.slug?'livefood.tec.br/'+c.slug:'',planoNome(c.plano_id)||'Manual',situacao(c).txt,(mensDe(c)/100).toFixed(2).replace('.',','),c.dia_venc||10,c.equipe||0,c.motoristas_ativos||0]); });
+  var linhas=[['Cliente','Endereço','Plano','Situação','Mensalidade','Licença maquininhas','Vencimento (dia)','Equipe','Motoristas']];
+  CLIENTES.forEach(function(c){ linhas.push([c.nome,c.slug?'livefood.tec.br/'+c.slug:'',planoNome(c.plano_id)||'Manual',situacao(c).txt,(mensDe(c)/100).toFixed(2).replace('.',','),(licDe(c)/100).toFixed(2).replace('.',','),c.dia_venc||10,c.equipe||0,c.motoristas_ativos||0]); });
   var csv='﻿'+linhas.map(function(l){ return l.map(function(v){ v=String(v==null?'':v); return /[;"\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }).join(';'); }).join('\n');
   var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})); a.download='clientes-livefood-'+hojeIso()+'.csv'; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500);
 }
@@ -990,13 +991,14 @@ function abrirNovoCliente(){
   '<label>Nome da empresa</label><input id="nc-nome">'+
   '<label>Mensalidade (R$)</label><input id="nc-men" inputmode="decimal" placeholder="0,00">'+
   '<div class="linha2"><div><label>Dia do vencimento (1 a 31)</label><input id="nc-dia" inputmode="numeric" maxlength="2" value="10"></div><div></div></div>'+
+  '<div class="linha2"><div><label>Maquininhas (quantidade)</label><input id="nc-licn" inputmode="numeric" maxlength="3" placeholder="0"></div><div><label>Licença por maquininha (R$ por mês)</label><input id="nc-lic" inputmode="decimal" placeholder="0,00"></div></div>'+
   '<div style="margin-top:16px;font-weight:800">Dono (acesso ao painel)</div>'+
   '<label>Nome do dono</label><input id="nc-dn"><label>E-mail do dono</label><input id="nc-de" type="email"><label>Celular do dono com DDD (recebe o código de entrada)</label><input id="nc-dt" inputmode="tel" placeholder="47 99999-9999"><label>Senha inicial (mínimo 8 caracteres)</label><input id="nc-ds" type="text" autocomplete="off">'+
   '<div class="erro" id="nc-erro"></div><div class="acoes"><button class="btn" onclick="fechar()">Cancelar</button><button class="btn pri" id="nc-btn" onclick="salvarNovoCliente()">Criar cliente</button></div>');
 }
 function salvarNovoCliente(){
   var nome=el('nc-nome').value.trim(); if(!nome){el('nc-erro').textContent='Informe o nome da empresa.';return;}
-  var corpo={nome:nome,mensalidade_centavos:paraCentavos(el('nc-men').value),dia_venc:parseInt(el('nc-dia').value,10)||10,dono:{nome:el('nc-dn').value.trim(),email:el('nc-de').value.trim(),telefone:el('nc-dt').value.trim(),senha:el('nc-ds').value}};
+  var corpo={nome:nome,mensalidade_centavos:paraCentavos(el('nc-men').value),cob:{licn:parseInt(el('nc-licn').value,10)||0,lic:paraCentavos(el('nc-lic').value)},dia_venc:parseInt(el('nc-dia').value,10)||10,dono:{nome:el('nc-dn').value.trim(),email:el('nc-de').value.trim(),telefone:el('nc-dt').value.trim(),senha:el('nc-ds').value}};
   el('nc-btn').disabled=true;el('nc-erro').textContent='';
   chamar('POST','/admin/clientes',corpo).then(function(d){
     if(!d.ok){el('nc-erro').textContent=d.mensagem||'Erro ao criar.';el('nc-btn').disabled=false;return;}
@@ -1141,6 +1143,8 @@ function planoDoCliente(mudou){
 /* ── (ADMIN-COB) aba "Plano e cobrança" ── */
 function cbSec(titulo,dica){ return '<div style="margin-top:22px;padding-top:14px;border-top:1px solid #f1d5d0"><b>'+titulo+'</b></div>'+(dica?'<p class="sub" style="margin:2px 0 6px">'+dica+'</p>':''); }
 function cbMarca(id,marcado,texto,extra){ return '<label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-weight:700"><input type="checkbox" id="'+id+'"'+(marcado?' checked':'')+' style="width:auto;margin:0" '+(extra||'')+'> '+texto+'</label>'; }
+function licTexto(n,v){ return n>0&&v>0?'Licença: '+n+' x '+reais(v)+' = <b>'+reais(n*v)+'</b> por mês, separada na fatura.':'Licença das maquininhas: deixe vazio se a loja não paga.'; }
+function licPrever(){ el('ec-lic-info').innerHTML=licTexto(parseInt(el('ec-licn').value,10)||0,paraCentavos(el('ec-lic').value)); }
 function cbHtml(c){
   var k=c.cob||{}, filhas=CLIENTES.filter(function(x){ return x.grupo===c.id; }), gc=c.grupo_cob||{}, jn=gc.modo==='junta';
   var men=c.plano_id?(k.mens!=null?(k.mens/100).toFixed(2).replace('.',','):''):deCentavos(c.mensalidade_centavos);
@@ -1149,6 +1153,8 @@ function cbHtml(c){
   cbSec('Quanto e quando')+
   '<label>Plano</label><select id="ec-plano" onchange="planoDoCliente(1)"><option value="">Sem plano (valor combinado)</option>'+(PLANOS||[]).map(function(p){return '<option value="'+esc(p.id)+'"'+(c.plano_id===p.id?' selected':'')+'>'+esc(p.nome)+'</option>';}).join('')+'</select><p class="sub" id="ec-plano-info" style="margin:4px 0 0"></p>'+
   '<div class="linha2"><div><label>Mensalidade (R$)</label><input id="ec-men" inputmode="decimal" value="'+esc(men)+'"></div><div><label>Dia do vencimento (1 a 31)</label><input id="ec-dia" inputmode="numeric" maxlength="2" value="'+esc(c.dia_venc||10)+'" oninput="stPrever()"></div></div>'+
+  '<div class="linha2"><div><label>Maquininhas (quantidade)</label><input id="ec-licn" inputmode="numeric" maxlength="3" placeholder="0" value="'+esc(k.licn||'')+'" oninput="licPrever()"></div><div><label>Licença por maquininha (R$ por mês)</label><input id="ec-lic" inputmode="decimal" placeholder="0,00" value="'+esc(k.lic?deCentavos(k.lic):'')+'" oninput="licPrever()"></div></div>'+
+  '<p class="sub" id="ec-lic-info" style="margin:4px 0 0">'+licTexto(k.licn,k.lic)+'</p>'+
   '<label>Valor por nota fiscal (R$)</label><input id="ec-nf" inputmode="decimal" placeholder="vazio = não paga" value="'+esc(deCentavosPac(k.nf))+'">'+
   '<p class="sub" style="margin:4px 0 0">Nota fiscal: só para loja que emite pelo LiveFood. A fatura mostra a quantidade e o valor separados da mensalidade.</p>'+
   '<label>CNPJ para a cobrança</label><input id="ec-cnpj" inputmode="numeric" value="'+esc(c.cnpj||'')+'" placeholder="00.000.000/0000-00">'+
@@ -1274,7 +1280,7 @@ function cobTestar(){
 }
 function salvarCliente(id){
   var temPlano=!!el('ec-plano').value, menTx=el('ec-men').value.trim(), tp=el('ec-prodtp').value;
-  var cob={mens:temPlano&&menTx!==''?paraCentavos(menTx):null,nf:paraCentavosPac(el('ec-nf').value),isento:el('ec-isento').checked?1:0,prod:tp==='data'?(el('ec-prod').value||hojeIso()):tp};
+  var cob={mens:temPlano&&menTx!==''?paraCentavos(menTx):null,nf:paraCentavosPac(el('ec-nf').value),licn:parseInt(el('ec-licn').value,10)||0,lic:paraCentavos(el('ec-lic').value),isento:el('ec-isento').checked?1:0,prod:tp==='data'?(el('ec-prod').value||hojeIso()):tp};
   if(el('ec-auto').dataset.mexeu) cob.auto=el('ec-auto').checked?1:0;
   chamar('PATCH','/admin/clientes/'+encodeURIComponent(id),{cob:cob,cnpj:el('ec-cnpj').value.trim(),mensalidade_centavos:temPlano?undefined:paraCentavos(menTx),plano_id:el('ec-plano').value,teste_ate:el('ec-teste').value,slug:el('ec-slug').value.trim(),nome:el('ec-nome').value.trim(),dia_venc:parseInt(el('ec-dia').value,10)||10,livepro:el('ec-lp')&&el('ec-lp').checked?1:0,grupo:el('ec-grupo')?el('ec-grupo').value:undefined,grupo_cob:el('ec-gcmodo')?{modo:el('ec-gcmodo').value,valor_centavos:paraCentavos(el('ec-gcval').value)}:undefined,lp_fluxo:el('ec-lpf')&&el('ec-lpf').checked?1:0,praia:el('ec-praia')&&el('ec-praia').checked?1:0,livebank:el('ec-lb')&&el('ec-lb').checked?1:0,lb_loja:el('ec-lbloja')?el('ec-lbloja').value.trim():undefined,lb_taxas:el('ec-tx-debito')?['debito','credito','parc2_6','parc7_12','pix','voucher'].reduce(function(o,k){ var v=el('ec-tx-'+k).value.trim().replace(',','.'); o[k]=v===''||isNaN(parseFloat(v))?'':parseFloat(v); return o; },{}):undefined}).then(function(d){
     if(!d.ok){el('ec-erro').textContent=d.mensagem||d.erro||'Erro ao salvar.';return;}
@@ -1957,7 +1963,7 @@ function cdAba(k){ CD_ABA=k; document.querySelectorAll('#cd-abas button').forEac
 function cdFicha(c){
   var s=situacao(c), pn=planoNome(c.plano_id);
   el('cd-ficha').innerHTML='<div class="a" style="background:'+(c.ativo?corAv(c.nome):'#8A8A92')+'">'+esc((c.nome||'?').charAt(0).toUpperCase())+'</div><h2>'+esc(c.nome)+'</h2><div class="hx-mu">'+(c.slug?'<a href="https://livefood.tec.br/'+esc(c.slug)+'" target="_blank" rel="noopener" style="color:inherit">livefood.tec.br/'+esc(c.slug)+'</a>':esc(c.id))+'</div><span class="st '+s.cls+'">'+s.txt+'</span>'+
-    '<dl><div><dt>Plano</dt><dd>'+(pn?esc(pn):'Sem plano (valores manuais)')+'</dd></div><div><dt>Mensalidade</dt><dd>'+reais(mensDe(c))+' · dia '+(c.dia_venc||10)+'</dd></div>'+(c.mens_inicio&&!(c.cob&&c.cob.prod)?'<div><dt>Setup</dt><dd>'+reais(c.setup_centavos)+' em '+(c.setup_parcelas||1)+'x</dd></div><div><dt>Mensalidade começa</dt><dd>'+fmtData(c.mens_inicio)+' · 1ª vence '+fmtData(c.mens_primeiro_venc)+'</dd></div>':'')+'<div><dt>Equipe</dt><dd>'+(c.equipe||0)+' no painel · '+(c.motoristas_ativos||0)+' motorista'+((c.motoristas_ativos||0)===1?'':'s')+'</dd></div><div id="cd-dono-fic"></div></dl>';
+    '<dl><div><dt>Plano</dt><dd>'+(pn?esc(pn):'Sem plano (valores manuais)')+'</dd></div><div><dt>Mensalidade</dt><dd>'+reais(mensDe(c))+' · dia '+(c.dia_venc||10)+'</dd></div>'+(licDe(c)?'<div><dt>Licença maquininhas</dt><dd>'+c.cob.licn+' x '+reais(c.cob.lic)+'</dd></div>':'')+''+(c.mens_inicio&&!(c.cob&&c.cob.prod)?'<div><dt>Setup</dt><dd>'+reais(c.setup_centavos)+' em '+(c.setup_parcelas||1)+'x</dd></div><div><dt>Mensalidade começa</dt><dd>'+fmtData(c.mens_inicio)+' · 1ª vence '+fmtData(c.mens_primeiro_venc)+'</dd></div>':'')+'<div><dt>Equipe</dt><dd>'+(c.equipe||0)+' no painel · '+(c.motoristas_ativos||0)+' motorista'+((c.motoristas_ativos||0)===1?'':'s')+'</dd></div><div id="cd-dono-fic"></div></dl>';
 }
 /* dados do dono na ficha (vêm junto com o acesso ao painel) */
 function cdDonoFicha(cid){
@@ -1996,8 +2002,8 @@ function atualizarTopo(){
   if(!el('hx-tit')) return;
   var hoje=hojeIso(), ativos=CLIENTES.filter(function(c){ return c.ativo; });
   var teste=ativos.filter(function(c){ return c.teste_ate&&c.teste_ate>=hoje; });
-  var pagantes=ativos.filter(function(c){ return !(c.teste_ate&&c.teste_ate>=hoje)&&!emImplantacao(c)&&mensDe(c)>0; });
-  var receita=pagantes.reduce(function(t,c){ return t+mensDe(c); },0);
+  var pagantes=ativos.filter(function(c){ return !(c.teste_ate&&c.teste_ate>=hoje)&&!emImplantacao(c)&&mensDe(c)+licDe(c)>0; });
+  var receita=pagantes.reduce(function(t,c){ return t+mensDe(c)+licDe(c); },0);
   var atr=(TRAVA_ITENS||[]).filter(function(x){ return x.venc&&x.venc<hoje; }), atrV=atr.reduce(function(t,x){ return t+(Number(x.valor)||0); },0);
   var cliAtr={}; atr.forEach(function(x){ cliAtr[x.cli]=1; }); var nAtr=Object.keys(cliAtr).length;
   var saldo=(el('fin-saldo')||{}).textContent||'—';
