@@ -1755,6 +1755,7 @@ html.loja-p .cd-dest{display:none!important}
     <div style="height:16px"></div>
     <label style="font-size:12px;font-weight:700;color:var(--muted2)">Adicionais <span style="font-weight:500">(opcional · ex: bacon extra, borda)</span></label>
     <div id="cd-ads" style="margin:6px 0"></div>
+    <input type="file" id="cd-ad-file" accept="image/*" style="display:none" onchange="cdAdFoto(this)">
     <button class="btn sec sm" type="button" onclick="cdAddAd()">+ adicional</button>
     <label style="display:flex;align-items:center;gap:8px;margin-top:16px;font-size:13px;font-weight:700;cursor:pointer"><input type="checkbox" id="cd-ativo" checked> Produto ativo (aparece no cardápio)</label>
     <label style="display:flex;align-items:center;gap:10px;margin:10px 0 0;padding:12px;border:1px solid var(--border);border-radius:12px;cursor:pointer"><input type="checkbox" id="cd-del" checked style="width:18px;height:18px"><span><b style="font-size:13px">🛵 Aparece no delivery</b><span style="display:block;font-size:11.5px;color:var(--muted);margin-top:2px">Desmarque para o produto ficar só no salão (mesa, atendimento e totem) e sumir do cardápio de entrega e retirada.</span></span></label>
@@ -8969,7 +8970,7 @@ function mqPend(){ return (MQ.d.produtos||[]).filter(function(p){ return p.estad
 function mqPinta(aviso0){
   var d=MQ.d, l=d.produtos||[], pend=mqPend(), n=pend.filter(function(p){ return p.estado==='novo'; }).length, m=pend.length-n;
   var linha=function(rot,q){ return '<div style="display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border);font-size:13.5px"><span>'+rot+'</span><b>'+q+'</b></div>'; };
-  var h=(aviso0||'')+'<p style="font-size:13px;line-height:1.55;color:var(--muted2);margin:0 0 10px">Os produtos ativos deste cardápio aparecem no app PinPDV da maquininha. Cada sabor e cada tamanho entra como um item separado.</p>'
+  var h=(aviso0||'')+'<p style="font-size:13px;line-height:1.55;color:var(--muted2);margin:0 0 10px">Os produtos ativos deste cardápio aparecem no app PinPDV da maquininha. Cada sabor e cada tamanho entra como um item separado. Produto com adicionais também: cada adicional vira um item "Produto + Adicional", com o preço somado (a maquininha não tem adicional). Para um adicional ficar só no cardápio digital, marque isso no cadastro dele.</p>'
     +linha('Itens do cardápio',l.length)+linha('Já na maquininha e em dia',l.length-pend.length)+linha('Novos para enviar',n)+linha('Mudaram e precisam atualizar',m)+linha('Saíram do cardápio e serão retirados',d.sobram||0);
   if((d.fora||[]).length) h+='<details style="margin-top:10px;font-size:12.5px;color:var(--muted2)"><summary style="cursor:pointer;font-weight:700">'+d.fora.length+' produto(s) não vão para a maquininha</summary>'+d.fora.map(function(f){ return '<div style="padding:3px 0">'+esc(f.nome)+': '+esc(f.motivo)+'</div>'; }).join('')+'</details>';
   var nada=!pend.length&&!d.sobram;
@@ -8979,8 +8980,10 @@ function mqPinta(aviso0){
   el('cd-imp-corpo').innerHTML=h;
 }
 /* o PinPDV não aceita WEBP: a foto vira JPG 512 x 512 aqui no navegador */
-function mqFoto(pid){
-  return fetch(DELTADIS_API+'/food/foto/'+encodeURIComponent(CD.cli||'')+'/'+encodeURIComponent(pid),{cache:'no-store'}).then(function(r){ if(!r.ok) throw new Error('sem foto'); return r.blob(); }).then(function(bl){ return createImageBitmap(bl); }).then(function(im){
+function mqFoto(pid,fk){
+  var base=DELTADIS_API+'/food/foto/'+encodeURIComponent(CD.cli||'')+'/'+encodeURIComponent(pid);
+  /* (472) versão com adicional: foto do adicional; se não vier, a do produto */
+  return (fk?fetch(base+'/'+encodeURIComponent(fk),{cache:'no-store'}).then(function(r){ return r.ok?r:fetch(base,{cache:'no-store'}); }):fetch(base,{cache:'no-store'})).then(function(r){ if(!r.ok) throw new Error('sem foto'); return r.blob(); }).then(function(bl){ return createImageBitmap(bl); }).then(function(im){
     var c=document.createElement('canvas'); c.width=c.height=512; var x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,512,512);
     var k=Math.min(512/im.width,512/im.height), w=im.width*k, a=im.height*k; x.drawImage(im,(512-w)/2,(512-a)/2,w,a);
     return c.toDataURL('image/jpeg',0.82);
@@ -8997,7 +9000,7 @@ function mqEnviar(){
     if(i>=total) return limpa();
     var grupo=pend.slice(i,i+10); diz('Enviando '+Math.min(i+grupo.length,total)+' de '+total+'… não feche o painel.');
     var imagens={};
-    return Promise.all(grupo.map(function(p){ if(!p.foto) return null; fotos[p.pid]=fotos[p.pid]||mqFoto(p.pid); return fotos[p.pid].then(function(u){ if(u) imagens[p.ident]=u; }); })).then(function(){
+    return Promise.all(grupo.map(function(p){ if(!p.foto) return null; var fkc=p.pid+'|'+(p.fk||''); fotos[fkc]=fotos[fkc]||mqFoto(p.pid,p.fk); return fotos[fkc].then(function(u){ if(u) imagens[p.ident]=u; }); })).then(function(){
       return mzApi('/painel/pinpdv-cardapio',{enviar:grupo.map(function(p){ return p.ident; }),imagens:imagens});
     }).then(function(r){
       if(!r||!r.ok) throw new Error((r&&r.mensagem)||'Não enviou.');
@@ -9096,11 +9099,36 @@ function cdOpcoesCat(sel){
   el('cd-cat').innerHTML=h; el('cd-cat').value=sel||'';
 }
 function cdFotoBox(){ var b=el('cd-foto-box'); if(CD.foto){ b.style.backgroundImage='url('+CD.foto+')'; b.textContent=''; } else { b.style.backgroundImage=''; b.textContent='+ Foto'; } }
+/* (472) adicional: nome, preço, foto opcional (aparece no item da maquininha PinPDV) e "só no cardápio digital" (não vira item na maquininha) */
 function cdAdLinha(a){
-  var d=document.createElement('div'); d.className='cd-ad'; d.style.cssText='display:grid;grid-template-columns:1fr 100px 34px;gap:8px;margin-bottom:6px';
-  d.innerHTML='<input class="inp cd-ad-n" placeholder="Nome (ex: Bacon extra)" maxlength="60"><input class="inp cd-ad-p" inputmode="decimal" placeholder="R$ 0,00"><button class="btn sec sm" type="button" onclick="this.parentNode.remove()" title="Remover">✕</button>';
+  var d=document.createElement('div'); d.className='cd-ad'; d.style.cssText='display:grid;grid-template-columns:1fr 100px 40px 34px;gap:8px;margin-bottom:8px';
+  d.innerHTML='<input class="inp cd-ad-n" placeholder="Nome (ex: Bacon extra)" maxlength="60"><input class="inp cd-ad-p" inputmode="decimal" placeholder="R$ 0,00"><button class="btn sec sm cd-ad-f" type="button" onclick="cdAdEscolher(this.parentNode)" title="Foto do adicional (opcional)" style="padding:0;background-size:cover;background-position:center">📷</button><button class="btn sec sm" type="button" onclick="this.parentNode.remove()" title="Remover">✕</button>'
+    +'<label style="grid-column:1/-1;display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted);cursor:pointer"><input type="checkbox" class="cd-ad-nm"> Só no cardápio digital (não vira item na maquininha)</label>';
   d.querySelector('.cd-ad-n').value=(a&&a.nome)||''; d.querySelector('.cd-ad-p').value=(a&&a.preco)?String(a.preco).replace('.',','):'';
+  d._id=(a&&a.id)||''; d._foto=(a&&a.foto)?'1':''; d._mud=0; d.querySelector('.cd-ad-nm').checked=!!(a&&a.nomaq);
+  cdAdFotoBox(d);
   el('cd-ads').appendChild(d);
+}
+function cdAdFotoBox(d){ var b=d.querySelector('.cd-ad-f'); if(!b) return; if(d._foto&&d._foto!=='1'){ b.style.backgroundImage='url('+d._foto+')'; b.textContent=''; } else { b.style.backgroundImage=''; b.textContent=d._foto?'🖼️':'📷'; } }
+var CDAD=null;
+function cdAdEscolher(d){ CDAD=d; el('cd-ad-file').click(); }
+function cdAdFoto(inp){
+  var f=inp.files&&inp.files[0], d=CDAD; if(!f||!d) return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    var im=new Image();
+    im.onload=function(){
+      var m=360, k=Math.min(1,m/Math.max(im.width,im.height)), cv=document.createElement('canvas');
+      cv.width=Math.round(im.width*k); cv.height=Math.round(im.height*k);
+      cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
+      var q=0.75, out=cv.toDataURL('image/jpeg',q);
+      while(out.length>55000&&q>0.3){ q-=0.08; out=cv.toDataURL('image/jpeg',q); }
+      if(out.length>59000){ el('cd-erro').textContent='Essa foto do adicional ficou pesada demais. Tente outra.'; return; }
+      d._foto=out; d._mud=1; cdAdFotoBox(d);
+    };
+    im.src=rd.result;
+  };
+  rd.readAsDataURL(f); inp.value='';
 }
 function cdAddAd(){ cdAdLinha(null); }
 /* (275) COLAR FOTO: com o produto aberto, Ctrl+V cola a imagem copiada (Google Imagens: botão direito → Copiar imagem).
@@ -9256,7 +9284,7 @@ function cdFoto(inp){
 }
 function cdColher(){
   var ads=[], ls=document.querySelectorAll('#cd-ads .cd-ad'), i;
-  for(i=0;i<ls.length;i++){ var n=ls[i].querySelector('.cd-ad-n').value.trim(); if(n) ads.push({nome:n,preco:cdPreco(ls[i].querySelector('.cd-ad-p').value)}); }
+  for(i=0;i<ls.length;i++){ var n=ls[i].querySelector('.cd-ad-n').value.trim(); if(n){ var oa={id:ls[i]._id||'',nome:n,preco:cdPreco(ls[i].querySelector('.cd-ad-p').value),foto:ls[i]._mud?(ls[i]._foto||''):(ls[i]._foto?'1':''),nomaq:ls[i].querySelector('.cd-ad-nm').checked}; ads.push(oa); } }
   var tms=[], sbs=[], j;
   for(j=0;j<CD.tam.length;j++){ var t=CD.tam[j]; if((t.nome||'').trim()) tms.push({id:t.id,nome:t.nome.trim(),preco:cdPreco(t.preco),med:(t.med||'').trim(),max:parseInt(t.max,10)||1}); }
   for(j=0;j<CD.sab.length;j++){ var sb=CD.sab[j]; if((sb.nome||'').trim()){ var pr={},k; for(k in (sb.precos||{})){ var pv=cdPreco(sb.precos[k]); if(pv>0) pr[k]=pv; } sbs.push({id:sb.id,nome:sb.nome.trim(),desc:(sb.desc||'').trim(),grupo:(sb.grupo||'').trim(),extra4:cdPreco(sb.extra4),novidade:!!sb.novidade,balcao:!!sb.balcao,foto:sb._mud?(sb.foto||''):(sb.foto?'1':''),precos:pr}); } }
@@ -9319,10 +9347,11 @@ function cdDelSab(i){ CD.sab.splice(i,1); cdRenderSab(); }
 function cdSabSet(i,campo,v){ CD.sab[i][campo]=v; }
 function cdSabPreco(i,tid,v){ if(!CD.sab[i].precos) CD.sab[i].precos={}; CD.sab[i].precos[tid]=v; }
 function cdCarregarFotos(p){
-  if(!p||!(p.sabores||[]).some(function(x){ return x.foto; })) return;
+  if(!p||(!(p.sabores||[]).some(function(x){ return x.foto; })&&!(p.adicionais||[]).some(function(x){ return x.foto; }))) return;
   fetch(DELTADIS_API+'/painel/cardapio-fotos?prod='+encodeURIComponent(p.id),{headers:cdHdr()}).then(function(r){ return r.json(); }).then(function(d){
     if(!d||!d.ok||CD.edit!==p.id) return;
     var i; for(i=0;i<CD.sab.length;i++){ var f=d.fotos&&d.fotos[CD.sab[i].id]; if(f&&!CD.sab[i]._mud) CD.sab[i].foto=f; }
+    var ls=document.querySelectorAll('#cd-ads .cd-ad'); for(i=0;i<ls.length;i++){ var fa=ls[i]._id&&d.fotos&&d.fotos['a_'+ls[i]._id]; if(fa&&!ls[i]._mud){ ls[i]._foto=fa; cdAdFotoBox(ls[i]); } }   /* (472) fotos dos adicionais */
     cdRenderSab();
   }).catch(function(){});
 }
@@ -12864,7 +12893,8 @@ function cdCelItens(v){ return String(v==null?'':v).split(/;|\n|,\s+/).map(funct
 function cdCelPreco(s){ var m=/^(.*?)\s*(?:R\$\s*)?(\d+(?:[.,]\d{1,2})?)$/.exec(s); return m&&m[1]?{nome:m[1].trim(),preco:cdPreco(m[2])}:{nome:s,preco:0}; }
 function cdCelTamanhos(v,temSabor){ return cdCelItens(v).map(function(s){ var mx=/\((\d+)[^)]*\)/.exec(s), c=cdCelPreco(s.replace(/\([^)]*\)/,'').trim()); return {nome:c.nome.slice(0,40),preco:c.preco,max:Math.max(1,Math.min(6,mx?parseInt(mx[1],10):(temSabor?2:1)))}; }); }
 function cdCelSabores(v){ var grupo=''; return cdCelItens(v).map(function(s){ var g=/^([^:]+):\s*(.+)$/.exec(s); if(g){ grupo=g[1].trim(); s=g[2]; } var ex=/^(.*?)\s*\+\s*(?:R\$\s*)?(\d+(?:[.,]\d{1,2})?)$/.exec(s); return {nome:(ex?ex[1]:s).trim().slice(0,60),desc:'',grupo:grupo.slice(0,40),extra4:ex?cdPreco(ex[2]):0,novidade:false,balcao:false}; }); }
-function cdCelAdicionais(v){ return cdCelItens(v).map(function(s){ var c=cdCelPreco(s); return {nome:c.nome.slice(0,60),preco:c.preco}; }); }
+/* (472) "(digital)" no adicional = só no cardápio digital, não vira item na maquininha. Ex: Cebolinha verde (digital) 2; Bacon 6 */
+function cdCelAdicionais(v){ return cdCelItens(v).map(function(s){ var dg=/\(\s*digital\s*\)/i.test(s); if(dg) s=s.replace(/\s*\(\s*digital\s*\)\s*/ig,' ').trim(); var c=cdCelPreco(s), o={nome:c.nome.slice(0,60),preco:c.preco}; if(dg) o.nomaq=true; return o; }); }
 /* (159) Cardápio por foto usa a câmera: só no celular. No computador explica como fazer */
 function cdEhCelular(){ return window.matchMedia('(max-width:859px)').matches||/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent); }
 function cdFotoCardapio(){
@@ -12886,7 +12916,7 @@ function cdLerPlanilha(inp){
     for(i=0;i<pr.length;i++){
       var nm=String(cdCol(pr[i],['produto','nome'])).trim(); if(!nm) continue; var kk=cdNorm(nm);
       if(mp[kk]){ av.push('Produto repetido na aba Produtos: '+nm+' (usei a primeira linha).'); continue; }
-      var at=cdCol(pr[i],['ativo']); var o={nome:nm.slice(0,80),cat:String(cdCol(pr[i],['categoria'])).trim().slice(0,60),preco:cdPreco(cdCol(pr[i],['preco'])),desc:String(cdCol(pr[i],['descricao'])).trim().slice(0,300),barras:String(cdCol(pr[i],['codigo de barras','barras','ean'])).replace(/[^0-9A-Za-z-]/g,'').slice(0,32),des:cdDes(cdCol(pr[i],['desenho'])),ativo:at===''?true:cdSim(at),del:String(cdCol(pr[i],['delivery'])).trim()===''?null:cdSim(cdCol(pr[i],['delivery'])),tot:String(cdCol(pr[i],['totem'])).trim()===''?null:cdSim(cdCol(pr[i],['totem'])),ncm:String(cdCol(pr[i],['ncm'])).replace(/\D/g,'').slice(0,8),tams:[],sabs:[],ads:[]};
+      var at=cdCol(pr[i],['ativo']); var o={nome:nm.slice(0,80),cat:String(cdCol(pr[i],['categoria'])).trim().slice(0,60),preco:cdPreco(cdCol(pr[i],['preco'])),desc:String(cdCol(pr[i],['descricao'])).trim().slice(0,300),barras:String(cdCol(pr[i],['codigo de barras','barras','ean'])).replace(/[^0-9A-Za-z-]/g,'').slice(0,32),des:cdDes(cdCol(pr[i],['desenho'])),ativo:at===''?true:cdSim(at),del:String(cdCol(pr[i],['delivery'])).trim()===''?null:cdSim(cdCol(pr[i],['delivery'])),tot:String(cdCol(pr[i],['totem'])).trim()===''?null:cdSim(cdCol(pr[i],['totem'])),ncm:String(cdCol(pr[i],['ncm'])).replace(/\D/g,'').slice(0,8),cest:String(cdCol(pr[i],['cest'])).replace(/\D/g,'').slice(0,7),fisN:String(cdCol(pr[i],['tipo fiscal','tipo fiscal da loja'])).trim(),tams:[],sabs:[],ads:[]};   /* (472) CEST e Tipo fiscal (nome do tipo do Menu Fiscal) pela planilha */
       o.sabs=cdCelSabores(cdCol(pr[i],['sabores'])); o.tams=cdCelTamanhos(cdCol(pr[i],['tamanhos']),o.sabs.length>0); o.ads=cdCelAdicionais(cdCol(pr[i],['adicionais']));
       mp[kk]=o; lista.push(o);
     }
@@ -12903,9 +12933,18 @@ function cdLerPlanilha(inp){
       if(!o.cat) av.push(o.nome+': sem categoria.');
     });
     CD.imp=lista; cdPintarImport(av);
+    /* (472) tipo fiscal da planilha tem de existir no Menu Fiscal da loja; sem ele o produto fica no padrão da loja */
+    if(lista.some(function(o){ return o.fisN; })) nfGarante(function(f){
+      var nomes={}; (f.perfis||[]).forEach(function(p){ nomes[cdNorm(p.nome)]=1; });
+      var falta={}; lista.forEach(function(o){ if(o.fisN&&!nomes[cdNorm(o.fisN)]) falta[o.fisN]=1; });
+      var ks=Object.keys(falta), r=el('cd-imp-res'); if(!ks.length||!r) return;
+      var d=document.createElement('div'); d.style.cssText='background:#fef3c7;color:#92400e;border-radius:10px;padding:10px 12px;font-size:12.5px;margin:8px 0';
+      d.innerHTML='<b>Tipo fiscal que não existe no Menu Fiscal da loja:</b> '+ks.map(esc).join(', ')+'. Esses produtos entram no padrão da loja. Crie os tipos em Menu Fiscal (botão de sugestão) e importe de novo.'; r.insertBefore(d,r.children[1]||null);
+    });
   };
   rd.readAsArrayBuffer(f); inp.value='';
 }
+function cdFisId(nome){ var k=cdNorm(nome); if(!k||!NF) return ''; var r=''; (NF.perfis||[]).forEach(function(p){ if(!r&&cdNorm(p.nome)===k) r=p.id; }); return r; }
 function cdPintarImport(av){
   var res=el('cd-imp-res'), h='<div style="font-weight:800;font-size:14px;margin:6px 0">Confira antes de importar</div>', i;
   for(i=0;i<CD.imp.length;i++){
@@ -12951,9 +12990,10 @@ function cdImportar(){
         var pr={}; if(e&&e.precos){ tams.forEach(function(t){ if(tmap[t.id]&&e.precos[t.id]) pr[t.id]=e.precos[t.id]; }); if(!tams.length&&e.precos['_']) pr['_']=e.precos['_']; }
         sabs.push({id:id,nome:sx.nome,desc:sx.desc,grupo:sx.grupo,extra4:sx.extra4,novidade:sx.novidade,balcao:sx.balcao,foto:(e&&e.foto)?'1':'',precos:pr});
       });
-      var it={nome:o.nome,barras:o.barras||(ex&&ex.barras)||'',preco:(o.preco>0||o.tams.length||!ex)?o.preco:(ex.preco||0),cat:cid,desc:o.desc,desenho:o.des||(ex&&ex.desenho)||'',desconto:(ex&&ex.desconto)||null,foto:(ex&&ex.foto)||'',adicionais:o.ads,tamanhos:tams,sabores:sabs,ativo:o.ativo,delivery:(o.del===null||o.del===undefined)?!(ex&&ex.delivery===false):o.del,ncm:o.ncm||(ex&&ex.ncm)||'',destaque:!!(ex&&ex.destaque),biblioteca:!!(ex&&ex.biblioteca),totem:(o.tot===null||o.tot===undefined)?!!(ex&&ex.totem):o.tot,semso:!!(ex&&ex.semso),clube:(ex&&ex.clube)||null,vid:(ex&&ex.vid)||'',vtipo:(ex&&ex.vtipo)||'video/mp4'};   /* (317) NCM da planilha; atualizar por planilha não apaga mais destaque, preço do clube e vídeo */
+      var it={nome:o.nome,barras:o.barras||(ex&&ex.barras)||'',preco:(o.preco>0||o.tams.length||!ex)?o.preco:(ex.preco||0),cat:cid,desc:o.desc,desenho:o.des||(ex&&ex.desenho)||'',desconto:(ex&&ex.desconto)||null,foto:(ex&&ex.foto)||'',adicionais:o.ads.map(function(a){ var e=null; if(ex) (ex.adicionais||[]).forEach(function(x){ if(!e&&cdNorm(x.nome)===cdNorm(a.nome)) e=x; }); return e?Object.assign({},a,{id:e.id||'',foto:e.foto?'1':''}):a; }),tamanhos:tams,sabores:sabs,ativo:o.ativo,delivery:(o.del===null||o.del===undefined)?!(ex&&ex.delivery===false):o.del,ncm:o.ncm||(ex&&ex.ncm)||'',destaque:!!(ex&&ex.destaque),biblioteca:!!(ex&&ex.biblioteca),totem:(o.tot===null||o.tot===undefined)?!!(ex&&ex.totem):o.tot,semso:!!(ex&&ex.semso),clube:(ex&&ex.clube)||null,vid:(ex&&ex.vid)||'',vtipo:(ex&&ex.vtipo)||'video/mp4'};   /* (317) NCM da planilha; atualizar por planilha não apaga mais destaque, preço do clube e vídeo */
       if(ex){ it.id=ex.id; it.ordem=ex.ordem; it.cest=ex.cest||''; it.un=ex.un||'UN'; it.fis=ex.fis||''; it.livre=ex.livre||0; }
       else { o._id=o._id||cdNovoId('prod'); it.id=o._id; }
+      if(o.cest) it.cest=o.cest; var fidI=cdFisId(o.fisN); if(fidI) it.fis=fidI;   /* (472) */
       return cdSalvarApi('prod',it).then(function(){ feitos++; });
     }).then(function(){ return um(i+1); });
   }
