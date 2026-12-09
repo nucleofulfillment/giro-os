@@ -410,6 +410,7 @@ html,body{background:var(--hx-bg)}
         <div class="hx-barra"><div class="hx-chips" id="cob-chips"></div></div>
         <div id="cob-lista"><div class="vazio">Carregando...</div></div>
       </div>
+      <div class="hx-bloco" id="nfs-bloco"></div>
       <div class="hx-bloco" id="pl-trava"></div>
     </section>
 
@@ -1105,7 +1106,7 @@ function stDesenhar(id){
   if(!s){ L.innerHTML=''; return; }
   var tem=s.parcelas.some(function(p){ return p.no_fluxo; }), stx={pago:'Paga',pendente:'No fluxo',nao_lancada:'Não lançada',cancelada:'Excluída'};
   L.innerHTML='<div style="margin-top:8px;display:grid;gap:6px">'+s.parcelas.map(function(p){
-    return '<div style="display:grid;grid-template-columns:34px 1fr 92px minmax(120px,1.4fr);gap:8px;align-items:center;font-size:13px"><b>'+p.n+'/'+s.n+'</b><span>'+reais(p.valor_centavos)+' · vence '+fmtData(p.venc)+'</span><span class="tag '+(p.status==='pago'?'on':'off')+'">'+stx[p.status]+'</span><input class="st-asaas" placeholder="Asaas: id ou link" value="'+esc(p.asaas)+'" style="padding:6px 8px;font-size:12px">'+(p.status==='pago'||p.status==='cancelada'?'':'<button type="button" class="btn peq" style="grid-column:2/-1;justify-self:start" onclick="stCobrar('+p.n+')">Gerar cobrança da parcela '+p.n+'</button>')+'</div>';
+    return '<div style="display:grid;grid-template-columns:34px 1fr 92px minmax(120px,1.4fr);gap:8px;align-items:center;font-size:13px"><b>'+p.n+'/'+s.n+'</b><span>'+reais(p.valor_centavos)+' · vence '+fmtData(p.venc)+'</span><span class="tag '+(p.status==='pago'?'on':'off')+'">'+stx[p.status]+'</span><input class="st-asaas" placeholder="Asaas: id ou link" value="'+esc(p.asaas)+'" style="padding:6px 8px;font-size:12px">'+(p.status==='pago'?'<button type="button" class="btn peq" style="grid-column:2/-1;justify-self:start" onclick="nfsEmitir(\'setup:'+esc(id)+':'+p.n+'\')">Emitir nota da parcela '+p.n+'</button>':'')+(p.status==='pago'||p.status==='cancelada'?'':'<button type="button" class="btn peq" style="grid-column:2/-1;justify-self:start" onclick="stCobrar('+p.n+')">Gerar cobrança da parcela '+p.n+'</button>')+'</div>';
   }).join('')+'</div>'+(tem?'':'<p class="sub" style="margin:6px 0 0">As parcelas ainda não estão no Financeiro. Toque em "Salvar setup".</p>');
 }
 function stCobrar(n){
@@ -1250,6 +1251,7 @@ function cbFaturas(id){
       return '<div style="padding:10px 0;border-bottom:1px solid #eee;font-size:13.5px"><div style="display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap"><span><b>'+fmtData(f.venc)+'</b> · '+reais(f.valor)+(f.tipo==='adesao'?' · adesão':'')+'</span><span class="st '+s[0]+'">'+s[1]+'</span></div>'+
         (f.itens.length>1?'<div class="sub" style="margin:4px 0 0">'+f.itens.map(function(i){ return esc(i[0])+': '+reais(i[1]); }).join(' · ')+'</div>':'')+
         (u?'<div class="sub" style="margin:4px 0 0">Último aviso: '+esc(cbEnvio(u))+'</div>':'')+
+        ((f.notas||[]).length?'<div style="margin-top:4px">'+f.notas.map(function(n){ return nfsLinha(n); }).join('')+'</div>':(f.situacao==='paga'?'<div style="margin-top:6px"><button type="button" class="btn peq" onclick="nfsEmitir(\''+esc(f.k)+'\')">Emitir nota</button></div>':''))+
         (ab?'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn peq" onclick="cbGerar(\''+esc(id)+'\',1)">Pix e WhatsApp</button><button type="button" class="btn peq" onclick="cbReenviar(\''+esc(id)+'\',\''+esc(f.k)+'\')">Enviar aviso agora</button></div>':'')+'</div>'; }).join(''):'<div class="sub" style="margin:0">Nenhuma fatura ainda.</div>';
   }).catch(function(){ if(CLI_ABERTO===id&&el('cb-resumo')) el('cb-resumo').innerHTML='<div class="vazio">Não consegui carregar a cobrança. <button type="button" class="btn peq" onclick="cbFaturas(\''+esc(id)+'\')">Tentar de novo</button></div>'; });
 }
@@ -1329,12 +1331,59 @@ function cbReenviar(id,k){
     var e=d.envio; toast('WhatsApp '+(e.wa?'enviado':'não saiu')+' · e-mail '+(e.email?'enviado':'não saiu'),!e.wa&&!e.email); cbFaturas(id);
   }).catch(function(){});
 }
+/* ── (ADMIN-NFS) nota de serviço: configuração e notas emitidas ── */
+var NFS=null, NFS_ABRE=false;
+var NFS_ST={ENVIANDO:['av','Enviando'],SCHEDULED:['av','Na fila'],SYNCHRONIZED:['av','Na prefeitura'],AUTHORIZED:['ok','Emitida'],PROCESSING_CANCELLATION:['av','Cancelando'],CANCELED:['of','Cancelada'],CANCELLATION_DENIED:['er','Não cancelou'],ERROR:['er','Recusada'],FALHOU:['er','Não saiu']};
+var NFS_NM={mens:'Mensalidade',lic:'Licença maquininha',setup:'Setup',fiscal:'Fiscal por NF'};
+function carregarNfs(){
+  chamar('GET','/admin/nfs').then(function(d){ if(!el('nfs-bloco')) return; if(!d.ok){ el('nfs-bloco').innerHTML='<b>Nota de serviço</b><div class="sub">'+esc(d.mensagem||'Não consegui carregar.')+'</div>'; return; } NFS=d; desenharNfs(); }).catch(function(){});
+}
+function nfsLinha(n,comNome){
+  var s=NFS_ST[n.status]||NFS_ST.SCHEDULED, ruim=n.status==='FALHOU'||n.status==='ERROR';
+  return '<div style="padding:8px 0;border-bottom:1px solid #eee;font-size:13.5px"><div style="display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap"><span>'+(comNome?'<b>'+esc(n.nome)+'</b> · ':'')+(NFS_NM[n.tipo]||esc(n.tipo))+' · '+reais(n.valor)+(n.numero?' · nº '+esc(n.numero):'')+'</span><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><span class="st '+s[0]+'">'+s[1]+'</span>'+
+    (n.pdf?'<a class="btn peq" href="'+esc(n.pdf)+'" target="_blank" rel="noopener">PDF</a>':'')+(n.xml?'<a class="btn peq" href="'+esc(n.xml)+'" target="_blank" rel="noopener">XML</a>':'')+(ruim?'<button type="button" class="btn peq" onclick="nfsEmitir(\''+esc(n.src)+'\')">Tentar de novo</button>':'')+'</span></div>'+
+    '<div class="sub" style="margin:2px 0 0">'+esc(n.quando||'')+'</div>'+(n.erro?'<div style="color:#B91C1C;font-size:12.5px">'+esc(n.erro)+'</div>':'')+'</div>';
+}
+function desenharNfs(){
+  var d=NFS, c=d.cfg, campo=function(id,rot,v,ph){ return '<div><label>'+rot+'</label><input id="'+id+'" value="'+esc(v==null?'':v)+'" placeholder="'+(ph||'')+'"></div>'; };
+  var tags='<span class="st '+(c.on?'ok':'of')+'">'+(c.on?'Emitindo sozinha desde '+fmtData(c.desde):'Emissão automática desligada')+'</span>'+(d.fiscal==='falta'?'<span class="st er">Faltam os dados fiscais no Asaas</span>':'')+(d.asaas?'':'<span class="st er">Asaas desconectado</span>');
+  el('nfs-bloco').innerHTML='<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>Nota de serviço</b>'+tags+'<button type="button" class="btn peq" onclick="NFS_ABRE=!NFS_ABRE;desenharNfs()">'+(NFS_ABRE?'Fechar configuração':'Configurar')+'</button></div>'+
+    (NFS_ABRE?'<div style="margin-top:12px"><p class="sub">Uma nota por serviço, emitida quando o Asaas confirma o pagamento. Os códigos vêm do seu contador. Antes, preencha os dados fiscais da sua empresa dentro do Asaas.</p>'+
+      '<div class="linha2">'+campo('nf-cod','Código do serviço (municipal)',c.cod,'01.05.01')+campo('nf-nome','Nome do serviço',c.nome,'como o contador passou')+'</div>'+
+      '<div class="linha2">'+campo('nf-iss','Alíquota de ISS (%)',String(c.iss).replace('.',','),'0')+campo('nf-obs','Observação que vai na nota',c.obs,'opcional')+'</div>'+
+      '<div class="linha2">'+campo('nf-nbs','Código NBS',c.nbs,'reforma: vale em 2027')+campo('nf-cst','Situação tributária IBS/CBS',c.cst,'opcional')+'</div>'+
+      '<div class="linha2">'+campo('nf-classe','Classificação tributária IBS/CBS',c.classe,'opcional')+campo('nf-indic','Indicador da operação',c.indic,'opcional')+'</div>'+
+      '<p class="sub" style="margin:10px 0 0"><b>Por serviço</b> (deixe em branco para usar o código e o nome acima)</p>'+
+      Object.keys(NFS_NM).map(function(k){ var s=c.serv[k]||{}; return '<div style="margin-top:8px"><b style="font-size:13px">'+NFS_NM[k]+'</b><div class="linha2">'+campo('nf-'+k+'-cod','Código',s.cod,'')+campo('nf-'+k+'-nome','Nome do serviço',s.nome,'')+'</div>'+campo('nf-'+k+'-desc','Descrição na nota',s.desc,esc(d.tipos[k]))+'</div>'; }).join('')+
+      '<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="nf-on" style="width:auto;margin:0"'+(c.on?' checked':'')+'> Emitir sozinho quando o pagamento for confirmado</label>'+
+      '<div class="erro" id="nf-erro"></div><button type="button" class="btn pri peq" style="margin-top:8px" onclick="nfsSalvar()">Salvar configuração</button></div>':'')+
+    '<div style="margin-top:12px">'+(d.notas.length?d.notas.slice(0,30).map(function(n){ return nfsLinha(n,1); }).join(''):'<div class="sub" style="margin:0">Nenhuma nota emitida ainda.</div>')+'</div>';
+}
+function nfsSalvar(){
+  var v=function(i){ return el(i).value.trim(); }, serv={}; Object.keys(NFS_NM).forEach(function(k){ serv[k]={cod:v('nf-'+k+'-cod'),nome:v('nf-'+k+'-nome'),desc:v('nf-'+k+'-desc')}; });
+  var ligar=el('nf-on').checked;
+  if(ligar&&!NFS.cfg.on&&!confirm('Ligar a emissão automática?\n\nA partir de hoje, cada pagamento confirmado pelo Asaas gera nota fiscal de verdade.')) return;
+  el('nf-erro').textContent='';
+  chamar('PUT','/admin/nfs',{on:ligar,cod:v('nf-cod'),nome:v('nf-nome'),iss:v('nf-iss'),obs:v('nf-obs'),nbs:v('nf-nbs'),cst:v('nf-cst'),classe:v('nf-classe'),indic:v('nf-indic'),serv:serv}).then(function(d){
+    if(!d.ok){ el('nf-erro').textContent=d.mensagem||'Erro ao salvar.'; return; }
+    NFS.cfg=d.cfg; NFS_ABRE=false; desenharNfs(); toast('Configuração da nota salva.');
+  }).catch(function(){});
+}
+function nfsEmitir(src){
+  if(!confirm('Emitir a nota fiscal de verdade, uma por serviço desta cobrança?')) return;
+  chamar('POST','/admin/nfs/emitir',{src:src}).then(function(d){
+    if(!d.ok){ toast(d.mensagem||'Não consegui emitir.',true); return; }
+    var ruins=d.notas.filter(function(n){ return n.status==='FALHOU'||n.status==='ERROR'; });
+    toast(ruins.length?ruins[0].erro:(d.notas.length===1?'Nota enviada ao Asaas.':d.notas.length+' notas enviadas ao Asaas.'),!!ruins.length);
+    if(PG_ATUAL==='cobranca') carregarNfs(); else if(PG_ATUAL==='cliente') cbFaturas(CLI_ABERTO);
+  }).catch(function(){});
+}
 /* ── (ADMIN-COB) tela Cobrança ── */
 var COB=null, COB_FILTRO='todas';
 function carregarCobrancas(){
   chamar('GET','/admin/cobrancas').then(function(d){
     if(!d.ok){ el('cob-lista').innerHTML='<div class="vazio">'+esc(d.mensagem||'Erro ao carregar.')+'</div>'; return; }
-    COB=d; desenharCobrancas(); carregarTrava();
+    COB=d; desenharCobrancas(); carregarTrava(); carregarNfs();
   }).catch(function(){});
 }
 function cobSit(x){
