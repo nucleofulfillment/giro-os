@@ -1021,8 +1021,21 @@
   ['pointerdown', 'keydown', 'scroll'].forEach((ev) => addEventListener(ev, mexeu, true));
 
   // ----- menu escondido do dono: 5 toques seguidos na logo -----
-  // Para quem usa o totem só no toque, sem teclado nem mouse: sair da tela cheia, recarregar, abrir o link de outra loja e fechar o app.
+  // Para quem usa o totem só no toque, sem teclado nem mouse: sair da tela cheia, recarregar, trocar de loja e fechar o app.
+  // As lojas abertas neste aparelho ficam guardadas (localStorage 'totem-lojas'): o menu mostra um botão por loja e o link só é colado na primeira vez.
   (function () {
+    const CH = 'totem-lojas';
+    const lerLojas = () => { try { const l = JSON.parse(localStorage.getItem(CH) || '[]'); return Array.isArray(l) ? l.filter((x) => x && x.u && x.c) : []; } catch (e) { return []; } };
+    const guarda = (u, nome) => {
+      try {
+        const q = new URL(u).searchParams, c = String(q.get('loja') || q.get('c') || '');
+        if (!c || !q.get('k')) return;
+        const l = lerLojas().filter((x) => x.c !== c);
+        l.unshift({ c, n: nome || c, u });
+        localStorage.setItem(CH, JSON.stringify(l.slice(0, 8)));
+      } catch (e) { /* sem armazenamento */ }
+    };
+    guarda(location.href, M.loja); // a loja aberta agora fica guardada
     let n = 0, t0 = 0;
     addEventListener('pointerdown', (ev) => {
       if (!ev.target.closest || !ev.target.closest('.loja-logo')) return;
@@ -1033,34 +1046,42 @@
     }, true);
     function abreMenuDono() {
       if ($('#menu-dono')) return;
+      guarda(location.href, M.loja);
+      const atual = String(new URLSearchParams(location.search).get('loja') || new URLSearchParams(location.search).get('c') || '');
+      const outras = lerLojas().filter((x) => x.c !== atual);
       const m = document.createElement('div');
       m.id = 'menu-dono';
-      m.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.75);display:flex;align-items:flex-start;justify-content:center;padding-top:40px;font-family:system-ui,sans-serif';
+      m.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.75);display:flex;align-items:flex-start;justify-content:center;padding-top:40px;font-family:system-ui,sans-serif;overflow:auto';
       const btn = 'display:block;width:100%;margin:10px 0;padding:22px;border:0;border-radius:16px;font-size:24px;font-weight:700;background:#F26B1D;color:#fff';
-      m.innerHTML = '<div style="background:#fff;color:#1C1C1E;border-radius:24px;padding:28px;width:min(560px,92vw)">'
+      const lojas = outras.map((x, i) => '<button type="button" data-md="loja" data-i="' + i + '" style="' + btn + ';background:#1C7C54">Abrir ' + esc(x.n) + '</button>').join('');
+      m.innerHTML = '<div style="background:#fff;color:#1C1C1E;border-radius:24px;padding:28px;width:min(560px,92vw);margin-bottom:40px">'
         + '<div style="font-size:26px;font-weight:800;margin-bottom:8px">Menu do totem</div>'
+        + (lojas ? '<div style="font-size:18px;color:#555">Lojas já abertas neste aparelho:</div>' + lojas : '')
         + '<button type="button" data-md="tela" style="' + btn + '">Sair da tela cheia</button>'
         + '<button type="button" data-md="recarrega" style="' + btn + '">Recarregar</button>'
-        + '<input id="md-link" type="url" placeholder="Cole o link de outra loja" style="width:100%;box-sizing:border-box;margin:10px 0 0;padding:18px;font-size:22px;border:2px solid #ccc;border-radius:14px">'
+        + '<input id="md-link" type="url" placeholder="Cole o link de uma loja nova" style="width:100%;box-sizing:border-box;margin:10px 0 0;padding:18px;font-size:22px;border:2px solid #ccc;border-radius:14px">'
         + '<button type="button" data-md="trocar" style="' + btn + '">Abrir essa loja</button>'
         + '<button type="button" data-md="fechar" style="' + btn + ';background:#555">Fechar o app</button>'
         + '<button type="button" data-md="voltar" style="' + btn + ';background:#999">Voltar</button>'
         + '<div id="md-aviso" style="font-size:18px;color:#B00020;min-height:22px"></div></div>';
       const abriu = Date.now();
+      const sai = () => { try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ok */ } };
       m.addEventListener('click', (ev) => {
         if (Date.now() - abriu < 800) return; // o clique do 5º toque não pode fechar o menu logo ao abrir
         const b = ev.target.closest('button'); if (!b) return; // tocar no fundo não fecha: só o botão Voltar
         const a = b.dataset.md, av = m.querySelector('#md-aviso');
         if (a === 'voltar') m.remove();
-        else if (a === 'tela') { try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ok */ } m.remove(); }
+        else if (a === 'tela') { sai(); m.remove(); }
         else if (a === 'recarrega') location.reload();
+        else if (a === 'loja') { const x = outras[+b.dataset.i]; if (x) { sai(); location.href = x.u; } }
         else if (a === 'trocar') {
           const v = String(m.querySelector('#md-link').value || '').trim();
           if (!/^https?:\/\/\S+$/i.test(v)) { av.textContent = 'Cole o link completo da loja (começa com https://).'; return; }
-          try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ok */ }
+          guarda(v, '');
+          sai();
           location.href = v;
         } else if (a === 'fechar') {
-          try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ok */ }
+          sai();
           window.close();
           av.textContent = 'Se o app não fechou, use o gesto de três dedos de baixo para cima e feche pela visão de tarefas.';
         }
