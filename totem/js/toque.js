@@ -1041,8 +1041,10 @@
         + '<div style="font-size:26px;font-weight:800;margin-bottom:8px">Menu do totem</div>'
         + '<button type="button" data-md="sair" style="' + btn + '">Sair e entrar com outro cliente</button>'
         + '<button type="button" data-md="voltar" style="' + btn + ';background:#999">Voltar</button></div>';
+      const abriu = Date.now();
       m.addEventListener('click', (ev) => {
-        const b = ev.target.closest('button'); if (!b) { if (ev.target === m) m.remove(); return; }
+        if (Date.now() - abriu < 800) return; // o clique do 5º toque não pode fechar o menu logo ao abrir
+        const b = ev.target.closest('button'); if (!b) return; // tocar no fundo não fecha: só o botão Voltar
         if (b.dataset.md === 'voltar') { m.remove(); return; }
         try { // esquece o login do dono e os dados guardados da loja neste aparelho
           ['dd_jwt', 'dd_user', 'toque-sem-config'].forEach((k) => localStorage.removeItem(k));
