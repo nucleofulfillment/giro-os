@@ -10878,13 +10878,18 @@ function bzSalvar(){
 /* ── (145) IMPRESSORAS: instalador já com a chave da loja + situação do programa no computador do restaurante ── */
 var IMP_JS='https://livefood.tec.br/impressao/giro-impressao.js', IMP_NODE='https://nodejs.org/dist/v22.20.0/node-v22.20.0-win-x64.zip', IMP_NODE32='https://nodejs.org/dist/v22.20.0/node-v22.20.0-win-x86.zip';
 var IMP_D=null;
+var IMP_P=null;
+/* (APPS-RAPIDO) as opções aparecem na hora; a chave da loja e a situação do programa chegam em seguida, sem segurar a tela */
 function impAbrir(){
-  el('cd-imp-corpo').innerHTML='<div style="font-size:13px;color:var(--muted)">Carregando…</div>';
-  el('sh-import').querySelector('h3').textContent='Aplicativos'; abrir('sh-import');
-  mzApi('/painel/atend-imp-chave').then(function(d){
+  IMP_D=null;
+  el('sh-import').querySelector('h3').textContent='Aplicativos'; abrir('sh-import'); impEscolha();
+  var p=IMP_P=mzApi('/painel/atend-imp-chave').then(function(d){
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Só o dono ou o gerente pode baixar os aplicativos.');
-    IMP_D=d; impEscolha();
-  }).catch(function(e){ el('cd-imp-corpo').innerHTML='<div style="color:var(--red);font-size:13px">'+esc(e.message||'Não carregou')+'</div>'; });
+    if(p!==IMP_P) return d;
+    IMP_D=d; var s=el('imp-sit'); if(s) s.innerHTML=impSit().html;
+    return d;
+  });
+  p.catch(function(e){ if(p===IMP_P) el('cd-imp-corpo').innerHTML='<div style="color:var(--red);font-size:13px">'+esc(e.message||'Não carregou')+'</div>'; });
 }
 /* situação do programa de impressão no computador da loja (vale para os dois aplicativos: quem imprime é ele) */
 function impSit(){
@@ -10893,7 +10898,7 @@ function impSit(){
 }
 function impEscolha(){
   var op=function(q,ic,t,tx){ return '<button type="button" class="imp-app" data-app="'+q+'" onclick="impVer(\''+q+'\')" style="display:flex;gap:14px;align-items:center;width:100%;text-align:left;background:transparent;border:1.5px solid var(--border);border-radius:14px;padding:14px;margin-bottom:10px;cursor:pointer;color:inherit;font:inherit"><span style="font-size:28px;flex:none">'+ic+'</span><span style="flex:1;min-width:0"><b style="display:block;font-size:15px">'+t+'</b><span style="display:block;font-size:12.5px;line-height:1.45;color:var(--muted2);margin-top:3px">'+tx+'</span></span><span style="font-size:20px;color:var(--muted);flex:none">›</span></button>'; };
-  el('cd-imp-corpo').innerHTML=impSit().html+'<div style="font-size:13.5px;font-weight:800;margin-bottom:10px">Qual você quer baixar?</div>'
+  el('cd-imp-corpo').innerHTML='<div id="imp-sit" style="min-height:34px">'+(IMP_D?impSit().html:'<div style="font-size:13px;color:var(--muted);margin-bottom:14px">Verificando o programa da loja…</div>')+'</div><div style="font-size:13.5px;font-weight:800;margin-bottom:10px">Qual você quer baixar?</div>'
     +op('impressora','🖨️','Impressora','Para um computador que só vai imprimir: os pedidos do garçom, cardápio, WhatsApp e totem saem sozinhos na cozinha, no bar e no caixa.')
     +op('atendimento','🖥️','Caixa','Para o computador do balcão: um ícone só. Lança e imprime os pedidos mesmo se a internet cair, e as impressoras são configuradas dentro dele.')
     +op('balanca','⚖️','Balança','Para o computador ao lado da balança do buffet por quilo: mostra o peso e o valor na tela e imprime a comanda do cliente.')
@@ -10902,22 +10907,45 @@ function impEscolha(){
 }
 /* (SUPORTE-1) Suporte remoto: o Worker pede ao servidor acesso.livefood.tec.br o instalador da loja (cria o grupo da loja na primeira vez).
    Só o dono baixa. O arquivo já vem amarrado à loja: o computador aparece sozinho no painel de suporte do LiveFood. */
+var IMP_SUP=null;
 function impSuporte(){
   var volta='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button>';
   el('cd-imp-corpo').innerHTML=volta+'<div style="font-size:13px;color:var(--muted)">Preparando o instalador da sua loja…</div>';
   mzApi('/painel/suporte-link').then(function(d){
     if(!d||!d.ok||!d.win64) throw new Error((d&&d.mensagem)||'Não consegui preparar o instalador. Tente de novo.');
+    IMP_SUP=d;
     var passos=['Abra este painel <b>no computador que vai receber o suporte</b> (o do balcão, por exemplo).',
-      'Clique em <b>Baixar Suporte remoto</b> e abra o arquivo. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>.',
-      'Na janela <b>LiveFood Suporte</b>, clique em <b>Instalar</b> (pode aparecer como <b>Install</b>) e responda <b>Sim</b> quando o Windows pedir permissão.',
+      'Clique em <b>Baixar Suporte remoto</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>. Se ele bloquear, clique no arquivo com o botão direito → <b>Propriedades</b> → marque <b>Desbloquear</b>.',
+      'Abre uma janela preta que instala sozinha. Quando o Windows pedir permissão, clique em <b>Sim</b>.',
       'Pronto. O computador fica disponível para a equipe do LiveFood. Sempre que alguém acessar, aparece um aviso na tela.'];
     el('cd-imp-corpo').innerHTML=volta
       +'<div style="font-size:16px;font-weight:800;margin-bottom:10px">LiveFood Suporte</div>'
       +'<ol style="margin:0 0 14px 18px;padding:0;font-size:13px;line-height:1.6;color:var(--muted2)">'+passos.map(function(p){ return '<li>'+p+'</li>'; }).join('')+'</ol>'
-      +'<a class="btn pri wide" href="'+esc(d.win64)+'" style="text-decoration:none">Baixar Suporte remoto</a>'
-      +(d.win32?'<a class="btn sec wide" href="'+esc(d.win32)+'" style="text-decoration:none;margin-top:8px">Computador antigo (Windows 32 bits)</a>':'')
-      +'<p style="font-size:11.5px;line-height:1.5;color:var(--muted);margin:12px 0 0">Funciona em computador Windows. Só a equipe do LiveFood acessa, e só para atender um pedido de ajuda seu. Para remover, abra o mesmo arquivo e clique em <b>Desinstalar</b> (<b>Uninstall</b>). O instalador é da sua loja: não envie para outras pessoas.</p>';
+      +'<button class="btn pri wide" onclick="impSuporteBaixar()">Baixar Suporte remoto</button>'
+      +'<p style="font-size:11.5px;line-height:1.5;color:var(--muted);margin:12px 0 0">Funciona em computador Windows, novo ou antigo. Só a equipe do LiveFood acessa, e só para atender um pedido de ajuda seu. Para remover, é só pedir ao LiveFood. O instalador é da sua loja: não envie para outras pessoas.</p>';
   }).catch(function(e){ el('cd-imp-corpo').innerHTML=volta+'<div style="color:var(--red);font-size:13px">'+esc(e.message||'Não carregou')+'</div>'; });
+}
+/* (SUPORTE-2) igual aos outros aplicativos: baixa um .bat que busca o programa e instala sozinho (o Windows bloqueia .exe baixado direto pelo navegador).
+   Escolhe 64 ou 32 bits pelo computador; o "%" do link vira "%%" porque dentro do .bat o "%" é comando */
+function impSuporteBat(w64,w32){
+  var ps='powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference=\'Stop\';$ProgressPreference=\'SilentlyContinue\';[Net.ServicePointManager]::SecurityProtocol=\'Tls12\';';
+  var u=function(s){ return String(s||'').replace(/%/g,'%%'); };
+  return ['@echo off','title LiveFood Suporte - instalando','echo.','echo   LIVEFOOD SUPORTE','echo   Instalando... NAO FECHE esta janela.','echo.',
+    'set "P=%LOCALAPPDATA%\\LiveFoodSuporte"','if not exist "%P%" mkdir "%P%"',
+    'set "U='+u(w64)+'"','if /i "%PROCESSOR_ARCHITECTURE%"=="x86" if not defined PROCESSOR_ARCHITEW6432 set "U='+u(w32||w64)+'"',
+    'echo   [1 de 2] Baixando o programa...',ps+'Invoke-WebRequest \'%U%\' -OutFile \'%P%\\LiveFoodSuporte.exe\' -UseBasicParsing"','if errorlevel 1 goto erro',
+    'echo   [2 de 2] Instalando... Quando o Windows pedir permissao, clique em SIM.',ps+'Start-Process \'%P%\\LiveFoodSuporte.exe\' -ArgumentList \'-fullinstall\' -Verb RunAs -Wait"','if errorlevel 1 goto negou',
+    'ping -n 5 127.0.0.1 >nul','sc query LiveFoodSuporte | find "RUNNING" >nul','if errorlevel 1 goto falhou',
+    'echo.','echo   Pronto! O suporte remoto do LiveFood esta instalado.','echo   Esta janela fecha sozinha.','ping -n 7 127.0.0.1 >nul','exit',
+    ':erro','echo.','echo   Nao consegui baixar. Confira a internet deste computador e abra o instalador de novo.','goto fim',
+    ':negou','echo.','echo   A instalacao precisa da permissao do Windows. Abra o instalador de novo e clique em SIM.','goto fim',
+    ':falhou','echo.','echo   O programa foi baixado, mas nao ficou ligado. Abra o instalador de novo ou fale com o LiveFood.',
+    ':fim','echo.','pause',''].join('\r\n');
+}
+function impSuporteBaixar(){
+  if(!IMP_SUP) return;
+  var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([impSuporteBat(IMP_SUP.win64,IMP_SUP.win32)],{type:'application/octet-stream'})); a.download='instalar-suporte-livefood.bat';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },30000);
 }
 /* (TOTEM-APP) Windows: baixa um instalador que cria o atalho em tela cheia com o ícone e liga junto com o computador.
    Android: não há arquivo para baixar; o link com &instalar=1 mostra o botão Instalar app na própria tela do totem. */
@@ -10998,6 +11026,11 @@ function impVer(q){
   if(q==='balanca'){ impBalanca(); return; }
   if(q==='totem'){ impTotem(); return; }
   if(q==='suporte'){ impSuporte(); return; }
+  if(!IMP_D){   /* clicou antes de a chave da loja chegar: espera e abre */
+    el('cd-imp-corpo').innerHTML='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button><div style="font-size:13px;color:var(--muted)">Carregando…</div>';
+    var pe=IMP_P; if(pe) pe.then(function(){ if(pe===IMP_P&&IMP_D) impVer(q); },function(){});
+    return;
+  }
   var d=IMP_D, s=impSit(), at=q==='atendimento';
   var passos=at?['Abra este painel <b>no computador do balcão</b>, que fica ligado e na mesma rede das impressoras.','Clique em <b>Baixar Caixa</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>. Se ele bloquear, clique no arquivo com o botão direito → <b>Propriedades</b> → marque <b>Desbloquear</b>.','Aparece o ícone <b>LiveFood Caixa</b> na área de trabalho. <b>Com internet</b>, abra, entre com o seu usuário e permita o acesso à rede local se o navegador perguntar.','Se for a primeira vez neste computador, a tela das impressoras abre sozinha: escolha e imprima um teste. Depois, para trocar, toque em <b>🖨️ Impressoras</b> no alto do Caixa.']
     :['Abra este painel <b>no computador do restaurante</b>, que fica ligado e na mesma rede das impressoras.','Clique em <b>Baixar Impressora</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>. Se ele bloquear, clique no arquivo com o botão direito → <b>Propriedades</b> → marque <b>Desbloquear</b>.','Abre a tela <b>LiveFood Impressora</b>: escolha a impressora de cada setor e imprima um teste.','Pronto. Para ver se está tudo certo ou trocar de impressora, use o ícone <b>LiveFood Impressora</b> na área de trabalho.'];
