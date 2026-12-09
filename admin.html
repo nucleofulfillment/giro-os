@@ -427,6 +427,7 @@ html,body{background:var(--hx-bg)}
           <div class="lk"><span onclick="carregarSaldo()">atualizar</span><span onclick="abrirExtrato()">ver extrato</span><span onclick="abrirAsaasCfg()">configurar</span></div></div>
       </div>
       <div class="finrow" id="fin-resumo"></div>
+      <div class="finrow tres" id="fin-contas"></div>
       <div class="card">
         <h3><span>Fluxo de caixa</span><span class="dir"><span class="lnk" onclick="carregarFluxo();carregarSaldo()">↻ Atualizar</span><span class="lnk" onclick="abrirLanc()">+ Novo lançamento</span></span></h3>
         <div class="filtros" id="fc-filtros"></div>
@@ -506,7 +507,7 @@ html,body{background:var(--hx-bg)}
 <script>
 var API='https://giro-os-api.nucleofull.workers.dev';
 var TK_KEY='lf_admin_jwt', US_KEY='lf_admin_user';
-var TOKEN='', USUARIO=null, CLIENTES=[], ITENS=[], CATS=[], FC={ini:'',fim:'',cat:'todas',st:'todos'}, LC_TP='out', LC_ID=null;
+var TOKEN='', USUARIO=null, CLIENTES=[], ITENS=[], CATS=[], FC={ini:'',fim:'',cat:'todas',st:'todos'}, LC_TP='out', LC_ID=null, FIN_SETUP=null;
 function el(i){return document.getElementById(i);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
@@ -1069,7 +1070,7 @@ function abrirCliente(id){
   cdFicha(c);
   carregarDono(c.id);planoDoCliente();stCarregar(c.id);cbFaturas(c.id);cbIsento();ctCarregar(c.id);
 }
-/* ── SETUP do cliente: valor, parcelas e 1º vencimento. As parcelas vão para o fluxo ("Lançar parcelas no fluxo"); a mensalidade só começa 30 dias depois do 1º vencimento.
+/* ── SETUP do cliente: valor, parcelas e 1º vencimento. Ao salvar, cada parcela vai para o Financeiro na data do vencimento; a mensalidade só começa 30 dias depois do 1º vencimento.
    O campo "Asaas" de cada parcela é só um texto (id ou link da cobrança) para a integração futura: aqui nada chama o Asaas. ── */
 var SETUP_ST={};
 function stHtml(){
@@ -1077,7 +1078,7 @@ function stHtml(){
   return '<div class="linha2"><div><label>Valor do setup (R$)</label><input id="st-val" inputmode="decimal" placeholder="0,00" oninput="stPrever()"></div><div><label>Parcelas</label><select id="st-n" onchange="stPrever()">'+ns+'</select></div></div>'+
   '<div class="linha2"><div><label>Vencimento da 1ª parcela</label><input type="date" id="st-v1" onchange="stPrever()"></div><div></div></div>'+
   '<p class="sub" id="st-inicio" style="margin:8px 0 0"></p><div id="st-lista"></div><div class="erro" id="st-erro"></div>'+
-  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn peq" id="st-salvar" onclick="stSalvar()">Salvar setup</button><button type="button" class="btn peq" id="st-lancar" onclick="stLancar()">Lançar parcelas no fluxo</button></div>';
+  '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn peq" id="st-salvar" onclick="stSalvar()">Salvar setup</button></div>';
 }
 function stMais(iso,n){ return new Date(Date.parse(iso+'T12:00:00Z')+n*86400000).toISOString().slice(0,10); }
 function stSomaMes(iso,k){ var a=+iso.slice(0,4),m=+iso.slice(5,7)-1+k,d=+iso.slice(8,10); a+=Math.floor(m/12); m=((m%12)+12)%12; var u=new Date(Date.UTC(a,m+1,0)).getUTCDate(); d=Math.min(d,u); return a+'-'+('0'+(m+1)).slice(-2)+'-'+('0'+d).slice(-2); }
@@ -1102,10 +1103,10 @@ function stDesenhar(id){
   stPrever(); atualizarTopo();
   var L=el('st-lista'); if(!L) return;
   if(!s){ L.innerHTML=''; return; }
-  var tem=s.parcelas.some(function(p){ return p.no_fluxo; }), stx={pago:'Paga',pendente:'No fluxo',nao_lancada:'Não lançada'};
+  var tem=s.parcelas.some(function(p){ return p.no_fluxo; }), stx={pago:'Paga',pendente:'No fluxo',nao_lancada:'Não lançada',cancelada:'Excluída'};
   L.innerHTML='<div style="margin-top:8px;display:grid;gap:6px">'+s.parcelas.map(function(p){
-    return '<div style="display:grid;grid-template-columns:34px 1fr 92px minmax(120px,1.4fr);gap:8px;align-items:center;font-size:13px"><b>'+p.n+'/'+s.n+'</b><span>'+reais(p.valor_centavos)+' · vence '+fmtData(p.venc)+'</span><span class="tag '+(p.status==='pago'?'on':'off')+'">'+stx[p.status]+'</span><input class="st-asaas" placeholder="Asaas: id ou link" value="'+esc(p.asaas)+'" style="padding:6px 8px;font-size:12px">'+(p.status==='pago'?'':'<button type="button" class="btn peq" style="grid-column:2/-1;justify-self:start" onclick="stCobrar('+p.n+')">Gerar cobrança da parcela '+p.n+'</button>')+'</div>';
-  }).join('')+'</div>'+(tem?'':'<p class="sub" style="margin:6px 0 0">As parcelas ainda não estão no fluxo. Toque em "Lançar parcelas no fluxo".</p>');
+    return '<div style="display:grid;grid-template-columns:34px 1fr 92px minmax(120px,1.4fr);gap:8px;align-items:center;font-size:13px"><b>'+p.n+'/'+s.n+'</b><span>'+reais(p.valor_centavos)+' · vence '+fmtData(p.venc)+'</span><span class="tag '+(p.status==='pago'?'on':'off')+'">'+stx[p.status]+'</span><input class="st-asaas" placeholder="Asaas: id ou link" value="'+esc(p.asaas)+'" style="padding:6px 8px;font-size:12px">'+(p.status==='pago'||p.status==='cancelada'?'':'<button type="button" class="btn peq" style="grid-column:2/-1;justify-self:start" onclick="stCobrar('+p.n+')">Gerar cobrança da parcela '+p.n+'</button>')+'</div>';
+  }).join('')+'</div>'+(tem?'':'<p class="sub" style="margin:6px 0 0">As parcelas ainda não estão no Financeiro. Toque em "Salvar setup".</p>');
 }
 function stCobrar(n){
   var id=CLI_ABERTO, c=CLIENTES.filter(function(x){return x.id===id;})[0]||{};
@@ -1123,18 +1124,8 @@ function stSalvar(){
   chamar('PUT','/admin/clientes/'+encodeURIComponent(id)+'/setup',corpo).then(function(d){
     if(!d.ok){ er.textContent=d.mensagem||d.erro||'Erro ao salvar o setup.'; return; }
     SETUP_ST[id]=d.setup; if(!d.setup){ el('st-val').value=''; el('st-v1').value=''; }
-    stDesenhar(id); toast(d.setup?'Setup salvo.':'Setup removido.'); carregarFluxo();
+    stDesenhar(id); toast(d.setup?'Setup salvo. As parcelas estão no Financeiro.':'Setup removido.'); carregarFluxo();
     chamar('GET','/admin/clientes').then(function(r){ if(r.ok){ CLIENTES=r.clientes||[]; desenharClientes(); var c=CLIENTES.filter(function(x){return x.id===id;})[0]; if(c) cdFicha(c); } }).catch(function(){});
-  }).catch(function(){});
-}
-function stLancar(){
-  var id=CLI_ABERTO, er=el('st-erro'); er.textContent='';
-  if(!SETUP_ST[id]){ er.textContent='Salve o setup antes de lançar no fluxo.'; return; }
-  chamar('POST','/admin/clientes/'+encodeURIComponent(id)+'/setup',{}).then(function(d){
-    if(!d.ok){ er.textContent=d.mensagem||d.erro||'Erro ao lançar.'; return; }
-    SETUP_ST[id]=d.setup; stDesenhar(id);
-    var p=d.setup.venc1; if(p<FC.ini||d.setup.parcelas[d.setup.parcelas.length-1].venc>FC.fim){ FC.ini=p<FC.ini?p.slice(0,8)+'01':FC.ini; var u=d.setup.parcelas[d.setup.parcelas.length-1].venc; if(u>FC.fim) FC.fim=ultDia(u.slice(0,7)); }
-    toast('Parcelas do setup lançadas no fluxo.'); carregarFluxo();
   }).catch(function(){});
 }
 /* ── (ADMIN-CERT) certificado digital da loja: arquivo e senha ficam cifrados no servidor; para abrir pede a senha do Admin ── */
@@ -1298,7 +1289,7 @@ function cobModal(id){
     else if(res.prod==='aguardando') mTxt='Loja em implantação: marque a entrada em produção na ficha.';
     else if(!(res.previsto>=500)) mTxt='Sem valor definido na ficha.';
     else { mOk=true; mTxt=res.itens.map(function(i){ return esc(i[0])+': '+reais(i[1]); }).join('<br>')+'<br><b>Total '+reais(res.previsto)+'</b>, venc. '+fmtData(res.proxima)+(c.mens_inicio&&!(c.cob&&c.cob.prod)&&c.mens_inicio>hojeIso()?'<br><span style="color:#B45309;font-weight:700">Com o setup salvo, a mensalidade desta loja começa só em '+fmtData(c.mens_inicio)+'. Para cobrar antes, mude o "Início da mensalidade" na ficha.</span>':''); }
-    var pend=st?st.parcelas.filter(function(p){ return p.status!=='pago'; }):[];
+    var pend=st?st.parcelas.filter(function(p){ return p.status!=='pago'&&p.status!=='cancelada'; }):[];
     var sTxt=!st?(c.cob&&c.cob.isento?'Loja isenta de setup.':'Nenhum setup salvo. Cadastre na ficha, em Plano e cobrança.'):(pend.length?'<select id="cm-parc" style="margin-top:4px">'+pend.map(function(p){ return '<option value="'+p.n+'">Parcela '+p.n+' de '+st.n+': '+reais(p.valor_centavos)+', venc. '+fmtData(p.venc)+'</option>'; }).join('')+'</select>':'Setup todo recebido.');
     var op=function(k,titulo,pode,texto){ return '<div style="margin-top:10px;padding:12px;border:1px solid #F3D9C9;border-radius:12px'+(pode?'':';opacity:.6')+'"><label style="display:flex;align-items:center;gap:8px;margin:0;font-weight:800"><input type="checkbox" id="cm-'+k+'" style="width:auto;margin:0"'+(pode?'':' disabled')+' onchange="cobModalBotao()"> '+titulo+'</label><div style="font-size:13px;margin-top:6px">'+texto+'</div></div>'; };
     el('cm-corpo').innerHTML=op('mens','Mensalidade',mOk,mTxt)+op('setup','Setup (implantação)',pend.length>0,sTxt)+(c.cnpj?'':'<p class="sub" style="margin:8px 0 0;color:#B91C1C">Sem CNPJ na ficha: o Asaas pode recusar.</p>')+'<p class="sub" style="margin:8px 0 0">Nada é enviado ao cliente sozinho.</p><div class="erro" id="cm-erro"></div>';
@@ -1476,7 +1467,7 @@ function carregarFluxo(){
   if(!FC.ini||!FC.fim) return;
   chamar('GET','/admin/fluxo?ini='+FC.ini+'&fim='+FC.fim).then(function(d){
     if(!d.ok){el('fc-corpo').innerHTML='<tr><td colspan="5" class="vazio">'+esc(d.mensagem||'Erro ao carregar.')+'</td></tr>';return;}
-    ITENS=d.itens||[];CATS=d.categorias||[];el('fc-aviso').innerHTML=d.aviso?'<div class="aviso">'+esc(d.aviso)+'</div>':'';pintarFluxo();
+    ITENS=d.itens||[];CATS=d.categorias||[];FIN_SETUP=d.setup||null;ITENS.forEach(function(x){ if(x.categoria&&CATS.indexOf(x.categoria)<0) CATS=CATS.concat(x.categoria); });el('fc-aviso').innerHTML=d.aviso?'<div class="aviso">'+esc(d.aviso)+'</div>':'';pintarFluxo();
   }).catch(function(){});
 }
 function pintarFluxo(){pintarCards();pintarFiltros();pintarTabela();}
@@ -1486,6 +1477,12 @@ function pintarCards(){
   var saidas=somar(ITENS,function(x){return x.tp==='out';}), pago=somar(ITENS,function(x){return x.tp==='out'&&x.status==='pago';}), aPag=saidas-pago;
   var nIn=ITENS.filter(function(x){return x.tp==='in';}).length, nInP=ITENS.filter(function(x){return x.tp==='in'&&x.status!=='recebido';}).length, nOut=ITENS.filter(function(x){return x.tp==='out'&&x.status!=='pago';}).length;
   var per='período '+fmtData(FC.ini)+' a '+fmtData(FC.fim);
+  /* o que vem das lojas: mensalidades e licenças, setup e o resto */
+  var gr={mens:[0,0],setup:[0,0],outras:[0,0]};
+  ITENS.forEach(function(x){ if(x.tp!=='in') return; var g=x.origem==='setup_parc'?'setup':(x.categoria==='Mensalidade'||x.categoria==='Licença maquininha'?'mens':'outras'); gr[g][0]+=x.vl_centavos; if(x.status==='recebido') gr[g][1]+=x.vl_centavos; });
+  var cx=function(tit,v,det){ return '<div class="kpi"><div class="lb">'+tit+'</div><div class="vl">'+reais(v)+'</div><div class="dl">'+det+'</div></div>'; };
+  var ss=FIN_SETUP, sd='no período · recebido '+reais(gr.setup[1])+(ss&&ss.total?'<br>em aberto no total: <b>'+reais(ss.aberto)+'</b>'+(ss.proxima?' · próxima '+fmtData(ss.proxima.data):''):'');
+  el('fin-contas').innerHTML=cx('Mensalidades e licenças',gr.mens[0],'no período · recebido '+reais(gr.mens[1]))+cx('Setup',gr.setup[0],sd)+cx('Outras entradas',gr.outras[0],'no período · recebido '+reais(gr.outras[1]));
   el('fin-resumo').innerHTML=
     '<div class="kpi"><div class="lb cb">Previsto</div><div class="vl vb">'+reais(prev)+'</div><div class="dl"><b>'+nIn+'</b> entradas no período<br>mensalidades, taxas e outras</div></div>'+
     '<div class="kpi"><div class="lb cg">A receber</div><div class="vl vg">'+reais(aRec)+'</div><div class="dl"><b>'+nInP+'</b> pendentes<br>já recebido: '+reais(rec)+'</div></div>'+
@@ -1519,6 +1516,7 @@ function pintarTabela(){
   el('fc-corpo').innerHTML=L.map(function(x){
     var s=statusDe(x), auto=String(x.origem).indexOf('cob_')===0, rot=s==='ok'?(x.tp==='in'?'Recebido':'Pago'):(s==='atr'?'Atrasado':'Pendente');
     var bt=s==='ok'?'<button class="btn" title="Voltar pra pendente" onclick="fcStatus(\''+esc(x.id)+'\',\'pendente\')">↺</button>':'<button class="btn" title="'+(x.tp==='in'?'Marcar como recebido':'Marcar como pago')+'" onclick="fcStatus(\''+esc(x.id)+'\',\''+(x.tp==='in'?'recebido':'pago')+'\')">✓ '+(x.tp==='in'?'Recebi':'Paguei')+'</button>';
+    if(x.origem==='previsto') return '<tr><td>'+fmtData(x.data)+'</td><td>'+esc(x.tt)+'<span class="cat au">previsto</span></td><td class="vin">+ '+reais(x.vl_centavos)+'</td><td><span class="tg pend">A vencer</span></td><td></td></tr>';
     return '<tr><td>'+fmtData(x.data)+'</td><td>'+esc(x.tt)+'<span class="cat'+(auto?' au':'')+'">'+esc(auto?'automático':x.categoria)+'</span>'+(x.pix?'<div class="sub2" style="margin-top:3px">Pix: '+esc(x.pix)+' <span class="lnk" onclick="copiarPix(\''+esc(x.id)+'\')">copiar</span></div>':'')+'</td><td class="'+(x.tp==='in'?'vin':'vout')+'">'+(x.tp==='in'?'+ ':'− ')+reais(x.vl_centavos)+'</td><td><span class="tg '+s+'">'+rot+'</span></td>'+
       '<td><div class="acs">'+bt+'<button class="btn" title="Editar" onclick="abrirLanc(\''+esc(x.id)+'\')">✎</button>'+(auto?'':'<button class="btn" title="Duplicar" onclick="duplicarLanc(\''+esc(x.id)+'\')">⧉</button>')+'<button class="btn perigo" title="Excluir" onclick="excluirLanc(\''+esc(x.id)+'\')">🗑</button></div></td></tr>';
   }).join('');
