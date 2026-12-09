@@ -10934,11 +10934,12 @@ function impSuporteBat(w64,w32){
     'set "P=%LOCALAPPDATA%\\LiveFoodSuporte"','if not exist "%P%" mkdir "%P%"',
     'set "U='+u(w64)+'"','if /i "%PROCESSOR_ARCHITECTURE%"=="x86" if not defined PROCESSOR_ARCHITEW6432 set "U='+u(w32||w64)+'"',
     'echo   [1 de 2] Baixando o programa...',ps+'Invoke-WebRequest \'%U%\' -OutFile \'%P%\\LiveFoodSuporte.exe\' -UseBasicParsing"','if errorlevel 1 goto erro',
-    'echo   [2 de 2] Instalando... Quando o Windows pedir permissao, clique em SIM.',ps+'Start-Process \'%P%\\LiveFoodSuporte.exe\' -ArgumentList \'-fullinstall\' -Verb RunAs -Wait"','if errorlevel 1 goto negou',
+    'echo   [2 de 2] Instalando... Quando o Windows pedir permissao, clique em SIM.',ps+'try { Start-Process \'%P%\\LiveFoodSuporte.exe\' -ArgumentList \'-fullinstall\' -Verb RunAs -Wait } catch { if ($_.Exception.Message -match \'Controle de Aplicativo|Application Control\') { exit 3 } else { exit 1 } }"','if errorlevel 3 goto politica','if errorlevel 1 goto negou',
     'ping -n 5 127.0.0.1 >nul','sc query LiveFoodSuporte | find "RUNNING" >nul','if errorlevel 1 goto falhou',
     'echo.','echo   Pronto! O suporte remoto do LiveFood esta instalado.','echo   Esta janela fecha sozinha.','ping -n 7 127.0.0.1 >nul','exit',
     ':erro','echo.','echo   Nao consegui baixar. Confira a internet deste computador e abra o instalador de novo.','goto fim',
     ':negou','echo.','echo   A instalacao precisa da permissao do Windows. Abra o instalador de novo e clique em SIM.','goto fim',
+    ':politica','echo.','echo   O Windows deste computador esta com o Controle Inteligente de Aplicativos ligado','echo   e so aceita programas com assinatura digital. Fale com o LiveFood.','goto fim',
     ':falhou','echo.','echo   O programa foi baixado, mas nao ficou ligado. Abra o instalador de novo ou fale com o LiveFood.',
     ':fim','echo.','pause',''].join('\r\n');
 }
