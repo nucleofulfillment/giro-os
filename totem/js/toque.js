@@ -1020,6 +1020,53 @@
   }
   ['pointerdown', 'keydown', 'scroll'].forEach((ev) => addEventListener(ev, mexeu, true));
 
+  // ----- menu escondido do dono: 5 toques seguidos na logo -----
+  // Para quem usa o totem só no toque, sem teclado nem mouse: sair da tela cheia, recarregar, fechar o app ou abrir o link de outra loja.
+  (function () {
+    let n = 0, t0 = 0;
+    addEventListener('pointerdown', (ev) => {
+      if (!ev.target.closest || !ev.target.closest('.loja-logo')) return;
+      const agora = Date.now();
+      if (agora - t0 > 5000) n = 0;
+      if (!n) t0 = agora;
+      if (++n >= 5) { n = 0; abreMenuDono(); }
+    }, true);
+    function abreMenuDono() {
+      if ($('#menu-dono')) return;
+      const m = document.createElement('div');
+      m.id = 'menu-dono';
+      m.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.75);display:flex;align-items:flex-start;justify-content:center;padding-top:40px;font-family:system-ui,sans-serif';
+      const btn = 'display:block;width:100%;margin:10px 0;padding:22px;border:0;border-radius:16px;font-size:24px;font-weight:700;background:#F26B1D;color:#fff';
+      m.innerHTML = '<div style="background:#fff;color:#1C1C1E;border-radius:24px;padding:28px;width:min(560px,92vw)">'
+        + '<div style="font-size:26px;font-weight:800;margin-bottom:8px">Menu do totem</div>'
+        + '<button type="button" data-md="tela" style="' + btn + '">Sair da tela cheia</button>'
+        + '<button type="button" data-md="recarrega" style="' + btn + '">Recarregar</button>'
+        + '<input id="md-link" type="url" placeholder="Cole o link de outra loja" style="width:100%;box-sizing:border-box;margin:10px 0 0;padding:18px;font-size:22px;border:2px solid #ccc;border-radius:14px">'
+        + '<button type="button" data-md="trocar" style="' + btn + '">Abrir essa loja</button>'
+        + '<button type="button" data-md="fechar" style="' + btn + ';background:#555">Fechar o app</button>'
+        + '<button type="button" data-md="voltar" style="' + btn + ';background:#999">Voltar</button>'
+        + '<div id="md-aviso" style="font-size:18px;color:#B00020;min-height:22px"></div></div>';
+      m.addEventListener('click', (ev) => {
+        const b = ev.target.closest('button'); if (!b) { if (ev.target === m) m.remove(); return; }
+        const a = b.dataset.md, av = m.querySelector('#md-aviso');
+        if (a === 'voltar') m.remove();
+        else if (a === 'tela') { try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ok */ } m.remove(); }
+        else if (a === 'recarrega') location.reload();
+        else if (a === 'trocar') {
+          const v = String(m.querySelector('#md-link').value || '').trim();
+          if (!/^https?:\/\/\S+$/i.test(v)) { av.textContent = 'Cole o link completo da loja (começa com https://).'; return; }
+          try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ok */ }
+          location.href = v;
+        } else if (a === 'fechar') {
+          try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ok */ }
+          window.close();
+          av.textContent = 'Se o app não fechou, use o gesto de três dedos de baixo para cima e feche pela visão de tarefas.';
+        }
+      });
+      document.body.appendChild(m);
+    }
+  })();
+
   // ----- painel de configurações do dono (js/toque-config.js) -----
   // Com o dono logado no painel neste navegador, as configurações aparecem à esquerda do totem e cada mudança
   // redesenha a tela na hora. Enquanto o painel está aberto o totem não envia pedidos. Cliente nunca vê: sem login, nada carrega.
