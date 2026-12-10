@@ -215,7 +215,7 @@
   })();
 
   // ----- estado -----
-  const E = { fase: 'ligar', kg: 0, estavel: false, online: false, msgBal: '', fixo: 0, beb: {}, env: '', desde: 0, mexeu: 0, semPrato: 0, contagem: 0, resp: null, simKg: null, sel: '' };
+  const E = { fase: 'ligar', kg: 0, estavel: false, online: false, msgBal: '', fixo: 0, beb: {}, env: '', desde: 0, mexeu: 0, semPrato: 0, contagem: 0, resp: null, simKg: null, sel: '', qtd: 1, imediato: false };
   // (385) a regra de cobrança: o botão escolhido (ou o principal); sem botões, uma regra só com o preço do quilo e o buffet livre
   const modos = () => (MODOS.length ? MODOS : [{ id: '', nome: 'Buffet por quilo', tipo: livre() > 0 ? 'teto' : 'kg', preco: AGORA.preco, valor: livre(), acimaG: 0, g: prato().g, principal: 1 }]);
   const modo = () => { const l = modos(); return l.find((m) => m.id === E.modo) || l.find((m) => m.principal) || l[0]; };
@@ -223,7 +223,7 @@
   const fixou = (liq, m) => { m = m || modo(); return m.tipo === 'fixo' || (m.tipo === 'teto' && m.valor > 0 && r2(liq * m.preco) > m.valor) || (m.tipo === 'acima' && Math.round(liq * 1000) > m.acimaG); };
   const regra = (m) => (m.tipo === 'fixo' ? real(m.valor) + ' fixo' : real(m.preco) + ' o quilo' + (m.tipo === 'teto' ? ', no máximo ' + real(m.valor) : m.tipo === 'acima' ? '; acima de ' + m.acimaG + ' g, ' + real(m.valor) : ''));
   const nomeLinha = (liq) => (MODOS.length ? modo().nome : noLivre(liq) ? 'Buffet livre' : 'Buffet por quilo');
-  const descLinha = (liq) => (fixou(liq) ? kgTxt(liq) + (noLivre(liq) ? ' kg - passou do livre, vale o livre' : ' kg - valor fixo') : kgTxt(liq) + ' kg x ' + real(modo().preco) + '/kg');
+  const descLinha = (liq) => (E.imediato ? 'valor fixo, sem pesar' : fixou(liq) ? kgTxt(liq) + (noLivre(liq) ? ' kg - passou do livre, vale o livre' : ' kg - valor fixo') : kgTxt(liq) + ' kg x ' + real(modo().preco) + '/kg');
   // BUFFET LIVRE (opcional): valor do livre que vale agora (o da faixa de horário, senão o padrão da loja). Passou dele, vale ele.
   const livre = () => (AGORA.livre > 0 ? AGORA.livre : (C.max > 0 ? C.max : 0));
   const noLivre = (liq) => modo().tipo === 'teto' && fixou(liq);
@@ -239,7 +239,7 @@
     $('#ligar').hidden = f !== 'ligar';
     // a pergunta da bebida guarda o lugar dela durante a pesagem (invisível), para o peso não pular quando os botões aparecem
     $('#pergunta').classList.toggle('fora', !C.bebida); $('#pergunta').classList.toggle('espera', f !== 'pergunta');
-    if (f === 'espera') { E.mexeu = Date.now(); E.modo = ''; E.beb = {}; E.fixo = 0; E.resp = null; E.env = ''; $('#erro').hidden = true; }
+    if (f === 'espera') { E.mexeu = Date.now(); E.modo = ''; E.beb = {}; E.fixo = 0; E.resp = null; E.env = ''; E.qtd = 1; E.imediato = false; $('#erro').hidden = true; }
     if (f === 'pesando') { E.modo = E.sel; mostraPeso = 0; alvoPeso = 0; ultAvanco = performance.now(); E.falouKg = null; }   // cada pesagem começa do zero
     pinta();
     if (cena === 'c-peso') roda();
@@ -262,6 +262,8 @@
   function roda() { cancelAnimationFrame(quadro); const f = () => { if (!$('#c-peso').classList.contains('on')) return; avanca(); quadro = requestAnimationFrame(f); }; quadro = requestAnimationFrame(f); }
   function pinta() {
     if (TESTE) { const tem = E.simKg > 0; $('#demo').hidden = E.fase === 'ligar'; $('#b-demo-poe').hidden = tem || E.fase !== 'espera'; $('#b-demo-tira').hidden = !tem; }
+    $('#qtd-n').textContent = E.qtd; $('#qtd').classList.toggle('varias', E.qtd > 1);
+    $('#qtd-chip').hidden = E.qtd < 2 || E.fase === 'espera' || E.fase === 'ligar' || E.fase === 'fim' || E.fase === 'pago'; $('#qtd-chip').textContent = E.qtd + ' comandas';
     $('#aviso-bal').hidden = E.online || E.fase !== 'espera'; $('#aviso-bal').textContent = E.msgBal;
     $('#seta').style.visibility = E.online ? 'visible' : 'hidden';
     if (E.fase === 'espera' && E.travado && E.online) { $('#aviso-bal').hidden = false; $('#aviso-bal').textContent = 'Retire o prato da balança para a próxima pesagem.'; $('#seta').style.visibility = 'hidden'; }
@@ -287,13 +289,15 @@
     const marca = JSON.stringify([sel.id, l]);
     if (tem && marca !== modosFeitos) {   // remontados só quando algo muda, para o toque não se perder
       modosFeitos = marca;
-      $('#modos').innerHTML = l.map((m) => `<button type="button" data-sel="${esc(m.id)}"${m.id === sel.id ? ' class="pri" aria-pressed="true"' : ''}><b>${esc(m.nome)}</b><small>${esc(regra(m))}</small></button>`).join('');
+      $('#modos').innerHTML = l.map((m) => `<button type="button" data-sel="${esc(m.id)}"${m.id === sel.id ? ' class="pri" aria-pressed="true"' : ''}><b>${esc(m.nome)}</b><small>${esc(regra(m))}${m.imp ? ' \u00b7 toque imprime' : ''}</small></button>`).join('');
     }
     $('#esp-sub').textContent = tem && E.sel ? sel.nome + ' selecionado: coloque na balança. Volta em ' + (E.contagem || voltaSeg()) + ' s' : 'O peso e o valor aparecem na hora';
   }
   function seleciona(id) {
     if (E.fase !== 'espera') return;
     const m = modos().find((x) => x.id === id); if (!m) return;
+    // (484) botao com "Imprimir": tocou, a comanda sai na hora com o valor fixo do botao (sem pesar e sem a pergunta da bebida)
+    if (m.imp && m.tipo === 'fixo' && m.valor > 0) { E.modo = m.id; E.sel = ''; E.imediato = true; E.fixo = 0; E.mexeu = Date.now(); bip(880); concluir(); return; }
     E.sel = m.principal ? '' : m.id; E.mexeu = Date.now(); E.contagem = 0; pinta();
   }
   // a grade é montada uma vez (só refaz se o cardápio mudar); a cada leitura da balança só os números mudam, para não piscar nem perder a rolagem
@@ -324,15 +328,15 @@
   }
   function pintaFim() {
     const r = E.resp;
-    $('#fim-num').innerHTML = '<small>COMANDA</small>' + esc(r.num);
+    $('#fim-num').innerHTML = r.nums ? '<small>COMANDAS</small>' + esc(r.nums.join(' \u00b7 ')) : '<small>COMANDA</small>' + esc(r.num);
     // o recibo da tela é um resumo: a comida (com o peso) e as bebidas (com a quantidade), sem repetir item por item.
     // Os itens um a um já saem na comanda impressa.
     const lin = r.linhas || [], comida = r.valor != null ? Number(r.valor) : valorDe(liquido(E.fixo)), beb = Math.max(0, r2(r.total - comida)), nBeb = lin.slice(1).reduce((s, l) => s + (Number(l.qty) || 1), 0);
     const pr = lin[0] || { nome: 'Buffet por quilo', desc: '' };
-    $('#fim-itens').innerHTML = `<div class="ln"><div class="n">${esc(pr.nome)}${pr.desc ? `<small>${esc(pr.desc)}</small>` : ''}</div><div class="v">${real(comida)}</div></div>`
+    $('#fim-itens').innerHTML = `<div class="ln"><div class="n">${esc(pr.nome)}${r.qtd > 1 ? ' \u00d7' + r.qtd : ''}${pr.desc ? `<small>${esc(pr.desc)}</small>` : ''}</div><div class="v">${real(comida)}</div></div>`
       + (nBeb ? `<div class="ln"><div class="n">Bebidas<small>${nBeb} ${nBeb === 1 ? 'item' : 'itens'}</small></div><div class="v">${real(beb)}</div></div>` : '');
     $('#fim-total').textContent = real(r.total);
-    $('#fim-titulo').textContent = r.impressora === 0 && !TESTE ? 'Comanda ' + r.num + ' registrada' : 'Prontinho! Retire a sua comanda';
+    $('#fim-titulo').textContent = r.impressora === 0 && !TESTE ? 'Comanda ' + r.num + ' registrada' : r.nums ? 'Prontinho! Retire as suas comandas' : 'Prontinho! Retire a sua comanda';
     const pix = !!(r.pix && r.conta);
     $('#fim-aviso').textContent = r.impressora === 0 && !TESTE ? 'A impressora está desligada. Informe o número ' + r.num + ' no caixa.' : pix ? 'Pague agora por Pix, pelo QR da comanda no celular, ou no caixa ao sair.' : 'Pague no caixa ao sair. Bom apetite!';
     $('#fim-pagar').hidden = !pix;
@@ -404,10 +408,10 @@
   function bip(f) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.value = .08; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + .12); } catch (e) { /* sem som */ } }
 
   // computador só da balança: entrega a comanda ao programa daqui, que imprime e guarda se a impressora estiver desligada
-  async function imprimeAqui(d) {
+  async function imprimeAqui(d, env) {
     try {
       const r = await fetch(BAL + '/balanca/imprimir', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cli: CLI, env: E.env, lab: String(d.num), comanda: { empresa: NOME_LOJA, l: d.linhas, total: real(d.total), qr: (d.conta && d.conta.link) || '', pix: d.qrPix ? 1 : 0 } }) }).then((x) => x.json());
+        body: JSON.stringify({ cli: CLI, env: env || E.env, lab: String(d.num), comanda: { empresa: NOME_LOJA, l: d.linhas, total: real(d.total), qr: (d.conta && d.conta.link) || '', pix: d.qrPix ? 1 : 0 } }) }).then((x) => x.json());
       return r.ok && r.impresso ? 1 : 0;
     } catch (e) { return 0; }
   }
@@ -416,8 +420,12 @@
     if (E.fase === 'enviando') return;
     E.env = E.env || 'bf' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     fase('enviando');
-    const bebidas = Object.keys(E.beb).map((id) => ({ p: id, qty: E.beb[id] }));
+    const bebidas1 = Object.keys(E.beb).map((id) => ({ p: id, qty: E.beb[id] }));
     try {
+      // (484) quantidade: cada comanda e um pedido com o seu numero (so a primeira leva as bebidas); o envio repetido de cada uma nao duplica
+      const qtd = Math.max(1, E.qtd | 0), todas = [];
+      for (let i = 0; i < qtd; i++) {
+      const envI = E.env + (i ? '-' + i : ''), bebidas = i ? [] : bebidas1;
       let d;
       if (TESTE) {
         await new Promise((r) => setTimeout(r, 700));
@@ -425,16 +433,25 @@
         d = { ok: true, num: 100 + Math.floor(Math.random() * 900), total: r2(v + totalBeb()), valor: v, impressora: 1, pix: C.pagTela === 0 ? 0 : 1, conta: { l: 'teste', n: 1, t: 'x' },
           linhas: [{ qty: 1, nome: nomeLinha(liq), desc: descLinha(liq), preco: real(v) }].concat(bebidas.map((b) => ({ qty: b.qty, nome: PRODS[b.p].nome, desc: '', preco: real(PRODS[b.p].preco * b.qty) }))) };
       } else {
-        const r = await fetch(API + '/live/balanca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loja: LOJA, k: KEY, kg: E.fixo, bebidas, env: E.env, modo: MODOS.length ? modo().id : undefined, local: IMPRIME_AQUI ? 1 : undefined }) });
+        const r = await fetch(API + '/live/balanca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loja: LOJA, k: KEY, kg: E.fixo, bebidas, env: envI, modo: MODOS.length ? modo().id : undefined, imediato: E.imediato ? 1 : undefined, local: IMPRIME_AQUI ? 1 : undefined }) });
         d = await r.json().catch(() => ({ ok: false, mensagem: 'Resposta inválida do servidor (' + r.status + ').' }));
       }
       if (!d.ok) throw new Error(d.mensagem || 'Não consegui registrar a pesagem.');
       if (!TESTE && IMPRIME_AQUI) {
         // envio repetido (a resposta anterior se perdeu): o servidor devolve só o número e o total, a tela refaz as linhas
         if (!d.linhas || !d.linhas.length) { const liq = liquido(E.fixo); d.linhas = [{ qty: 1, nome: nomeLinha(liq), desc: descLinha(liq), preco: real(valorDe(liq)) }].concat(bebidas.map((x) => ({ qty: x.qty, nome: PRODS[x.p].nome, desc: '', preco: real(PRODS[x.p].preco * x.qty) }))); }
-        d.impressora = await imprimeAqui(d);
+        d.impressora = await imprimeAqui(d, envI);
       }
       if (!d.linhas) d.linhas = [];   // envio repetido: o servidor devolve só o número e o total
+      todas.push(d);
+      }
+      const d = Object.assign({}, todas[0]);
+      if (todas.length > 1) {
+        d.qtd = todas.length; d.nums = todas.map((x) => x.num);
+        d.total = r2(todas.reduce((s, x) => s + (Number(x.total) || 0), 0));
+        d.valor = r2(todas.reduce((s, x) => s + (x.valor != null ? Number(x.valor) : valorDe(liquido(E.fixo))), 0));
+        d.impressora = todas.every((x) => x.impressora !== 0) ? todas[0].impressora : 0;
+      }
       E.resp = d; pintaFim(); fase('fim'); comemora($('#fim-live'));
       if (C.bebida) falaFixa('fim');   // sem a pergunta da bebida, essa frase já foi dita junto com o peso
     } catch (e) {
@@ -457,6 +474,7 @@
         if (E.travado) { if (fora || !E.online) E.travado = false; }
         else if (tem) { fase('pesando'); break; }
         // botão tocado e ninguém pesou: volta sozinho para o principal
+        if (E.qtd > 1 && !tem && agora - E.mexeu > Math.max(20, voltaSeg()) * 1000) E.qtd = 1;   // (484) ninguem usou: a quantidade volta para 1
         if (E.sel) { if (tem) E.mexeu = agora; E.contagem = Math.max(0, voltaSeg() - Math.floor((agora - E.mexeu) / 1000)); if (!E.contagem) E.sel = ''; }
         break;
       case 'pesando':
@@ -498,9 +516,14 @@
       if (E.simKg !== null) { E.online = true; E.estavel = true; E.kg = E.simKg; return; }
       const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 1500);
       const d = await fetch(BAL + '/balanca/peso', { cache: 'no-store', signal: ctrl.signal }).then((r) => r.json()).finally(() => clearTimeout(t));
+      E.falhasProg = 0;
       E.online = !!d.ok; E.kg = d.ok ? Number(d.kg) || 0 : 0; E.estavel = !!d.estavel; IMPRIME_AQUI = !!d.local;
+      // (484) balança sem preço (voltou a 0,00 ao desligar) com a tara gravada nela (prato 0 g no sistema): não dá para saber se o peso é positivo, então não registra
+      if (d.ok && d.preco === 0 && E.kg >= NA_BALANCA && modo().g === 0 && !(TESTE && E.simKg !== null)) { E.online = false; E.msgBal = 'Digite o preço do quilo na balança e aperte F e 7 para ele ficar fixo.'; return; }
       E.msgBal = d.ok ? '' : (NO_PC && d.erro === 'sem-porta' ? 'Procurando a balança. Confira o cabo e se ela está ligada.' : d.erro === 'sem-porta' ? 'A balança ainda não foi escolhida. Abra o painel neste computador, menu Balança, e toque em Procurar balança.' : d.mensagem || 'A balança não respondeu.');
     } catch (e) {
+      // (484) o programa daqui demorou mais de 1,5 s numa resposta (computador fraco ocupado): segura a tela uns 4 s antes de acusar que ele sumiu
+      if (E.online && ++E.falhasProg < 14) { E.estavel = false; return; }
       E.online = false; E.kg = 0; E.estavel = false;
       E.msgBal = 'Não achei o programa de impressão neste computador. Ele precisa estar instalado e ligado (painel, Configurações, Impressoras).';
     }
@@ -569,6 +592,7 @@
       document.querySelectorAll('#beb-cats button').forEach((x) => x.classList.toggle('on', x === b));
       E.mexeu = Date.now(); return;
     }
+    if (b.dataset.q !== undefined) { if (E.fase === 'espera' || E.fase === 'pesando' || E.fase === 'pergunta') { E.qtd = Math.max(1, Math.min(9, E.qtd + (parseInt(b.dataset.q, 10) || 0))); E.mexeu = Date.now(); pinta(); } return; }
     if (b.dataset.sel !== undefined) return void seleciona(b.dataset.sel);
     if (b.dataset.add) return void soma(b.dataset.add, 1);
     if (b.dataset.menos) return void soma(b.dataset.menos, -1);

@@ -10867,6 +10867,7 @@ function bzModoHtml(m,princ){
     +'<input class="inp bz-mn" maxlength="30" placeholder="Nome do botão (ex.: Marmita)" value="'+esc(m.nome)+'" style="flex:1;min-width:160px" oninput="bzMudou()">'
     +'<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:700"><input type="checkbox" class="bz-ma"'+(m.ativo!==0?' checked':'')+' onchange="bzMudou()"> ativo</label>'
     +'<label style="display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:700" title="Vale quando ninguém toca em outro botão"><input type="radio" name="bz-princ" class="bz-mp"'+(m.id===princ?' checked':'')+' onchange="bzMudou()"> principal</label>'
+    +'<label style="display:'+(tp==='fixo'?'flex':'none')+';gap:6px;align-items:center;font-size:12.5px;font-weight:700" title="Ao tocar no botão a comanda já sai impressa com o valor fixo, sem pesar (serve para buffet livre)"><input type="checkbox" class="bz-mi"'+(m.imp?' checked':'')+' onchange="bzMudou()"> imprimir ao tocar (sem pesar)</label>'
     +'<button type="button" class="bz-x" title="Tirar este botão" onclick="bzModoTira(this)">✕</button></div>'
     +'<div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-top:10px">'
     +bzCampo('Como cobra','<select class="inp bz-mt" onchange="bzModoRefaz()">'+Object.keys(BZ_TIPOS).map(function(k){ return '<option value="'+k+'"'+(k===tp?' selected':'')+'>'+BZ_TIPOS[k]+'</option>'; }).join('')+'</select>')
@@ -10912,7 +10913,7 @@ function bzLeModos(c){
     var v=function(s){ return r.querySelector(s); }, id=r.getAttribute('data-id'), ant=c.modos.filter(function(m){ return m.id===id; })[0]||{};
     if(v('.bz-mp').checked) princ=id;
     /* campo que o tipo esconde mantém o que estava digitado */
-    return { id:id, nome:v('.bz-mn').value.trim(), ativo:v('.bz-ma').checked?1:0, tipo:v('.bz-mt').value, preco:bzNum(v('.bz-mpr').value), valor:bzNum(v('.bz-mv').value), acimaG:Math.max(0,Math.round(bzNum(v('.bz-mg').value))),
+    return { id:id, nome:v('.bz-mn').value.trim(), ativo:v('.bz-ma').checked?1:0, tipo:v('.bz-mt').value, imp:(v('.bz-mt').value==='fixo'&&v('.bz-mi').checked)?1:0, preco:bzNum(v('.bz-mpr').value), valor:bzNum(v('.bz-mv').value), acimaG:Math.max(0,Math.round(bzNum(v('.bz-mg').value))),
       tara:v('.bz-mtt').value==='outro'?Math.max(0,Math.round(bzNum(v('.bz-mtg').value))):-1,
       faixas:q('.bz-mf',r).map(function(l){ return { dias:q('.bz-dia.on',l).map(function(b){ return +b.getAttribute('data-d'); }), de:l.querySelector('.bz-de').value, ate:l.querySelector('.bz-ate').value, preco:bzNum(l.querySelector('.bz-fp').value), valor:bzNum(l.querySelector('.bz-fl').value) }; }) };
   });
@@ -10986,6 +10987,7 @@ function bzSalvar(){
   if(c.pratos.some(function(p,i){ return c.pratos.some(function(o,j){ return j!==i&&o.n===p.n; }); })){ aviso('Dois pratos estão com o mesmo número.'); return; }
   mzApi('/painel/balanca-config',c).then(function(d){
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não salvou');
+    if(c.usaModos&&c.modos.some(function(m){ return m.imp; })&&d.bal&&d.bal.modos&&!d.bal.modos.some(function(m){ return m.imp; })) throw new Error('O servidor ainda não guarda "imprimir ao tocar". Publique o Worker 484 e salve de novo.');
     if(c.usaModos&&d.bal&&d.bal.modos===undefined) throw new Error('O servidor ainda não guarda os botões da balança. Publique o Worker 385 e salve de novo.');
     var velho=d.bal&&d.bal.pagTela===undefined;   /* servidor anterior ao 312 não guarda a senha nem as opções de pagamento */
     BZ.c=d.bal; BZ.agora=d.agora; bzPintar(); bzLe(); BZ.salvo=JSON.stringify(BZ.c); bzBarra(); aviso(velho?'Salvo, menos a senha e o pagamento: publique o Worker 312.':'Balança salva');
