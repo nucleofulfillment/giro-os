@@ -3869,13 +3869,31 @@ function socioForm(i){
   var h='<label class="l">Número da joia</label><input class="inp" id="sJ" inputmode="numeric" value="'+esc(s.joia)+'" '+(i==null?'':'readonly style="opacity:.7"')+'>'
    +'<label class="l">Nome</label><input class="inp" id="sN" value="'+esc(s.nome)+'" maxlength="80">'
    +'<label class="l">Celular (com DDD, para cobrança no WhatsApp)</label><input class="inp" id="sF" inputmode="tel" value="'+esc(s.fone)+'" placeholder="(47) 99999-9999">'
+   +'<label class="l">CNPJ da empresa (opcional · preenche sozinho)</label><input class="inp" id="sCnpj" inputmode="numeric" maxlength="18" autocomplete="off" placeholder="Só os números" oninput="socioCnpj()"><div id="sCnpjM" style="font-size:12.5px;font-weight:700;margin:-4px 0 8px"></div><input type="hidden" id="sE" value="">'
    +'<label class="l">Observação</label><input class="inp" id="sO" value="'+esc(s.obs||'')+'" maxlength="200">'
    +'<label class="l" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="sA" '+(s.ativo?'checked':'')+' style="width:20px;height:20px"> Cliente ativo</label><div class="er" id="sErr"></div>';
   folha(i==null?'Novo cliente':'Editar cliente',h,'<button class="bt" style="margin:0" onclick="salvaSocio()">Salvar</button>');
 }
+/* (480) CNPJ digitado ou colado: traz razão social, celular e e-mail da empresa. O que já foi escrito não é trocado; só grava ao salvar o cliente. */
+var SCNPJ='';
+function socioCnpj(){
+  var c=$('sCnpj'), m=$('sCnpjM'); if(!c) return; var d=c.value.replace(/\D/g,'');
+  if(d.length!==14){ SCNPJ=''; m.textContent=d.length===11?'CPF: sai na nota sem consulta.':''; m.style.color='var(--mu2)'; return; }
+  if(d===SCNPJ) return; SCNPJ=d; m.style.color='var(--mu2)'; m.textContent='Buscando a empresa…';
+  api('/painel/nfce/cnpj?cnpj='+d).then(function(x){
+    if(!$('sCnpj')||SCNPJ!==d) return;
+    if(!x||!x.ok){ m.style.color='var(--er)'; m.textContent=(x&&x.mensagem)||'Não consegui consultar esse CNPJ agora. Preencha à mão.'; return; }
+    var r=x.dados||{}, email=String(r.email||'').toLowerCase().trim(), fone=String(r.fone||'').split(/[\/;,]/)[0].replace(/\D/g,'').replace(/^0+/,''), poe=[];
+    if(r.razao&&!$('sN').value.trim()){ $('sN').value=String(r.razao).slice(0,80); poe.push('nome'); }
+    if((fone.length===10||fone.length===11)&&!$('sF').value.trim()){ $('sF').value=fone; poe.push('celular'); }
+    if(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) $('sE').value=email.slice(0,90);
+    var sit=String(r.situacao||'').trim(), mal=sit&&sit.toUpperCase()!=='ATIVA';
+    m.style.color=mal?'var(--er)':'#15803d'; m.textContent=(mal?'Atenção: situação cadastral '+sit+'. ':'')+(r.razao?r.razao+' · ':'')+'dados preenchidos'+(poe.length?' ('+poe.join(', ')+')':'')+'. Confira e salve.';
+  }).catch(function(){ if($('sCnpj')&&SCNPJ===d){ m.style.color='var(--er)'; m.textContent='Não consegui consultar. Confira a internet.'; } });
+}
 function cliCache(j,n,at,f){ if(!CLIS||!j) return; var k=-1; CLIS.forEach(function(c,i){ if(String(c[0])===String(j)) k=i; }); if(!at){ if(k>=0) CLIS.splice(k,1); return; } if(k>=0){ CLIS[k][1]=n; CLIS[k][2]=f||''; } else { CLIS.push([j,n,f||'']); CLIS.sort(function(a,b){ return (parseInt(a[0],10)||0)-(parseInt(b[0],10)||0); }); } }
 function salvaSocio(){
-  api('/painel/atend-socio-salvar',{joia:$('sJ').value,nome:$('sN').value,fone:$('sF').value,obs:$('sO').value,ativo:$('sA').checked?1:0}).then(function(r){ if(r.ok){ fecha(); toast('Cliente salvo'); var jn=$('sJ').value.replace(/\W/g,''); cliCache(jn,$('sN').value.trim(),$('sA').checked,$('sF').value.trim()); carregaSocios(); if(DLVN&&COM.deliv&&ABA==='ped'&&$('sA').checked){ DLVN=0; $('iJoia').value=jn; TELOK=jn; abreComanda(); } } else $('sErr').textContent=r.mensagem||'Não salvou.'; });
+  api('/painel/atend-socio-salvar',Object.assign({joia:$('sJ').value,nome:$('sN').value,fone:$('sF').value,obs:$('sO').value,ativo:$('sA').checked?1:0},$('sCnpj').value.replace(/\D/g,'')?{doc:$('sCnpj').value.replace(/\D/g,'')}:{},$('sE').value?{email:$('sE').value}:{})).then(function(r){ if(r.ok){ fecha(); toast('Cliente salvo'); var jn=$('sJ').value.replace(/\W/g,''); cliCache(jn,$('sN').value.trim(),$('sA').checked,$('sF').value.trim()); carregaSocios(); if(DLVN&&COM.deliv&&ABA==='ped'&&$('sA').checked){ DLVN=0; $('iJoia').value=jn; TELOK=jn; abreComanda(); } } else $('sErr').textContent=r.mensagem||'Não salvou.'; });
 }
 /* ── detalhe do cliente: todas as comandas, dia, hora, itens e situação ── */
 function dtBR(t){ return new Date(t).toLocaleDateString('pt-BR',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'}); }
