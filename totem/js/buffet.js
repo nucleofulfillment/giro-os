@@ -265,7 +265,7 @@
   let alvoPeso = 0, mostraPeso = 0, ultAvanco = 0, quadro = 0;
   function avanca() {
     const t = performance.now(), dt = Math.min(0.3, Math.max(0, (t - ultAvanco) / 1000)); ultAvanco = t;
-    mostraPeso += (alvoPeso - mostraPeso) * (1 - Math.exp(-dt * 4.5));
+    mostraPeso += (alvoPeso - mostraPeso) * (1 - Math.exp(-dt * 11));
     if (Math.abs(alvoPeso - mostraPeso) < 0.0006) mostraPeso = alvoPeso;
     $('#peso-num').textContent = kgTxt(mostraPeso);
     $('#valor').textContent = real(valorDe(mostraPeso));
@@ -520,7 +520,7 @@
           fala(frasePeso(liquido(E.kg)) + (C.bebida ? ' Deseja uma bebida?' : ' Retire a sua comanda e bom apetite!'));
         }
         // "estavel" do programa já são 3 leituras iguais seguidas; o 1,1 s dá tempo de ver os números correndo
-        if (tem && estaveis >= 1 && agora - E.desde >= 800 && liquido(E.kg) * 1000 >= C.minG) {
+        if (tem && estaveis >= 1 && agora - E.desde >= 600 && liquido(E.kg) * 1000 >= C.minG) {
           E.fixo = E.kg; const liq = liquido(E.fixo);
           // com a pergunta da bebida, o Live fala o peso e pergunta; sem ela, a comanda já sai, então o peso é dito junto com o "retire a comanda"
           // (duas frases seguidas se atropelam: a segunda corta a primeira)
