@@ -743,7 +743,7 @@ function montaApp(d){
 function sgAplica(){ var at=D.perfil==='atendente'; $('sgM').classList.toggle('hide',at); $('sgB').classList.toggle('hide',!at&&!GEST); $('sgD').classList.toggle('hide',!at&&!GEST); if(at) COM.modo='balcao'; else if(!GEST) COM.modo='mesa'; }
 /* ── abas ── */
 /* (ATEND-60) no balcão (dono, gerente ou perfil atendente) a tela principal são as Comandas; o garçom continua começando no Pedido */
-function balcaoTela(){ return !!(D&&(GEST||D.perfil==='atendente'))&&!PRAIA; }
+function balcaoTela(){ return !!(D&&(GEST||D.perfil==='atendente'))&&!PRAIA&&!lanca(); }
 function aba(a){
   ABA=a; ['ped','com','soc'].forEach(function(k){ $('v-'+k).classList.toggle('hide',k!==a); $('n-'+k).classList.toggle('on',k===a); });
   clearInterval(POLL); POLL=null; JT=null; window.scrollTo(0,0); cartBar(); if(a!=='com'&&typeof loteBarra==='function') loteBarra();
@@ -761,7 +761,7 @@ function hubPinta(){
     var cli=!!$('iJoia').value.trim(), balc=COM.modo==='balcao', temMapa=!!(D.mesas&&D.mesas.length), v=cobraHora()&&!PRAIA&&!balcaoTela();
     p.classList.toggle('comcli',cli||p.getAttribute('data-cli')==='1');
     var ver=function(id,sim){ $(id).style.display=sim?'':'none'; };
-    ver('hubBalB',!!(D.cfg&&D.cfg.balanca)); ver('hubCardB',!balc&&(garLivre()||(cli&&!identDigitado()))); ver('hubNumB',balc&&!COM.deliv); ver('hubComB',!COM.deliv);
+    ver('hubBalB',!!(D.cfg&&D.cfg.balanca)); ver('hubCardB',!balc&&(garLivre()||(cli&&!identDigitado()))); ver('hubNumB',balc&&!COM.deliv); ver('hubComB',!COM.deliv&&!lanca());
     $('hubMesaBT').textContent=COM.deliv?'Continuar':balc?'Novo pedido':'Abrir mesa'; $('hubMesaBS').textContent=COM.deliv?'Endereço e cardápio do delivery':balc?'Abrir o cardápio do balcão':temMapa?'Escolher no mapa':'Digitar o número da mesa';
     var g=null; try{ g=comGuardada(); }catch(e){} var n=g&&g.comandas?g.comandas.length:0;
     $('hubComBT').textContent=v?(GEST?'Vendas':'Minhas vendas'):'Contas abertas'; $('hubComBS').textContent=v?'Ver comprovantes':n?n+' em aberto · ver e cobrar':'Ver e cobrar';
@@ -2311,7 +2311,8 @@ function abreCarrinho(){
 }
 /* ── (228) COBRAR NA HORA (opção da loja, no painel em Configurações clientes): o garçom fecha a comanda, escolhe a forma de pagamento,
    mostra o resumo para o cliente e só depois do pagamento aprovado o pedido vai para a cozinha. Cancelar não cria pedido nenhum. ── */
-function cobraHora(){ return !!(D&&D.cfg&&D.cfg.cobra_hora); }
+function lanca(){ return !!(D&&D.cfg&&D.cfg.lanca); }
+function cobraHora(){ return !!(D&&D.cfg&&D.cfg.cobra_hora&&!D.cfg.lanca); }
 function marcarOk(){ return !(D&&D.cfg&&D.cfg.marcar===0); }   /* (232) opção da loja: deixar ou não o garçom Marcar na conta do cliente */
 var FC={forma:'',obs:'',imp:false,m:null,partes:null,copos:0};
 var FC_FORMAS={credito:['💳','Crédito','Cartão de crédito na maquininha'],debito:['💳','Débito','Cartão de débito na maquininha'],cartao:['💳','Cartão','Passe na maquininha'],pix:['▦','Pix','Pix na maquininha ou na chave da loja'],dinheiro:['💵','Dinheiro','Pago em dinheiro'],marcar:['📒','Marcar na conta','Fica na conta do cliente'],cartao_cliente:['💳','Cliente Crédito','Cartão NFC do cliente (crédito ou consumo)'],misto:['🔀','Dividir o pagamento','Parte no cartão, parte no Pix ou em dinheiro']};   /* (229) crédito e débito separados: a conciliação com a maquininha bate por tipo · (250) misto = dividido */
@@ -2803,7 +2804,7 @@ function garLista(){ var gs=garGrps(), g=null; if(GARGRP&&GARGRP!=='*') g=gs.fil
 function garInner(){ garGrpIni(); var l=garLista(); if(!l.length) return '<span style="font-size:13px;color:var(--muted)">Nenhum garçom neste grupo.</span>'; return '<div style="display:flex;flex-wrap:wrap;gap:6px">'+l.map(function(g){ return '<button type="button" class="garb'+(GARSEL===g.id?' on':'')+'" onclick="garSel(\''+esc(g.id)+'\')">'+esc(g.nome)+'</button>'; }).join('')+'</div>'; }
 function garHtml(){ if(!garCx()) return ''; return '<label class="l">Garçom que fez o pedido <span style="font-weight:500;color:var(--muted)">(opcional)'+garGrpNome()+'</span></label><div id="garBx">'+garInner()+'</div>'; }
 function garGrpNome(){ garGrpIni(); var g=garGrps().filter(function(x){ return x.id===GARGRP; })[0]; return g?' · grupo '+esc(g.nome):''; }
-function garBarra(){ var b=$('garGrpBar'); if(!b) return; if(!garCx()||!garGrps().length){ b.classList.add('hide'); return; } garGrpIni(); b.classList.remove('hide'); b.innerHTML='<small>Grupo de garçons:</small>'+[{id:'*',nome:'Todos'}].concat(garGrps()).map(function(g){ return '<button type="button" class="garb grp'+(GARGRP===g.id?' on':'')+'" onclick="garGrpSel(\''+esc(g.id)+'\')">'+esc(g.nome)+'</button>'; }).join(''); }
+function garBarra(){ var nc=$('n-com'); if(nc) nc.style.display=lanca()?'none':''; var b=$('garGrpBar'); if(!b) return; if(!garCx()||!garGrps().length){ b.classList.add('hide'); return; } garGrpIni(); b.classList.remove('hide'); b.innerHTML='<small>Grupo de garçons:</small>'+[{id:'*',nome:'Todos'}].concat(garGrps()).map(function(g){ return '<button type="button" class="garb grp'+(GARGRP===g.id?' on':'')+'" onclick="garGrpSel(\''+esc(g.id)+'\')">'+esc(g.nome)+'</button>'; }).join(''); }
 function garRepinta(){ var b=$('garBx'); if(b) b.innerHTML=garInner(); }
 function garGrpSel(id){ GARGRP=id; try{ localStorage.setItem(garGrpChave(),id); }catch(e){} if(GARSEL&&!garLista().some(function(g){ return g.id===GARSEL; })) GARSEL=''; garRepinta(); garBarra(); }
 function garSel(id){ GARSEL=GARSEL===id?'':id; garRepinta(); }

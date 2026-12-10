@@ -1492,6 +1492,7 @@ html.loja-p .cd-dest{display:none!important}
     <div id="us-lista" style="margin-bottom:14px"><div style="color:var(--muted);font-size:13px">Carregando...</div></div>
     <div id="us-tit" style="font-weight:800;font-size:12px;letter-spacing:.5px;color:var(--muted);margin-bottom:6px">NOVO USUÁRIO</div>
     <div class="field"><label>Acesso</label><select class="inp" id="us-perfil"><option value="gerente">Operacional — todo o painel, menos Financeiro e Configurações</option><option value="mesa">Mesa — só a Mesa</option><option value="atendente">Atendimento — só o Atendimento (pedidos no balcão)</option></select></div>
+    <div class="field"><label style="display:flex;gap:9px;align-items:flex-start;cursor:pointer;font-size:13.5px;line-height:1.45;font-weight:700"><input type="checkbox" id="us-lanc" style="width:18px;height:18px;flex:none;margin-top:1px"><span>Só lança pedidos (grupo de garçons)<small style="display:block;font-weight:500;color:var(--muted);margin-top:2px">Este usuário só gera pedido: escolhe o grupo e o garçom (opcional) e envia. Não aparecem formas de pagamento nem Comandas. Não muda nada para os outros usuários.</small></span></label></div>
     <div class="field"><label>Nome</label><input class="inp" id="us-nome" autocomplete="off"></div>
     <div class="field"><label>E-mail</label><input class="inp" id="us-email" type="email" autocomplete="off"></div>
     <div class="field"><label>Celular com DDD (opcional)</label><input class="inp" id="us-fone" inputmode="tel" autocomplete="off" placeholder="(47) 99999-9999"></div>
@@ -4654,10 +4655,11 @@ function salvarMeusDados(){
 }
 /* ── (64) USUÁRIOS DO PAINEL: o dono (pai) cadastra os usuários filhos (gerentes) do cliente dele ── */
 var US={lista:[],edit:''};
-function usuModoNovo(){ US.edit=''; ['us-nome','us-email','us-fone','us-senha'].forEach(function(i){ el(i).value=''; }); el('us-perfil').value='gerente'; el('us-msg').textContent=''; el('us-tit').textContent='NOVO USUÁRIO'; el('us-senha-lb').textContent='Senha (mínimo 8 caracteres)'; el('us-btn').textContent='Cadastrar usuário'; el('us-cancel').style.display='none'; }
+function usuModoNovo(){ US.edit=''; ['us-nome','us-email','us-fone','us-senha'].forEach(function(i){ el(i).value=''; }); el('us-perfil').value='gerente'; el('us-lanc').checked=false; el('us-msg').textContent=''; el('us-tit').textContent='NOVO USUÁRIO'; el('us-senha-lb').textContent='Senha (mínimo 8 caracteres)'; el('us-btn').textContent='Cadastrar usuário'; el('us-cancel').style.display='none'; }
 function usuEditar(id){
   var u=null, i; for(i=0;i<US.lista.length;i++) if(US.lista[i].id===id) u=US.lista[i]; if(!u) return;
   US.edit=id; el('us-perfil').value=(u.perfil==='mesa'||u.perfil==='garcom'||u.perfil==='atendente'?u.perfil:'gerente'); el('us-nome').value=u.nome||''; el('us-email').value=u.email||''; el('us-fone').value=u.telefone||''; el('us-senha').value=''; el('us-msg').textContent='';
+  el('us-lanc').checked=false; mzApi('/painel/atend-lancadores').then(function(d){ if(d&&d.ok&&US.edit===id) el('us-lanc').checked=(d.uids||[]).indexOf(id)>=0; }).catch(function(){});
   el('us-tit').textContent='EDITAR USUÁRIO'; el('us-senha-lb').textContent='Nova senha (deixe em branco para manter a atual)'; el('us-btn').textContent='Salvar alterações'; el('us-cancel').style.display='';
   try{ el('us-tit').scrollIntoView({behavior:'smooth',block:'start'}); }catch(e){}
 }
@@ -4698,6 +4700,8 @@ function usuLojaMarca(cb){
   fetch(DELTADIS_API+'/painel/usuario-lojas',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({uid:uid,lojas:ls})}).then(function(r){ return r.json(); })
     .then(function(d){ aviso(d&&d.ok?'Lojas do usuário salvas ✅':((d&&d.mensagem)||'Não foi possível salvar.')); }).catch(function(){ aviso('Sem conexão com o servidor.'); });
 }
+/* (476) usuário que só lança pedido (grupo de garçons): grava junto com o botão Salvar do usuário */
+function usuLancSalva(uid,on){ mzApi('/painel/atend-lancador',{uid:uid,on:!!on}).then(function(d){ if((!d||!d.ok)&&on) aviso(d&&d.erro==='rota_nao_encontrada'?'Publique o Worker 476 para usar "Só lança pedidos".':((d&&d.mensagem)||'Não gravou "Só lança pedidos".')); }).catch(function(){ aviso('Não gravou "Só lança pedidos".'); }); }
 function usuCriar(){
   var m=el('us-msg'), b=el('us-btn'); m.textContent='';
   var nome=el('us-nome').value.trim(), email=el('us-email').value.trim(), fone=el('us-fone').value.trim(), senha=el('us-senha').value;
@@ -4710,7 +4714,7 @@ function usuCriar(){
     .then(function(r){ return r.json().catch(function(){ return {ok:false}; }); }).then(function(d){
       b.disabled=false; b.textContent='Salvar alterações';
       if(!d||!d.ok){ m.textContent=(d&&d.mensagem)||'Não foi possível salvar.'; return; }
-      usuModoNovo(); aviso('Usuário atualizado ✅'); usuCarregar();
+      var uidS=US.edit, lcS=el('us-lanc').checked; usuModoNovo(); aviso('Usuário atualizado ✅'); usuCarregar(); usuLancSalva(uidS,lcS);
     }).catch(function(){ b.disabled=false; b.textContent='Salvar alterações'; m.textContent='Sem conexão com o servidor.'; });
     return;
   }
@@ -4721,7 +4725,7 @@ function usuCriar(){
   .then(function(r){ return r.json().catch(function(){ return {ok:false}; }); }).then(function(d){
     b.disabled=false; b.textContent='Cadastrar usuário';
     if(!d||!d.ok){ m.textContent=(d&&d.mensagem)||'Não foi possível cadastrar.'; return; }
-    usuModoNovo(); aviso('Usuário cadastrado ✅'); usuCarregar();
+    var uidN=(d.usuario&&d.usuario.id)||d.id||'', lcN=el('us-lanc').checked; usuModoNovo(); aviso('Usuário cadastrado ✅'); usuCarregar(); if(lcN){ if(uidN) usuLancSalva(uidN,true); else aviso('Cadastrado. Para ligar "Só lança pedidos", toque em Editar neste usuário.'); }
   }).catch(function(){ b.disabled=false; b.textContent='Cadastrar usuário'; m.textContent='Sem conexão com o servidor.'; });
 }
 function usuNovaSenha(id){
