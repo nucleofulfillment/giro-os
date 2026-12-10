@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 10;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 11;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -347,7 +347,7 @@ function comandaBuffet(p, cfg) {
   const b = new Buf(cfg), tr = '-'.repeat(COLS), par = (a, d) => a + ' '.repeat(Math.max(1, COLS - a.length - d.length)) + d;
   b.raw(0x1B, 0x40, 0x1B, 0x74, cfg.codepage == null ? 3 : cfg.codepage);
   b.align(1).bold(true).size(1, 2); quebra(p.empresa || '', COLS).forEach(l => b.ln(l)); b.size(1, 1);
-  b.ln('C O M A N D A   D O   B U F F E T').bold(false).align(0).ln(tr);
+  b.bold(false).align(0).ln(tr);
   b.align(1).inv(true).bold(true).size(2, 3).ln(' COMANDA ' + p.lab + ' ').size(1, 1).inv(false).bold(false).align(0);
   b.ln(par('', dataHora(p.criado))).ln(tr);
   (p.l || []).forEach(l => {
@@ -357,9 +357,9 @@ function comandaBuffet(p, cfg) {
   });
   b.ln(tr).bold(true).size(1, 2).ln(par('TOTAL', p.total || '')).size(1, 1).bold(false);
   b.ln(tr).align(1).bold(true).size(1, 2).ln('PAGUE NO CAIXA AO SAIR').size(1, 1).bold(false);
-  b.ln('Quer mais uma bebida? Apresente esta comanda.').ln('Guarde este papel.');
+  /* (485) recibo curto: sem as linhas de aviso, QR so no Pix e o numero nao se repete no fim */
   /* (311) QR da conta: o cliente aponta a câmera do celular, vê a comanda e paga por Pix (quando a loja recebe Pix pelo sistema) */
-  if (p.qr) {
+  if (p.qr && p.pix) {
     const d = Buffer.from(String(p.qr), 'latin1'), n = d.length + 3;
     b.raw(10).bold(true).ln(p.pix ? 'PAGUE PELO CELULAR COM PIX' : 'VEJA A SUA CONTA NO CELULAR').bold(false).ln('Aponte a camera para o codigo abaixo');
     b.raw(0x1D, 0x28, 0x6B, 4, 0, 0x31, 0x41, 0x32, 0);          /* QR modelo 2 */
@@ -371,8 +371,7 @@ function comandaBuffet(p, cfg) {
   /* código de barras com zeros à esquerda (000123): o leitor do caixa precisa de pelo menos 6 números para reconhecer a comanda */
   const cod = /^\d+$/.test(String(p.lab)) ? String(p.lab).padStart(6, '0') : String(p.lab).replace(/[^0-9A-Za-z-]/g, '');
   b.raw(10, 0x1D, 0x68, 70, 0x1D, 0x77, 2, 0x1D, 0x48, 0, 0x1D, 0x6B, 73, cod.length + 2, 0x7B, 0x42, ...bytesTxt(cod, cfg)).raw(10);
-  b.bold(true).size(1, 2).ln(String(p.lab)).size(1, 1).bold(false);
-  b.raw(10, 10, 10, 0x1D, 0x56, 66, 3);   /* avança e corta */
+  b.raw(10, 0x1D, 0x56, 66, 3);   /* avança e corta */
   return Buffer.from(b.b);
 }
 
@@ -695,7 +694,7 @@ const AJUDANTE = path.join(__dirname, 'usb-envia.ps1');
 const AJUDANTE_TXT = [
   'param([string]$Caminho, [string]$Arquivo)',
   "$ErrorActionPreference = 'Stop'",
-  "Add-Type -TypeDefinition @'",
+  "$fonte = @'",
   'using System; using System.Runtime.InteropServices; using Microsoft.Win32.SafeHandles;',
   'public static class LfUsb {',
   '  [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]',
@@ -710,6 +709,12 @@ const AJUDANTE_TXT = [
   '  }',
   '}',
   "'@",
+  '# (485) compilar o C# leva varios segundos em computador fraco: compila uma vez para lf-usb.dll e nas proximas comandas so carrega',
+  "$dll = Join-Path $PSScriptRoot 'lf-usb.dll'",
+  'try {',
+  '  if (-not (Test-Path $dll)) { Add-Type -TypeDefinition $fonte -OutputAssembly $dll }',
+  '  Add-Type -Path $dll',
+  '} catch { if (-not ([System.Management.Automation.PSTypeName]\'LfUsb\').Type) { Add-Type -TypeDefinition $fonte } }',
   '[LfUsb]::Envia($Caminho, [IO.File]::ReadAllBytes($Arquivo))',
   ''].join('\r\n');
 let nUsb = 0;
@@ -865,10 +870,19 @@ const BAL_AJUDANTE_TXT = [
   'param([string]$Porta, [int]$Baud = 9600, [int]$Pai = 0, [switch]$Uma)',
   "$ErrorActionPreference = 'Stop'",
   'function Get-Peso($p) {',
-  '  $p.DiscardInBuffer(); $p.Write([byte[]](5), 0, 1); Start-Sleep -Milliseconds 220',
-  '  $n = $p.BytesToRead; if ($n -le 0) { return $null }',
-  '  $b = New-Object byte[] $n; [void]$p.Read($b, 0, $n)',
-  "  return -join ($b | ForEach-Object { if ($_ -ge 32 -and $_ -lt 127) { [char]$_ } else { ' ' } })",
+  '  $p.DiscardInBuffer(); $p.Write([byte[]](5), 0, 1)',
+  "  $txt = ''; $fim = [DateTime]::UtcNow.AddMilliseconds(900); $ult = $null",
+  '  while ([DateTime]::UtcNow -lt $fim) {',
+  '    Start-Sleep -Milliseconds 30',
+  '    $n = $p.BytesToRead',
+  '    if ($n -gt 0) {',
+  '      $b = New-Object byte[] $n; [void]$p.Read($b, 0, $n); $ult = [DateTime]::UtcNow',
+  "      $txt += -join ($b | ForEach-Object { if ($_ -ge 32 -and $_ -lt 127) { [char]$_ } else { ' ' } })",
+  "      if ($txt -match 'kg[^\\d]*\\d+[,.]\\d{2}[^\\d]*N1[^\\d]*\\d+[,.]\\d{2}') { break }",
+  '    } elseif ($ult -and (([DateTime]::UtcNow - $ult).TotalMilliseconds -gt 120)) { break }',
+  '  }',
+  '  if ($txt.Length -eq 0) { return $null }',
+  '  return $txt',
   '}',
   'function Test-Pai { if ($Pai -gt 0 -and -not (Get-Process -Id $Pai -ErrorAction SilentlyContinue)) { exit 0 } }',
   '$n = 0',
@@ -879,11 +893,13 @@ const BAL_AJUDANTE_TXT = [
   '    $p.DtrEnable = $true; $p.RtsEnable = $true; $p.ReadTimeout = 500; $p.WriteTimeout = 500; $p.Open()',
   '    while ($true) {',
   '      $t = Get-Peso $p',
+  '      if (-not $t) { $t = Get-Peso $p }',
   "      if ($t -and $t -match '(-?)\\s*(\\d+[,.]\\d{3})\\s*kg') {",
   "        $sinal = $Matches[1]; $peso = $Matches[2].Replace(',', '.')",
   "        # com a tara gravada na balanca e o prato fora, o peso e negativo: o USE-P2 manda o preco e o total 0,00",
   "        if ($t -match 'kg[^\\d]*(\\d+[,.]\\d{2})[^\\d]*N1[^\\d]*(\\d+[,.]\\d{2})' -and [double]$Matches[1].Replace(',', '.') -gt 0 -and [double]$Matches[2].Replace(',', '.') -eq 0) { $sinal = '-' }",
-  "        [Console]::Out.WriteLine('P ' + $sinal + $peso)",
+  "        $preco = ''; if ($t -match 'kg[^\\d]*(\\d+[,.]\\d{2})') { $preco = $Matches[1].Replace(',', '.') }",
+  "        [Console]::Out.WriteLine('P ' + $sinal + $peso + ' ' + $preco)",
   "      } else { [Console]::Out.WriteLine('S') }",
   '      [Console]::Out.Flush()',
   '      if ($Uma) { $p.Close(); exit 0 }',
@@ -897,11 +913,11 @@ const BAL_AJUDANTE_TXT = [
   '  }',
   '}',
   ''].join('\r\n');
-const bal = { proc: null, porta: '', kg: null, quando: 0, hist: [], erro: '', quer: false };
+const bal = { proc: null, porta: '', kg: null, preco: null, quando: 0, hist: [], erro: '', quer: false, inicio: 0, mudoDesde: 0 };
 function balAjudante() { if (!fs.existsSync(BAL_AJUDANTE) || fs.readFileSync(BAL_AJUDANTE, 'utf8') !== BAL_AJUDANTE_TXT) fs.writeFileSync(BAL_AJUDANTE, BAL_AJUDANTE_TXT); }
 function balParar() { bal.quer = false; if (bal.proc) { try { bal.proc.kill(); } catch (e) {} bal.proc = null; } bal.kg = null; bal.hist = []; bal.quando = 0; }
 function balIniciar(porta) {
-  balParar(); bal.porta = ehCom(porta) ? String(porta).toUpperCase() : ''; bal.erro = '';
+  balParar(); bal.porta = ehCom(porta) ? String(porta).toUpperCase() : ''; bal.erro = ''; bal.inicio = Date.now(); bal.mudoDesde = 0;
   if (!bal.porta || process.platform !== 'win32') return;
   try { balAjudante(); } catch (e) { bal.erro = e.message; return; }
   bal.quer = true;
@@ -910,7 +926,8 @@ function balIniciar(porta) {
     const pr = require('child_process').spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', BAL_AJUDANTE, '-Porta', bal.porta, '-Pai', String(process.pid)], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
     bal.proc = pr;
     readline.createInterface({ input: pr.stdout }).on('line', l => {
-      if (l[0] === 'P') { const v = parseFloat(l.slice(2)); if (isFinite(v)) { bal.kg = v; bal.quando = Date.now(); bal.hist.push(v); if (bal.hist.length > 4) bal.hist.shift(); bal.erro = ''; } }
+      if (l[0] === 'P') { const pt = l.slice(2).split(' '), v = parseFloat(pt[0]); if (isFinite(v)) { bal.kg = v; bal.preco = pt[1] ? parseFloat(pt[1]) : null; bal.quando = Date.now(); bal.hist.push(v); if (bal.hist.length > 4) bal.hist.shift(); bal.erro = ''; if (bal.mudoDesde) { const s = Math.round((Date.now() - bal.mudoDesde) / 1000); if (s >= 3) log('Balan\u00e7a em ' + bal.porta + ': voltou a responder depois de ' + s + ' s sem leitura'); bal.mudoDesde = 0; } } }
+      else if (l[0] === 'S') { if (!bal.mudoDesde) bal.mudoDesde = Date.now(); }   /* (484) sem resposta nesta rodada: so conta como queda se durar */
       else if (l[0] === 'E') { const m = l.slice(2); if (m !== bal.erro) log('Balança em ' + bal.porta + ': ' + m); bal.erro = m; }
     });
     pr.on('error', e => { bal.erro = e.message; });
@@ -919,10 +936,17 @@ function balIniciar(porta) {
   sobe(); log('Balança: lendo o peso em ' + bal.porta);
 }
 function balEstado() {
-  if (!bal.porta) return { ok: false, erro: 'sem-porta', mensagem: 'A porta da balança ainda não foi escolhida.' };
-  if (!bal.quando || Date.now() - bal.quando > 2500) return { ok: false, erro: 'sem-resposta', porta: bal.porta, mensagem: /denied|negado|does not exist|n.o existe/i.test(bal.erro) ? 'A porta ' + bal.porta + ' não abriu (cabo solto ou outro programa usando).' : 'A balança não responde em ' + bal.porta + '. Confira se está ligada e o cabo encaixado.' };
-  const h = bal.hist, est = h.length >= 3 && h.slice(-3).every(v => v === h[h.length - 1]);
-  return { ok: true, kg: bal.kg, estavel: est, porta: bal.porta };
+  if (!bal.porta) return { ok: false, erro: 'sem-porta', mensagem: 'A porta da balan\u00e7a ainda n\u00e3o foi escolhida.' };
+  /* (484) o aviso "n\u00e3o responde" aparecia com a balan\u00e7a ligada: bastava a balan\u00e7a deixar de responder por 2,5 s (ela n\u00e3o responde
+     enquanto atende o teclado ou o cabo USB engasga) ou o ajudante estar subindo. Agora: falha curta (at\u00e9 5 s) segura a \u00faltima leitura sem alarme
+     (e sem dar o peso como parado, para n\u00e3o registrar prato que j\u00e1 saiu); s\u00f3 depois disso o aviso aparece, dizendo h\u00e1 quanto tempo. */
+  const idade = bal.quando ? Date.now() - bal.quando : Infinity;
+  if (idade <= 2500) { const h = bal.hist, est = h.length >= 3 && h.slice(-3).every(v => v === h[h.length - 1]); return { ok: true, kg: bal.kg, estavel: est, porta: bal.porta, preco: bal.preco }; }
+  if (idade <= 5000) return { ok: true, kg: bal.kg, estavel: false, porta: bal.porta, preco: bal.preco, atrasado: 1 };
+  if (/denied|negado|does not exist|n.o existe/i.test(bal.erro)) return { ok: false, erro: 'sem-resposta', porta: bal.porta, mensagem: 'A porta ' + bal.porta + ' n\u00e3o abriu (cabo solto ou outro programa usando).' };
+  if (!bal.quando) return Date.now() - bal.inicio < 20000 ? { ok: false, erro: 'conectando', porta: bal.porta, mensagem: 'Conectando \u00e0 balan\u00e7a em ' + bal.porta + '\u2026' } : { ok: false, erro: 'sem-resposta', porta: bal.porta, mensagem: 'A balan\u00e7a n\u00e3o respondeu em ' + bal.porta + ' desde que o programa abriu. Confira se est\u00e1 ligada e o cabo USB encaixado.' };
+  const seg = Math.round(idade / 1000);
+  return { ok: false, erro: 'sem-resposta', porta: bal.porta, mensagem: 'A balan\u00e7a parou de responder em ' + bal.porta + ' h\u00e1 ' + seg + ' s. Se ela est\u00e1 ligada e mostra o peso, aguarde alguns segundos ou tire e encaixe de novo o cabo USB.' };
 }
 /* pergunta o peso uma vez em cada porta serial (menos as que são impressora) e devolve a primeira que responde como balança */
 function balProcurar() {
@@ -973,7 +997,9 @@ function balServidor() {
         if (!configurado(cfg)) return fim({ ok: false, mensagem: 'Falta escolher a impressora da balança.' });
         if (String(b.cli || '') !== cfg.cli) return fim({ ok: false, mensagem: 'Este computador imprime para outra loja.' });
         const r = receberBalanca(b); if (!r.ok) return fim(r);
+        const t0 = Date.now();
         await Promise.race([imprimirLocais(), dorme(7000)]);
+        log('Balan\u00e7a: comanda ' + String(b.lab || '') + ' impressa em ' + (Date.now() - t0) + ' ms' + (b.ms ? ' (servidor ' + b.ms + ' ms)' : ''));
         fim({ ok: true, impresso: !locais.fila.some(x => x.id === String(b.env) + '-0'), ja: r.ja || 0 });
       }).catch(e => { log('Balança: ' + e.message); try { fim({ ok: false, mensagem: e.message }, 500); } catch (x) {} });
     }

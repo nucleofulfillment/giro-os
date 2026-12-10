@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 10;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 11;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -347,7 +347,7 @@ function comandaBuffet(p, cfg) {
   const b = new Buf(cfg), tr = '-'.repeat(COLS), par = (a, d) => a + ' '.repeat(Math.max(1, COLS - a.length - d.length)) + d;
   b.raw(0x1B, 0x40, 0x1B, 0x74, cfg.codepage == null ? 3 : cfg.codepage);
   b.align(1).bold(true).size(1, 2); quebra(p.empresa || '', COLS).forEach(l => b.ln(l)); b.size(1, 1);
-  b.ln('C O M A N D A   D O   B U F F E T').bold(false).align(0).ln(tr);
+  b.bold(false).align(0).ln(tr);
   b.align(1).inv(true).bold(true).size(2, 3).ln(' COMANDA ' + p.lab + ' ').size(1, 1).inv(false).bold(false).align(0);
   b.ln(par('', dataHora(p.criado))).ln(tr);
   (p.l || []).forEach(l => {
@@ -357,9 +357,9 @@ function comandaBuffet(p, cfg) {
   });
   b.ln(tr).bold(true).size(1, 2).ln(par('TOTAL', p.total || '')).size(1, 1).bold(false);
   b.ln(tr).align(1).bold(true).size(1, 2).ln('PAGUE NO CAIXA AO SAIR').size(1, 1).bold(false);
-  b.ln('Quer mais uma bebida? Apresente esta comanda.').ln('Guarde este papel.');
+  /* (485) recibo curto: sem as linhas de aviso, QR so no Pix e o numero nao se repete no fim */
   /* (311) QR da conta: o cliente aponta a câmera do celular, vê a comanda e paga por Pix (quando a loja recebe Pix pelo sistema) */
-  if (p.qr) {
+  if (p.qr && p.pix) {
     const d = Buffer.from(String(p.qr), 'latin1'), n = d.length + 3;
     b.raw(10).bold(true).ln(p.pix ? 'PAGUE PELO CELULAR COM PIX' : 'VEJA A SUA CONTA NO CELULAR').bold(false).ln('Aponte a camera para o codigo abaixo');
     b.raw(0x1D, 0x28, 0x6B, 4, 0, 0x31, 0x41, 0x32, 0);          /* QR modelo 2 */
@@ -371,8 +371,7 @@ function comandaBuffet(p, cfg) {
   /* código de barras com zeros à esquerda (000123): o leitor do caixa precisa de pelo menos 6 números para reconhecer a comanda */
   const cod = /^\d+$/.test(String(p.lab)) ? String(p.lab).padStart(6, '0') : String(p.lab).replace(/[^0-9A-Za-z-]/g, '');
   b.raw(10, 0x1D, 0x68, 70, 0x1D, 0x77, 2, 0x1D, 0x48, 0, 0x1D, 0x6B, 73, cod.length + 2, 0x7B, 0x42, ...bytesTxt(cod, cfg)).raw(10);
-  b.bold(true).size(1, 2).ln(String(p.lab)).size(1, 1).bold(false);
-  b.raw(10, 10, 10, 0x1D, 0x56, 66, 3);   /* avança e corta */
+  b.raw(10, 0x1D, 0x56, 66, 3);   /* avança e corta */
   return Buffer.from(b.b);
 }
 
