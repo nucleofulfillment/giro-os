@@ -253,6 +253,7 @@
     // a pergunta da bebida guarda o lugar dela durante a pesagem (invisível), para o peso não pular quando os botões aparecem
     $('#pergunta').classList.toggle('fora', !C.bebida); $('#pergunta').classList.toggle('espera', f !== 'pergunta');
     if (f === 'espera') { E.mexeu = Date.now(); E.modo = ''; E.beb = {}; E.fixo = 0; E.resp = null; E.env = ''; E.qtd = 1; E.imediato = false; E.tocou = false; $('#erro').hidden = true; }
+    if (f !== 'espera' && f !== 'enviando' && E.modal) { E.modal = null; $('#modal-imp').hidden = true; }
     if (f === 'pesando') { E.modo = E.sel; mostraPeso = 0; alvoPeso = 0; ultAvanco = performance.now(); E.falouKg = null; }   // cada pesagem começa do zero
     pinta();
     if (cena === 'c-peso') roda();
@@ -309,11 +310,23 @@
     }
     $('#esp-sub').textContent = tem && E.sel ? sel.nome + ' selecionado: coloque na balança. Volta em ' + (E.contagem || voltaSeg()) + ' s' : 'O peso e o valor aparecem na hora';
   }
+  // (485) janela do botao com Imprimir: escolhe a quantidade e toca em IMPRIMIR (uma comanda só, com o valor somado)
+  function pintaModal() {
+    const m = E.modal; if (!m) return;
+    $('#mi-nome').textContent = m.nome; $('#mi-regra').textContent = real(m.valor) + ' cada'; $('#mi-n').textContent = E.qtd;
+    $('#mi-total').textContent = E.qtd > 1 ? E.qtd + ' \u00d7 ' + real(m.valor) + ' = ' + real(m.valor * E.qtd) : real(m.valor);
+  }
+  function fechaModal() { E.modal = null; $('#modal-imp').hidden = true; E.qtd = 1; }
+  function imprimeModal() {
+    const m = E.modal; if (!m) return;
+    const q = E.qtd; $('#modal-imp').hidden = true; E.modal = null;
+    E.qtd = q; E.modo = m.id; E.sel = ''; E.imediato = true; E.fixo = 0; E.mexeu = Date.now(); bip(880); concluir();
+  }
   function seleciona(id) {
     if (E.fase !== 'espera') return;
     const m = modos().find((x) => x.id === id); if (!m) return;
     // (484) botao com "Imprimir": tocou, a comanda sai na hora com o valor fixo do botao (sem pesar e sem a pergunta da bebida)
-    if (m.imp && m.tipo === 'fixo' && m.valor > 0) { E.modo = m.id; E.sel = ''; E.imediato = true; E.fixo = 0; E.mexeu = Date.now(); bip(880); concluir(); return; }
+    if (m.imp && m.tipo === 'fixo' && m.valor > 0) { E.modal = m; E.qtd = 1; E.mexeu = Date.now(); pintaModal(); $('#modal-imp').hidden = false; return; }
     E.tocou = true; E.sel = m.principal ? '' : m.id; E.mexeu = Date.now(); E.contagem = 0; pinta();
   }
   // a grade é montada uma vez (só refaz se o cardápio mudar); a cada leitura da balança só os números mudam, para não piscar nem perder a rolagem
@@ -347,7 +360,7 @@
     $('#fim-num').innerHTML = r.nums ? '<small>COMANDAS</small>' + esc(r.nums.join(' \u00b7 ')) : '<small>COMANDA</small>' + esc(r.num);
     // o recibo da tela é um resumo: a comida (com o peso) e as bebidas (com a quantidade), sem repetir item por item.
     // Os itens um a um já saem na comanda impressa.
-    const lin = r.linhas || [], comida = r.valor != null ? Number(r.valor) : valorDe(liquido(E.fixo)), beb = Math.max(0, r2(r.total - comida)), nBeb = lin.slice(1).reduce((s, l) => s + (Number(l.qty) || 1), 0);
+    const lin = r.linhas || [], comida = (r.valor != null ? Number(r.valor) : valorDe(liquido(E.fixo))) * (r.qtd > 1 ? r.qtd : 1), beb = Math.max(0, r2(r.total - comida)), nBeb = lin.slice(1).reduce((s, l) => s + (Number(l.qty) || 1), 0);
     const pr = lin[0] || { nome: 'Buffet por quilo', desc: '' };
     $('#fim-itens').innerHTML = `<div class="ln"><div class="n">${esc(pr.nome)}${r.qtd > 1 ? ' \u00d7' + r.qtd : ''}${pr.desc ? `<small>${esc(pr.desc)}</small>` : ''}</div><div class="v">${real(comida)}</div></div>`
       + (nBeb ? `<div class="ln"><div class="n">Bebidas<small>${nBeb} ${nBeb === 1 ? 'item' : 'itens'}</small></div><div class="v">${real(beb)}</div></div>` : '');
@@ -440,22 +453,24 @@
     try {
       // (484) quantidade: cada comanda e um pedido com o seu numero (so a primeira leva as bebidas); o envio repetido de cada uma nao duplica
       const qtd = Math.max(1, E.qtd | 0), todas = [];
-      for (let i = 0; i < qtd; i++) {
+      for (let i = 0; i < 1; i++) {   // (485) uma comanda so: a quantidade vai no pedido e o servidor soma
       const envI = E.env + (i ? '-' + i : ''), bebidas = i ? [] : bebidas1;
       let d;
       if (TESTE) {
         await new Promise((r) => setTimeout(r, 700));
         const liq = liquido(E.fixo), v = valorDe(liq);
-        d = { ok: true, num: 100 + Math.floor(Math.random() * 900), total: r2(v + totalBeb()), valor: v, impressora: 1, pix: C.pagTela === 0 ? 0 : 1, conta: { l: 'teste', n: 1, t: 'x' },
-          linhas: [{ qty: 1, nome: nomeLinha(liq), desc: descLinha(liq), preco: real(v) }].concat(bebidas.map((b) => ({ qty: b.qty, nome: PRODS[b.p].nome, desc: '', preco: real(PRODS[b.p].preco * b.qty) }))) };
+        d = { ok: true, num: 100 + Math.floor(Math.random() * 900), total: r2(v * E.qtd + totalBeb()), valor: v, qtd: E.qtd, impressora: 1, pix: C.pagTela === 0 ? 0 : 1, conta: { l: 'teste', n: 1, t: 'x' },
+          linhas: [{ qty: E.qtd, nome: nomeLinha(liq), desc: descLinha(liq), preco: real(v * E.qtd) }].concat(bebidas.map((b) => ({ qty: b.qty, nome: PRODS[b.p].nome, desc: '', preco: real(PRODS[b.p].preco * b.qty) }))) };
       } else {
-        const r = await fetch(API + '/live/balanca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loja: LOJA, k: KEY, kg: E.fixo, bebidas, env: envI, modo: MODOS.length ? modo().id : undefined, imediato: E.imediato ? 1 : undefined, local: IMPRIME_AQUI ? 1 : undefined }) });
+        const r = await fetch(API + '/live/balanca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loja: LOJA, k: KEY, kg: E.fixo, bebidas, env: envI, modo: MODOS.length ? modo().id : undefined, imediato: E.imediato ? 1 : undefined, qtd: E.qtd > 1 ? E.qtd : undefined, local: IMPRIME_AQUI ? 1 : undefined }) });
         d = await r.json().catch(() => ({ ok: false, mensagem: 'Resposta inválida do servidor (' + r.status + ').' }));
       }
       if (!d.ok) throw new Error(d.mensagem || 'Não consegui registrar a pesagem.');
+        if (E.qtd > 1 && !d.repetido && !TESTE && d.qtd !== E.qtd) throw new Error('O servidor ainda não soma a quantidade. Publique o Worker 485.');
+        d.qtd = d.qtd || E.qtd;
       if (!TESTE && IMPRIME_AQUI) {
         // envio repetido (a resposta anterior se perdeu): o servidor devolve só o número e o total, a tela refaz as linhas
-        if (!d.linhas || !d.linhas.length) { const liq = liquido(E.fixo); d.linhas = [{ qty: 1, nome: nomeLinha(liq), desc: descLinha(liq), preco: real(valorDe(liq)) }].concat(bebidas.map((x) => ({ qty: x.qty, nome: PRODS[x.p].nome, desc: '', preco: real(PRODS[x.p].preco * x.qty) }))); }
+        if (!d.linhas || !d.linhas.length) { const liq = liquido(E.fixo); d.linhas = [{ qty: E.qtd, nome: nomeLinha(liq), desc: descLinha(liq), preco: real(valorDe(liq) * E.qtd) }].concat(bebidas.map((x) => ({ qty: x.qty, nome: PRODS[x.p].nome, desc: '', preco: real(PRODS[x.p].preco * x.qty) }))); }
         d.impressora = await imprimeAqui(d, envI);
       }
       if (!d.linhas) d.linhas = [];   // envio repetido: o servidor devolve só o número e o total
@@ -490,7 +505,8 @@
         if (E.travado) { if (fora || !E.online) E.travado = false; }
         else if (tem) { fase('pesando'); break; }
         // botão tocado e ninguém pesou: volta sozinho para o principal
-        if ((E.qtd > 1 || E.tocou) && !tem && agora - E.mexeu > voltaSeg() * 1000) { E.qtd = 1; E.tocou = false; }   // (484) ninguem usou: a quantidade volta para 1
+        if (E.modal && agora - E.mexeu > 30000) fechaModal();   // (485) esqueceram a janela aberta
+        if (!E.modal && (E.qtd > 1 || E.tocou) && !tem && agora - E.mexeu > voltaSeg() * 1000) { E.qtd = 1; E.tocou = false; }   // (484) ninguem usou: a quantidade volta para 1
         if (E.sel) { if (tem) E.mexeu = agora; E.contagem = Math.max(0, voltaSeg() - Math.floor((agora - E.mexeu) / 1000)); if (!E.contagem) E.sel = ''; }
         break;
       case 'pesando':
@@ -609,6 +625,9 @@
       document.querySelectorAll('#beb-cats button').forEach((x) => x.classList.toggle('on', x === b));
       E.mexeu = Date.now(); return;
     }
+    if (b.dataset.mq !== undefined) { E.qtd = Math.max(1, Math.min(9, E.qtd + (parseInt(b.dataset.mq, 10) || 0))); E.mexeu = Date.now(); pintaModal(); return; }
+    if (b.id === 'mi-ok') return void imprimeModal();
+    if (b.id === 'mi-x') return void fechaModal();
     if (b.dataset.q !== undefined) { if (E.fase === 'espera' || E.fase === 'pesando' || E.fase === 'pergunta') { E.qtd = Math.max(1, Math.min(9, E.qtd + (parseInt(b.dataset.q, 10) || 0))); E.mexeu = Date.now(); pinta(); } return; }
     if (b.dataset.sel !== undefined) return void seleciona(b.dataset.sel);
     if (b.dataset.add) return void soma(b.dataset.add, 1);
@@ -652,6 +671,6 @@
     if (!TESTE && !C.ativo) { $('#carregando').textContent = 'A balança do buffet está desligada. Ligue no painel, no menu Balança.'; setTimeout(() => location.reload(), 30000); return; }
     pintaFixos(); document.body.classList.add('pronto'); if (NO_PC) comecar(); else fase('ligar'); ciclo();
     // o preço do quilo muda com o horário e o prato pode ser trocado no painel: confere a cada minuto, só com a tela parada
-    setInterval(async () => { if (E.fase !== 'espera' || !$('#teclado').hidden) return; aquece(); try { await carregaConfig(); pintaFixos(); } catch (e) { /* tenta de novo no próximo minuto */ } }, 60000);
+    setInterval(async () => { if (E.fase !== 'espera' || !$('#teclado').hidden || E.modal) return; aquece(); try { await carregaConfig(); pintaFixos(); } catch (e) { /* tenta de novo no próximo minuto */ } }, 60000);
   })();
 })();
