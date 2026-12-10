@@ -743,7 +743,7 @@ function montaApp(d){
 function sgAplica(){ var at=D.perfil==='atendente'; $('sgM').classList.toggle('hide',at); $('sgB').classList.toggle('hide',!at&&!GEST); $('sgD').classList.toggle('hide',!at&&!GEST); if(at) COM.modo='balcao'; else if(!GEST) COM.modo='mesa'; }
 /* ── abas ── */
 /* (ATEND-60) no balcão (dono, gerente ou perfil atendente) a tela principal são as Comandas; o garçom continua começando no Pedido */
-function balcaoTela(){ return !!(D&&(GEST||D.perfil==='atendente'))&&!PRAIA&&!cobraHora(); }
+function balcaoTela(){ return !!(D&&(GEST||D.perfil==='atendente'))&&!PRAIA; }
 function aba(a){
   ABA=a; ['ped','com','soc'].forEach(function(k){ $('v-'+k).classList.toggle('hide',k!==a); $('n-'+k).classList.toggle('on',k===a); });
   clearInterval(POLL); POLL=null; JT=null; window.scrollTo(0,0); cartBar(); if(a!=='com'&&typeof loteBarra==='function') loteBarra();
@@ -758,7 +758,7 @@ function hubPinta(){
   var p=$('p-ident'); if(!p) return; var on=hubOn(), vis=on&&ABA==='ped'&&!p.classList.contains('hide');
   p.classList.toggle('hubm',on); p.classList.toggle('sogarcom',on&&($('sgB').classList.contains('hide')||$('sgM').classList.contains('hide')));
   if(on){
-    var cli=!!$('iJoia').value.trim(), balc=COM.modo==='balcao', temMapa=!!(D.mesas&&D.mesas.length), v=cobraHora()&&!PRAIA;
+    var cli=!!$('iJoia').value.trim(), balc=COM.modo==='balcao', temMapa=!!(D.mesas&&D.mesas.length), v=cobraHora()&&!PRAIA&&!balcaoTela();
     p.classList.toggle('comcli',cli||p.getAttribute('data-cli')==='1');
     var ver=function(id,sim){ $(id).style.display=sim?'':'none'; };
     ver('hubBalB',!!(D.cfg&&D.cfg.balanca)); ver('hubCardB',!balc&&(garLivre()||(cli&&!identDigitado()))); ver('hubNumB',balc&&!COM.deliv); ver('hubComB',!COM.deliv);
@@ -3620,13 +3620,13 @@ function comPinta(d){ if(REM.pend||(d&&d.velho)) return; if(d&&d.ok) TIRA=d.tira
       if(pagos.length) h+='<div class="sec" style="margin:0 0 8px">Para entregar · '+pagos.length+'</div>';
       if(loteOn()&&pagos.length) h+=loteTopo();
     }
-    var emCards=!novoV;   /* (ATEND-122) praia também */ $('rap').classList.toggle('hide',!emCards); $('v-com').classList.toggle('cards',emCards&&!cobraHora()); var bp0=$('bPed'); if(emCards&&bp0.parentNode!==$('rap')) $('rap').appendChild(bp0); else if(!emCards&&bp0.parentNode===$('rap')) $('lCom').parentNode.insertBefore(bp0,$('lCom')); if(!emCards) $('rapErr').textContent='';
+    var emCards=!novoV;   /* (ATEND-122) praia também */ $('rap').classList.toggle('hide',!emCards); $('v-com').classList.toggle('cards',emCards&&(!cobraHora()||balcaoTela())); var bp0=$('bPed'); if(emCards&&bp0.parentNode!==$('rap')) $('rap').appendChild(bp0); else if(!emCards&&bp0.parentNode===$('rap')) $('lCom').parentNode.insertBefore(bp0,$('lCom')); if(!emCards) $('rapErr').textContent='';
     /* (ATEND-89) todas as lojas: contas abertas em cards pequenos; tocar abre a mesma tela de conta (itens, remover, imprimir, fechar) */
     if(novoV){ COMS.forEach(function(c,i){ if(c.pago&&COMV==='ped') h+=entregaCard(c,i); }); }
     else if(pagos.length) h=h.replace('<div class="sec" style="margin:0 0 8px">Para entregar · '+pagos.length+'</div>','')+'<div class="cmw"><div class="sec">Para entregar · '+pagos.length+'</div><div class="cmg">'+COMS.map(function(c,i){ return c.pago?(c.ent?'':entTile(c,i)):''; }).join('')+'</div></div>';
     if(!novoV||COMV==='contas') h+=comGrupos(); $('lCom').classList.toggle('largo',PRAIA);
     var bpd=$('bPed'); if(bpd) bpd.style.display=novoV?'none':'';   /* na tela nova a busca é o campo abaixo dos botões */
-    $('lCom').innerHTML=novoV?h:(cobraHora()&&!PRAIA&&!pagos.length)?(h?'<div class="sec" style="margin-top:22px">Comandas ainda abertas</div>'+h:''):(h||'<p style="color:var(--mu2)">Nenhuma comanda aberta agora.</p>'); achaPed(); loteBarra(pagos);
+    $('lCom').innerHTML=novoV?h:(cobraHora()&&!PRAIA&&!balcaoTela()&&!pagos.length)?(h?'<div class="sec" style="margin-top:22px">Comandas ainda abertas</div>'+h:''):(h||'<p style="color:var(--mu2)">Nenhuma comanda aberta agora.</p>'); achaPed(); loteBarra(pagos);
     entDetRepinta();
     var ln2=$('loteNum'); if(ln2){ ln2.value=lnV; if(lnF) ln2.focus(); if(novoV) comFiltra(); }   /* (239) cobrar na hora: só mostra se ainda houver alguma aberta */
   }
@@ -3753,14 +3753,14 @@ function vdForma(v){ if(v.forma==='misto'&&v.partes&&v.partes.length) return v.p
 function diaBR(off){ return new Date(Date.now()-3*3600000-(off||0)*86400000).toISOString().slice(0,10); }
 function diaTxt(s){ var p=String(s).split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
 function abaComNome(){
-  var v=cobraHora()&&!PRAIA, b=$('n-com'); if(b&&b.lastChild) b.lastChild.textContent=v?'Vendas':'Comandas';   /* (280) entrega na praia: só Bipar pedido + comandas, sem vendas, filtros nem totais */
-  $('comH').textContent=v?(GEST?'Vendas':'Minhas vendas'):'Comandas abertas'; $('bPed').classList.toggle('hide',v); $('vendas').classList.toggle('hide',!v);
+  var vv=cobraHora()&&!PRAIA, v=vv&&!balcaoTela(), b=$('n-com'); if(b&&b.lastChild) b.lastChild.textContent=v?'Vendas':'Comandas';   /* (280) entrega na praia: só Bipar pedido + comandas, sem vendas, filtros nem totais */
+  $('comH').textContent=v?(GEST?'Vendas':'Minhas vendas'):'Comandas abertas'; $('bPed').classList.toggle('hide',v); $('vendas').classList.toggle('hide',!vv);
   var lc=$('lCom'), vd=$('vendas'); if(v) lc.parentNode.insertBefore(vd,lc); else lc.parentNode.appendChild(vd);   /* vendas em cima; comanda que ainda estiver aberta fica embaixo */
 }
 function vdAtalhos(){ return [['Hoje',diaBR(0),diaBR(0)],['Ontem',diaBR(1),diaBR(1)],['7 dias',diaBR(6),diaBR(0)],['30 dias',diaBR(29),diaBR(0)]]; }
 function vendasAbre(){
   abaComNome(); if(!VD.ini||!GEST){ VD.ini=VD.fim=diaBR(0); }
-  var h=(GEST?'<div class="vdF" id="vdF"></div><div class="vdD"><label>De<input type="date" id="vdIni" max="'+diaBR(0)+'" onchange="vdData()"></label><label>Até<input type="date" id="vdFim" max="'+diaBR(0)+'" onchange="vdData()"></label></div>':'<div style="font-size:13px;font-weight:800;color:var(--mu2);margin:-4px 0 10px">HOJE · '+diaBR(0).split('-').reverse().join('/')+'</div>')
+  var h=(balcaoTela()?'<div class="sec" style="margin:26px 0 10px">Vendas</div>':'')+(GEST?'<div class="vdF" id="vdF"></div><div class="vdD"><label>De<input type="date" id="vdIni" max="'+diaBR(0)+'" onchange="vdData()"></label><label>Até<input type="date" id="vdFim" max="'+diaBR(0)+'" onchange="vdData()"></label></div>':'<div style="font-size:13px;font-weight:800;color:var(--mu2);margin:-4px 0 10px">HOJE · '+diaBR(0).split('-').reverse().join('/')+'</div>')
     +(GEST?'<div class="vdD"><label>Garçom<select id="vdUid" onchange="VD.uid=this.value;carregaVendas()"><option value="">Todos</option></select></label></div>':'')
     +'<div id="vdBox"><p style="color:var(--mu2)">Carregando…</p></div>';
   $('vendas').innerHTML=h; vdPintaF(); carregaVendas();
