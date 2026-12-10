@@ -159,6 +159,8 @@ h2{margin:6px 0 10px;font-size:19px;font-weight:800}
 .cdx{border:2px solid #2563EB;border-radius:14px;background:#EFF6FF;color:#1C1C1E;padding:12px;margin:0 0 10px}.cdx.r{border-color:#16A34A;background:#F0FDF4}
 .cdx h4{margin:0 0 4px;font-size:17px;font-weight:900;color:#1D4ED8}.cdx.r h4{color:#15803D}.cdx p{margin:2px 0;font-size:15px;line-height:1.35}
 .cdx .a{display:flex;margin:10px -4px 0}.cdx .a button{flex:1;min-height:48px;margin:0 4px;border:1.5px solid #D4D4D8;border-radius:10px;background:#fff;color:#1C1C1E;font:inherit;font-weight:800;font-size:14.5px;cursor:pointer}.cdx .a button.p{border:0;background:var(--pri);color:#fff}
+.garb{flex:1 1 30%;min-width:90px;min-height:48px;padding:6px 8px;border:2px solid var(--b2);border-radius:12px;background:#fff;color:#1C1C1E;font:inherit;font-weight:800;font-size:15px;cursor:pointer}
+.garb.on{border-color:#2563EB;background:#2563EB;color:#fff}
 .dnb{display:flex;margin:0 -3px}.dnb button{flex:1;min-width:0;min-height:48px;margin:0 3px;padding:6px 4px;border:2px solid var(--b2);border-radius:12px;background:#fff;color:#1C1C1E;font:inherit;font-weight:800;font-size:14px;line-height:1.2;cursor:pointer}
 .dnb button.on{border-color:#2563EB;background:#2563EB;color:#fff}.dnb button.on.r{border-color:#16A34A;background:#16A34A}
 .dnja{margin-top:12px;padding:10px 12px;border-radius:12px;border:2px solid #2563EB;background:#EFF6FF;color:#1D4ED8;font-size:14px;font-weight:800}.dnja.r{border-color:#16A34A;background:#F0FDF4;color:#15803D}
@@ -1846,7 +1848,7 @@ function mostraComanda(){
   try{ nfcChipPinta(); }catch(e){} $('chipT').innerHTML=t.join(' · '); $('chipS').textContent=COM.ident||(COM.sm||ehSMM(COM.mesa)?'Sem cliente':(COM.nome||'Comanda aberta'))+(COM.joia&&COM.cred&&COM.cred.j===String(COM.joia)?' · crédito no cartão '+brl(COM.cred.v):''); $('chip').classList.remove('hide');
 }
 function trocaComanda(){ if(CART.length&&!confirm('Há itens no pedido que ainda não foram enviados. Voltar mesmo assim?')) return; zeraComanda(); }
-function zeraComanda(){ DN={k:'',tipo:''}; try{ $('p-ident').removeAttribute('data-cli'); }catch(e){} CHAMAR=''; COPOS=null; NFCG=null; try{ nfcChipPinta(); }catch(e){}   /* (250) */ _ab=0; AUTOJ=''; AUTOM=''; carregaAbertas(); if(D&&D.perfil==='atendente') COM.modo='balcao'; else if(!GEST) COM.modo='mesa'; else if(COM.modoAntes) COM.modo=COM.modoAntes;   /* (386) abrir comanda da balança não deixa o garçom preso no modo Balcão */ COM={mesa:'',joia:'',nome:'',modo:COM.modo,dev:0,bloq:false,liberar:false}; modo(COM.modo); CART=[]; $('chip').classList.add('hide'); $('iMesa').value=''; $('iJoia').value=''; if($('iBal')) $('iBal').value=''; $('joiaInfo').innerHTML=''; $('sugs').innerHTML=''; $('idErr').textContent=''; limpaBusca(); ['p-cats','p-prods'].forEach(function(i){ $(i).classList.add('hide'); }); $('p-ident').classList.remove('hide'); cartBar(); window.scrollTo(0,0); if(JOIA_ABC) joiaTeclado(true); try{ hubPinta(); }catch(e){} if(!hubOn()) foco('#iJoia'); }   /* (228) começa pelo cliente */
+function zeraComanda(){ GARSEL=''; DN={k:'',tipo:''}; try{ $('p-ident').removeAttribute('data-cli'); }catch(e){} CHAMAR=''; COPOS=null; NFCG=null; try{ nfcChipPinta(); }catch(e){}   /* (250) */ _ab=0; AUTOJ=''; AUTOM=''; carregaAbertas(); if(D&&D.perfil==='atendente') COM.modo='balcao'; else if(!GEST) COM.modo='mesa'; else if(COM.modoAntes) COM.modo=COM.modoAntes;   /* (386) abrir comanda da balança não deixa o garçom preso no modo Balcão */ COM={mesa:'',joia:'',nome:'',modo:COM.modo,dev:0,bloq:false,liberar:false}; modo(COM.modo); CART=[]; $('chip').classList.add('hide'); $('iMesa').value=''; $('iJoia').value=''; if($('iBal')) $('iBal').value=''; $('joiaInfo').innerHTML=''; $('sugs').innerHTML=''; $('idErr').textContent=''; limpaBusca(); ['p-cats','p-prods'].forEach(function(i){ $(i).classList.add('hide'); }); $('p-ident').classList.remove('hide'); cartBar(); window.scrollTo(0,0); if(JOIA_ABC) joiaTeclado(true); try{ hubPinta(); }catch(e){} if(!hubOn()) foco('#iJoia'); }   /* (228) começa pelo cliente */
 function ativaComanda(c,mesaEnt){ var ant=COM.modoAntes||COM.modo; COM={modoAntes:ant,mesa:c.mesa||'',joia:c.joia||'',nome:c.nome||'',ident:c.ident||'',modo:(c.joia&&!c.mesa)||ehBalM(c.mesa)?'balcao':'mesa',dev:0,bloq:false,liberar:false}; modo(COM.modo); CART=[]; mostraComanda(); $('p-ident').classList.add('hide'); aba('ped'); verCats(); if(ehBalM(c.mesa)){ COM.entMesa=mesaEnt||comMesaEnt(c); mostraComanda(); if(!COM.entMesa) balPerguntaMesa(); } }
 /* ── cardápio: categorias em cards ── */
 function fotoProd(p){ return p.foto?API+'/food/foto/'+encodeURIComponent(CLI)+'/'+encodeURIComponent(p.id):''; }
@@ -2292,6 +2294,7 @@ function abreCarrinho(){
   var h=nfcLinha(); CART.forEach(function(i,k){ h+='<div class="opt"><span class="n"><b>'+i.qty+'x '+esc(i.nome)+'</b><small>'+descItem(i,1)+'</small></span><span class="p">'+brl(i.unit*i.qty)+'</span><button type="button" onclick="tiraItem('+k+')" aria-label="'+(umaAUma(i)?'Tirar 1 ':'Remover ')+esc(i.nome)+'" style="border:0;background:var(--s3);color:var(--tx);border-radius:8px;width:'+(umaAUma(i)?48:32)+'px;height:32px;font-weight:800">'+(umaAUma(i)?'−1':'×')+'</button></div>'; });
   h+=srvLinha(srvVal(cartTot()),srvPct());
   h+=coposHtml();
+  h+=garHtml();
   h+=dnHtml();
   if(PRAIA) h+='<div id="pFotoBx"></div><label class="l">📍 Observação do local (opcional)</label><input class="inp" id="pRef" maxlength="140" placeholder="Ex.: guarda-sol azul, 2ª fileira" value="'+esc(GEO.ref||'')+'" oninput="GEO.ref=this.value">';
   if(chamarAtivo()) h+='<label class="l">Nome para chamar (opcional)</label><input class="inp" id="pNome" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Ex.: Ana, boné azul" value="'+esc(CHAMAR)+'" oninput="CHAMAR=this.value">';
@@ -2782,7 +2785,12 @@ function ccpCobrar(){ if(!CCP.c||!CCP.cb) return; var c=CCP.c, cb=CCP.cb; CCP.on
 /* (246) rede ruim: cada envio leva um número (env). Se a resposta não chegar e o garçom tocar de novo com o mesmo pedido, o servidor devolve o pedido
    que já criou em vez de duplicar. Mudou o carrinho, a mesa ou o cliente = número novo. Deu certo = zera. */
 var ENVIO={id:'',sig:''};
-function comEnvio(corpo){ if(chamarAtivo()&&CHAMAR.trim()) corpo.chamar=CHAMAR.trim(); if(corpo.ident===undefined&&COM.ident&&!corpo.joia) corpo.ident=COM.ident; var c={},k; for(k in corpo) if(k!=='liberar'&&k!=='geo') c[k]=corpo[k]; var sig=JSON.stringify(c); if(sig!==ENVIO.sig){ ENVIO.sig=sig; ENVIO.id=Date.now().toString(36)+Math.random().toString(36).slice(2,10); } corpo.env=ENVIO.id; return corpo; }
+/* (ATEND-130) caixa escolhe o garçom do pedido (opção da loja em Configurações clientes); a lista vem dos garçons do painel */
+var GARSEL='';
+function garCx(){ return !!(D&&D.cfg&&D.cfg.garcom_caixa&&D.garcons&&D.garcons.length); }
+function garHtml(){ if(!garCx()) return ''; return '<label class="l">Garçom que fez o pedido</label><div id="garBx" style="display:flex;flex-wrap:wrap;gap:6px">'+D.garcons.map(function(g){ return '<button type="button" class="garb'+(GARSEL===g.id?' on':'')+'" onclick="garSel(\''+esc(g.id)+'\')">'+esc(g.nome)+'</button>'; }).join('')+'</div>'; }
+function garSel(id){ GARSEL=GARSEL===id?'':id; var b=$('garBx'); if(b){ var h=garHtml(); var t=document.createElement('div'); t.innerHTML=h; b.innerHTML=t.querySelector('#garBx').innerHTML; } var e=$('pErr'); if(e&&/garçom/i.test(e.textContent)) e.textContent=''; }
+function comEnvio(corpo){ if(garCx()&&GARSEL) corpo.garcom=GARSEL; if(chamarAtivo()&&CHAMAR.trim()) corpo.chamar=CHAMAR.trim(); if(corpo.ident===undefined&&COM.ident&&!corpo.joia) corpo.ident=COM.ident; var c={},k; for(k in corpo) if(k!=='liberar'&&k!=='geo') c[k]=corpo[k]; var sig=JSON.stringify(c); if(sig!==ENVIO.sig){ ENVIO.sig=sig; ENVIO.id=Date.now().toString(36)+Math.random().toString(36).slice(2,10); } corpo.env=ENVIO.id; return corpo; }
 function envioOk(){ ENVIO.id=''; ENVIO.sig=''; }
 var SEM_REDE='Sem rede agora. Quando a rede voltar, toque de novo: se o pedido já tinha chegado, ele não duplica.';
 /* (ATEND-101) produto marcado no painel para não imprimir sozinho: lançamento só com marcados entra na conta sem papel (Worker 446) */
@@ -2817,6 +2825,7 @@ function fcConfirma(){
 function umaAUma(i){ return i.qty>1&&i.qty===Math.round(i.qty); }
 function tiraItem(k){ var it=CART[k]; if(!it) return; if(umaAUma(it)) it.qty-=1; else CART.splice(k,1); if(!CART.length){ fecha(); cartBar(); } else { abreCarrinho(); cartBar(); } }
 function enviaPedido(){
+  if(garCx()&&!GARSEL){ $('pErr').textContent='Escolha o garçom deste pedido.'; try{ $('garBx').scrollIntoView({block:'center'}); }catch(e){} return; }
   var b=$('pBt'); b.disabled=true; b.textContent='Enviando…'; $('pErr').textContent=''; var cpE=coposVal();   /* (250) copos */
   var obsP=($('pObs')||{value:''}).value; if(COM.entMesa&&ehBalM(COM.mesa)) obsP=('Entregar na mesa '+COM.entMesa+(obsP?' · '+obsP:'')).slice(0,300);
   var dnP=dnVal()||undefined;
