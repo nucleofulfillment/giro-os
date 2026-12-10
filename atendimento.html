@@ -770,6 +770,8 @@ function hubPinta(){
   var so=vis&&$('n-soc').classList.contains('hide')&&$('n-nf').classList.contains('hide');
   document.body.classList.toggle('hubsemnav',so); document.body.classList.toggle('hubon',vis);
   if(on){ hubAltura(); setTimeout(hubAltura,80); }
+  /* (479) deixa mesas e comandas prontas antes do toque (o mapa abre na hora) */
+  if(vis&&!lanca()&&Date.now()-(window.MZ_QUENTE||0)>20000){ window.MZ_QUENTE=Date.now(); try{ if(D.mesas&&D.mesas.length) mzBusca(); carregaAbertas(); }catch(e){} }
 }
 /* os botões dividem o que sobra da tela; se não couber, a tela rola */
 function hubAltura(){
@@ -891,6 +893,7 @@ function mzLista(){
 }
 function mzGrade(l){ return '<div class="mlg"><span><i style="background:var(--pri)"></i>Livre</span><span><i style="background:#16A34A"></i>Comanda aberta</span></div><div class="mz">'+l.map(function(m){ return '<button class="mb'+(m.oc?' oc':'')+'" onclick="pegaMesa(\''+esc(m.num)+'\')">'+esc(m.num)+'</button>'; }).join('')+'</div>'; }
 function abreMapa(segue){
+  if(segue===true&&cliFalta()){ $('idErr').textContent='⚠️ Informe o cliente antes de escolher a mesa.'; toast('Informe o cliente.'); try{ hubCliente(); }catch(e){} return; }
   MZ_SEGUE=segue===true; MZ_TROCA=null; var l=mzLista(), tok=MZ_ABRE=(MZ_ABRE||0)+1; carregaAbertas();
   /* (230) cliente já informado: dá para seguir sem mesa (ex.: na piscina, no bar) */
   var semM=$('iJoia').value.trim()&&!identDigitado()?'<button class="bt" style="margin:0 0 12px" onclick="semMesa()">Cliente sem mesa · ir para o cardápio</button>':(garLivre()?'<button class="bt" style="margin:0 0 12px" onclick="semMesa()">'+(identDigitado()?'Sem mesa':'Sem mesa e sem cliente')+' · ir para o cardápio</button>':'');   /* (238) */
@@ -911,7 +914,7 @@ function semMesa(){ MZ_SEGUE=false; MZ_TROCA=null; fecha(); $('iMesa').value='';
 function pegaMesa(n){ var seg=MZ_SEGUE, tp=MZ_TROCA; MZ_SEGUE=false; MZ_TROCA=null; $('iMesa').value=n; fecha(); $('idErr').textContent='';
   /* (236) cliente trocou de mesa com comanda aberta: a comanda vai junto para a mesa nova */
   if(tp&&String(n).toUpperCase()!==String(tp.mesa).toUpperCase()) return trocaAntes(tp,n,false);
-  linkMesa(); if(seg) carregaAbertas().then(function(){ linkMesa(); abreComanda(); }); }
+  linkMesa(); if(seg){ if($('iJoia').value.trim()) { abreComanda(); carregaAbertas(); } else carregaAbertas().then(function(){ linkMesa(); abreComanda(); }); } }   /* (479) cliente já informado: não espera a lista de comandas */
 function trocaAntes(tp,n,juntar){
   api('/painel/atend-transferir',{mesa:tp.mesa,joia:tp.joia,para:n,juntar:!!juntar}).then(function(r){
     if(r._h===401){ mostraLogin('Entre de novo.'); return; }
@@ -954,6 +957,9 @@ function linkJoia(j){
 }
 /* (ATEND-94) NOME NA COMANDA: cliente sem cadastro. O nome digitado em "Informar cliente" fica preso à comanda até fechar a conta (Worker 441) */
 function identOn(){ return !!(D&&D.cfg&&D.cfg.ident); }
+/* (479) loja que exige o cliente no pedido da mesa (não vale para quem só lança pedidos) */
+function cliObrig(){ return !!(D&&D.cfg&&D.cfg.cliente_obrig)&&!lanca(); }
+function cliFalta(){ return COM.modo!=='balcao'&&!COM.deliv&&cliObrig()&&!$('iJoia').value.trim(); }
 /* o que está no campo é um nome (tem letra e não é número de cliente cadastrado)? */
 function identDigitado(){ if(!identOn()) return ''; var v=$('iJoia').value.replace(/\s+/g,' ').trim().slice(0,40); return /[A-Za-zÀ-ÿ]/.test(v)&&!ehJoia(v.replace(/\W/g,''))?v:''; }
 function contasDaMesa(m){ return ((comGuardada()||{}).comandas||[]).filter(function(c){ return m&&!c.joia&&String(c.mesa)===String(m); }); }
@@ -1824,6 +1830,7 @@ function abreComanda(){
   var fim=foneFim($('iJoia').value); if(fim&&fim!==TELOK&&!ehJoia(fim)){ var lf=porFim(fim); if(lf.length===1){ SUGS=lf; pickCli(0); return Promise.resolve(); } if(lf.length){ mostraSugs(lf,false); $('idErr').textContent='Mais de um cliente com esse final: toque no nome certo.'; return Promise.resolve(); } }
   var ident=identDigitado(), mesa=$('iMesa').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''), joia=ident?'':$('iJoia').value.replace(/\W/g,''), er=$('idErr'); er.textContent='';
   COM.modo=($('sgB').classList.contains('on')||COM.deliv)?'balcao':'mesa';   /* vale o botão que está marcado na tela */
+  if(cliFalta()){ er.textContent='⚠️ Informe o cliente do pedido.'; try{ hubCliente(); }catch(e){} return Promise.resolve(); }   /* (479) */
   var semM=!!(COM.semMesa&&joia&&!mesa);   /* (230) "Cliente sem mesa" escolhido no mapa */
   /* (238) sem mesa e sem cliente: com mesas cadastradas o garçom escolhe isso no topo do mapa; sem mesas cadastradas vai direto */
   var semNada=COM.modo!=='balcao'&&!mesa&&!joia&&garLivre()&&(COM.semMesa||!mzLista().length);
