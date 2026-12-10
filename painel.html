@@ -4679,7 +4679,7 @@ function usuCarregar(){
         '<div style="font-size:12.5px;color:var(--muted);margin:2px 0 6px;word-break:break-all">'+esc(u.email)+'</div>'+
         (dono?'':'<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" data-id="'+esc(u.id)+'" onclick="usuEditar(this.getAttribute(\'data-id\'))">Editar</button><button class="btn sec" data-id="'+esc(u.id)+'" onclick="usuNovaSenha(this.getAttribute(\'data-id\'))">Nova senha</button><button class="btn sec" data-id="'+esc(u.id)+'" data-at="'+(u.ativo?0:1)+'" onclick="usuAtivo(this.getAttribute(\'data-id\'),this.getAttribute(\'data-at\'))">'+(u.ativo?'Desativar':'Ativar')+'</button></div>')+'</div>'; }
     box.innerHTML=h||'<div style="color:var(--muted);font-size:13px">Nenhum usuário.</div>';
-    usuLojas();
+    usuLojas(); usuLancTags();
   }).catch(function(){ var b=el('us-lista'); if(b) b.innerHTML='<div style="color:#c0392b;font-size:13px">Sem conexão com o servidor.</div>'; });
 }
 /* (269) GRUPO DE LOJAS: o dono escolhe em quais lojas do grupo cada usuário pode entrar (só aparece quando há mais de uma loja) */
@@ -4702,6 +4702,7 @@ function usuLojaMarca(cb){
 }
 /* (476) usuário que só lança pedido (grupo de garçons): grava junto com o botão Salvar do usuário */
 function usuLancSalva(uid,on){ mzApi('/painel/atend-lancador',{uid:uid,on:!!on}).then(function(d){ if((!d||!d.ok)&&on) aviso(d&&d.erro==='rota_nao_encontrada'?'Publique o Worker 476 para usar "Só lança pedidos".':((d&&d.mensagem)||'Não gravou "Só lança pedidos".')); }).catch(function(){ aviso('Não gravou "Só lança pedidos".'); }); }
+function usuLancTags(){ mzApi('/painel/atend-lancadores').then(function(d){ if(!d||!d.ok) return; document.querySelectorAll('#us-lista button[onclick^="usuEditar"]').forEach(function(b){ if((d.uids||[]).indexOf(b.getAttribute('data-id'))<0) return; var t=b.parentNode.previousElementSibling; if(t&&!t.querySelector('.us-lt')) t.insertAdjacentHTML('beforeend','<div class="us-lt" style="font-size:12px;font-weight:800;color:#B45309">Só lança pedidos (grupo de garçons)</div>'); }); }).catch(function(){}); }
 function usuCriar(){
   var m=el('us-msg'), b=el('us-btn'); m.textContent='';
   var nome=el('us-nome').value.trim(), email=el('us-email').value.trim(), fone=el('us-fone').value.trim(), senha=el('us-senha').value;
