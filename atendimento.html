@@ -2205,7 +2205,7 @@ function copoOk(fn){
 /* (320) GRAVAR NO CARTÃO NFC (Cliente Crédito): no Balcão com a cobrança na hora e o cartão do cliente ligado, a chave faz o fechamento pedir o cartão em vez de listar as formas de pagamento.
    (321) BALCÃO COM CARTÃO NFC (Configurações clientes): o Balcão monta o pedido sem mesa e sem cliente e, ao gravar, o pedido vai para a comanda do cartão (cada cartão é uma comanda aberta, sem cadastro); na saída, encosta o cartão e fecha a conta. */
 var NFCG=null;   /* null = o padrão da loja (ligado quando a loja usa o Balcão com cartão NFC) */
-function nfcNew(){ return !!(D&&D.cfg&&D.cfg.balcao_nfc); }
+function nfcNew(){ return !!(D&&D.cfg&&D.cfg.balcao_nfc&&!D.cfg.lanca); }
 function nfcOk(){ if(nfcNew()) return !COM.mesa&&!COM.joia; return COM.modo==='balcao'&&cobraHora()&&ccpLigado(); }   /* (321) Balcão com cartão NFC vale para o Balcão e para o garçom, quando o pedido não é de mesa nem de cliente */
 function nfcOn(){ return NFCG===null?nfcNew():!!NFCG; }
 function nfcGrav(){ return nfcNew()&&!COM.mesa&&!COM.joia&&nfcOn(); }
@@ -2713,7 +2713,7 @@ function lcRecebido(chave,forma,jaPago){
 /* ── (276) CLIENTE CRÉDITO: o cartão NFC do cliente, com crédito pré-pago (a venda baixa o saldo) ou consumo para pagar no final (a venda fica na conta dele).
    O celular lê o número de série do cartão (Chrome no Android). No computador, digite o número ou use o leitor USB. Saldo e consumo ficam no servidor. ── */
 var CCP={on:0,cb:null,v:null,tot:0,busy:0,c:null};
-function ccpLigado(){ var k=D&&D.cfg&&D.cfg.cartao_cli; return !!(k&&(k.pre||k.pos)); }
+function ccpLigado(){ var k=D&&D.cfg&&D.cfg.cartao_cli; return !!(k&&(k.pre||k.pos)&&!D.cfg.lanca); }
 function ccpFalta(c,tot){ return !!(c&&c.modo==='pre'&&c.saldo+0.004<tot); }
 function ccpLinha(c,tot){
   var pre=c.modo==='pre', falta=ccpFalta(c,tot);
@@ -2802,7 +2802,7 @@ function garGrps(){ return (D&&D.grupos_gar)||[]; }
 function garGrpIni(){ if(GARGRP!=='') return; var v=''; try{ v=localStorage.getItem(garGrpChave())||''; }catch(e){} GARGRP=v; if(v&&!garGrps().some(function(g){ return g.id===v; })) GARGRP=''; if(!GARGRP&&garGrps().length) GARGRP='*'; }
 function garLista(){ var gs=garGrps(), g=null; if(GARGRP&&GARGRP!=='*') g=gs.filter(function(x){ return x.id===GARGRP; })[0]; if(!g) return D.garcons; return D.garcons.filter(function(x){ return g.uids.indexOf(x.id)>=0; }); }
 function garInner(){ garGrpIni(); var l=garLista(); if(!l.length) return '<span style="font-size:13px;color:var(--muted)">Nenhum garçom neste grupo.</span>'; return '<div style="display:flex;flex-wrap:wrap;gap:6px">'+l.map(function(g){ return '<button type="button" class="garb'+(GARSEL===g.id?' on':'')+'" onclick="garSel(\''+esc(g.id)+'\')">'+esc(g.nome)+'</button>'; }).join('')+'</div>'; }
-function garHtml(){ if(!garCx()) return ''; return '<label class="l">Garçom que fez o pedido <span style="font-weight:500;color:var(--muted)">(opcional)'+garGrpNome()+'</span></label><div id="garBx">'+garInner()+'</div>'; }
+function garHtml(){ if(!garCx()) return ''; return '<label class="l">Garçom que fez o pedido <span style="font-weight:500;color:var(--muted)">'+(lanca()?'(obrigatório)':'(opcional)')+garGrpNome()+'</span></label><div id="garBx">'+garInner()+'</div>'; }
 function garGrpNome(){ garGrpIni(); var g=garGrps().filter(function(x){ return x.id===GARGRP; })[0]; return g?' · grupo '+esc(g.nome):''; }
 function garBarra(){ var nc=$('n-com'); if(nc) nc.style.display=lanca()?'none':''; var b=$('garGrpBar'); if(!b) return; if(!garCx()||!garGrps().length){ b.classList.add('hide'); return; } garGrpIni(); b.classList.remove('hide'); b.innerHTML='<small>Grupo de garçons:</small>'+[{id:'*',nome:'Todos'}].concat(garGrps()).map(function(g){ return '<button type="button" class="garb grp'+(GARGRP===g.id?' on':'')+'" onclick="garGrpSel(\''+esc(g.id)+'\')">'+esc(g.nome)+'</button>'; }).join(''); }
 function garRepinta(){ var b=$('garBx'); if(b) b.innerHTML=garInner(); }
@@ -2843,6 +2843,7 @@ function fcConfirma(){
 function umaAUma(i){ return i.qty>1&&i.qty===Math.round(i.qty); }
 function tiraItem(k){ var it=CART[k]; if(!it) return; if(umaAUma(it)) it.qty-=1; else CART.splice(k,1); if(!CART.length){ fecha(); cartBar(); } else { abreCarrinho(); cartBar(); } }
 function enviaPedido(){
+  if(lanca()&&garCx()&&!GARSEL){ $('pErr').textContent='Escolha o garçom antes de enviar.'; try{ $('garBx').scrollIntoView({block:'center'}); }catch(e){} return; }   /* (476) usuário que só lança: garçom obrigatório */
   var b=$('pBt'); b.disabled=true; b.textContent='Enviando…'; $('pErr').textContent=''; var cpE=coposVal();   /* (250) copos */
   var obsP=($('pObs')||{value:''}).value; if(COM.entMesa&&ehBalM(COM.mesa)) obsP=('Entregar na mesa '+COM.entMesa+(obsP?' · '+obsP:'')).slice(0,300);
   var dnP=dnVal()||undefined;
