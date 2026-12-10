@@ -195,11 +195,24 @@
   // A loja tem duas logos no cadastro: a principal do cardápio (/_logo, a que costuma ser branca, feita para fundo escuro) e a do
   // painel (/_logop, escura). Sobre o vídeo de fundo vai a principal, solta, sem moldura; sem vídeo (fundo claro) vai a do painel.
   const LOGO = { painel: '', nome: '', branca: '', brancaOk: false };
+  // (484) fundo claro e logo clara (a loja só tem a logo branca): vira silhueta preta, para não sumir. Logo colorida ou escura fica como está.
+  const LOGO_CLARA = {};
+  async function escurece(img, src) {
+    try {
+      if (LOGO_CLARA[src] === undefined) {
+        const bm = await createImageBitmap(await fetch(src, { mode: 'cors' }).then((r) => r.blob())), c = document.createElement('canvas'); c.width = c.height = 48;
+        const x = c.getContext('2d'); x.drawImage(bm, 0, 0, 48, 48); const d = x.getImageData(0, 0, 48, 48).data; let s = 0, n = 0;
+        for (let k = 0; k < d.length; k += 4) if (d[k + 3] > 40) { s += (d[k] + d[k + 1] + d[k + 2]) / 3; n++; }
+        LOGO_CLARA[src] = n > 20 && s / n > 200;
+      }
+      if (LOGO_CLARA[src]) img.style.filter = 'brightness(0)';
+    } catch (e) { /* não deu para ler a imagem: fica como está */ }
+  }
   function pintaLogo() {
     const comVideo = $('#tela').classList.contains('com-video'), src = comVideo && LOGO.brancaOk ? LOGO.branca : LOGO.painel;
     document.querySelectorAll('.loja-logo').forEach((el) => {
       el.textContent = '';
-      if (src) { const i = new Image(); i.src = src; i.alt = LOGO.nome; if (comVideo && !LOGO.brancaOk) i.className = 'placa'; el.appendChild(i); } else el.textContent = LOGO.nome;
+      if (src) { const i = new Image(); i.src = src; i.alt = LOGO.nome; if (comVideo && !LOGO.brancaOk) i.className = 'placa'; el.appendChild(i); if (!comVideo) escurece(i, src); } else el.textContent = LOGO.nome;
     });
   }
   (function () {
@@ -239,7 +252,7 @@
     $('#ligar').hidden = f !== 'ligar';
     // a pergunta da bebida guarda o lugar dela durante a pesagem (invisível), para o peso não pular quando os botões aparecem
     $('#pergunta').classList.toggle('fora', !C.bebida); $('#pergunta').classList.toggle('espera', f !== 'pergunta');
-    if (f === 'espera') { E.mexeu = Date.now(); E.modo = ''; E.beb = {}; E.fixo = 0; E.resp = null; E.env = ''; E.qtd = 1; E.imediato = false; $('#erro').hidden = true; }
+    if (f === 'espera') { E.mexeu = Date.now(); E.modo = ''; E.beb = {}; E.fixo = 0; E.resp = null; E.env = ''; E.qtd = 1; E.imediato = false; E.tocou = false; $('#erro').hidden = true; }
     if (f === 'pesando') { E.modo = E.sel; mostraPeso = 0; alvoPeso = 0; ultAvanco = performance.now(); E.falouKg = null; }   // cada pesagem começa do zero
     pinta();
     if (cena === 'c-peso') roda();
@@ -262,9 +275,12 @@
   function roda() { cancelAnimationFrame(quadro); const f = () => { if (!$('#c-peso').classList.contains('on')) return; avanca(); quadro = requestAnimationFrame(f); }; quadro = requestAnimationFrame(f); }
   function pinta() {
     if (TESTE) { const tem = E.simKg > 0; $('#demo').hidden = E.fase === 'ligar'; $('#b-demo-poe').hidden = tem || E.fase !== 'espera'; $('#b-demo-tira').hidden = !tem; }
+    $('#qtd').hidden = modos().length > 1 && !E.tocou;   // com botões, a quantidade só aparece depois de tocar no desejado
     $('#qtd-n').textContent = E.qtd; $('#qtd').classList.toggle('varias', E.qtd > 1);
     $('#qtd-chip').hidden = E.qtd < 2 || E.fase === 'espera' || E.fase === 'ligar' || E.fase === 'fim' || E.fase === 'pago'; $('#qtd-chip').textContent = E.qtd + ' comandas';
-    $('#aviso-bal').hidden = E.online || E.fase !== 'espera'; $('#aviso-bal').textContent = E.msgBal;
+    $('#bal-dot').classList.toggle('off', !E.online); $('#bal-dot').title = E.online ? 'Balança conectada' : (E.msgBal || 'Balança sem leitura');
+    // (484) o aviso grande só fica para o que pede uma ação (escolher a porta, programa não instalado, balança sem preço); "conectando" e queda curta ficam só na bolinha vermelha
+    $('#aviso-bal').hidden = E.online || !E.alerta || E.fase !== 'espera'; $('#aviso-bal').textContent = E.msgBal;
     $('#seta').style.visibility = E.online ? 'visible' : 'hidden';
     if (E.fase === 'espera' && E.travado && E.online) { $('#aviso-bal').hidden = false; $('#aviso-bal').textContent = 'Retire o prato da balança para a próxima pesagem.'; $('#seta').style.visibility = 'hidden'; }
     if (E.fase === 'pesando' || E.fase === 'pergunta' || (E.fase === 'enviando' && $('#c-peso').classList.contains('on'))) {
@@ -298,7 +314,7 @@
     const m = modos().find((x) => x.id === id); if (!m) return;
     // (484) botao com "Imprimir": tocou, a comanda sai na hora com o valor fixo do botao (sem pesar e sem a pergunta da bebida)
     if (m.imp && m.tipo === 'fixo' && m.valor > 0) { E.modo = m.id; E.sel = ''; E.imediato = true; E.fixo = 0; E.mexeu = Date.now(); bip(880); concluir(); return; }
-    E.sel = m.principal ? '' : m.id; E.mexeu = Date.now(); E.contagem = 0; pinta();
+    E.tocou = true; E.sel = m.principal ? '' : m.id; E.mexeu = Date.now(); E.contagem = 0; pinta();
   }
   // a grade é montada uma vez (só refaz se o cardápio mudar); a cada leitura da balança só os números mudam, para não piscar nem perder a rolagem
   let gradeFeita = '', comandaFeita = '';
@@ -474,7 +490,7 @@
         if (E.travado) { if (fora || !E.online) E.travado = false; }
         else if (tem) { fase('pesando'); break; }
         // botão tocado e ninguém pesou: volta sozinho para o principal
-        if (E.qtd > 1 && !tem && agora - E.mexeu > Math.max(20, voltaSeg()) * 1000) E.qtd = 1;   // (484) ninguem usou: a quantidade volta para 1
+        if ((E.qtd > 1 || E.tocou) && !tem && agora - E.mexeu > voltaSeg() * 1000) { E.qtd = 1; E.tocou = false; }   // (484) ninguem usou: a quantidade volta para 1
         if (E.sel) { if (tem) E.mexeu = agora; E.contagem = Math.max(0, voltaSeg() - Math.floor((agora - E.mexeu) / 1000)); if (!E.contagem) E.sel = ''; }
         break;
       case 'pesando':
@@ -519,12 +535,13 @@
       E.falhasProg = 0;
       E.online = !!d.ok; E.kg = d.ok ? Number(d.kg) || 0 : 0; E.estavel = !!d.estavel; IMPRIME_AQUI = !!d.local;
       // (484) balança sem preço (voltou a 0,00 ao desligar) com a tara gravada nela (prato 0 g no sistema): não dá para saber se o peso é positivo, então não registra
-      if (d.ok && d.preco === 0 && E.kg >= NA_BALANCA && modo().g === 0 && !(TESTE && E.simKg !== null)) { E.online = false; E.msgBal = 'Digite o preço do quilo na balança e aperte F e 7 para ele ficar fixo.'; return; }
+      if (d.ok && d.preco === 0 && E.kg >= NA_BALANCA && modo().g === 0 && !(TESTE && E.simKg !== null)) { E.online = false; E.alerta = true; E.msgBal = 'Digite o preço do quilo na balança e aperte F e 7 para ele ficar fixo.'; return; }
+      E.alerta = !d.ok && d.erro === 'sem-porta';
       E.msgBal = d.ok ? '' : (NO_PC && d.erro === 'sem-porta' ? 'Procurando a balança. Confira o cabo e se ela está ligada.' : d.erro === 'sem-porta' ? 'A balança ainda não foi escolhida. Abra o painel neste computador, menu Balança, e toque em Procurar balança.' : d.mensagem || 'A balança não respondeu.');
     } catch (e) {
       // (484) o programa daqui demorou mais de 1,5 s numa resposta (computador fraco ocupado): segura a tela uns 4 s antes de acusar que ele sumiu
       if (E.online && ++E.falhasProg < 14) { E.estavel = false; return; }
-      E.online = false; E.kg = 0; E.estavel = false;
+      E.online = false; E.kg = 0; E.estavel = false; E.alerta = true;
       E.msgBal = 'Não achei o programa de impressão neste computador. Ele precisa estar instalado e ligado (painel, Configurações, Impressoras).';
     }
     // demonstração: sem balança por perto a tela funciona igual, com o prato de mentira do botão
