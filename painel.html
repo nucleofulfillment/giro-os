@@ -1156,7 +1156,7 @@ html.loja-p .cd-dest{display:none!important}
       </section>
 
       <section class="page" id="pg-clientes">
-        <div class="pghd"><div><h1>Clientes</h1><div class="sub">cadastro de clientes do atendimento · <span id="cl-total">—</span></div></div><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn sec" onclick="clImportarAbrir()">⬆ Importar planilha</button><button class="btn pri" onclick="clNovo()">+ Novo cliente</button></div></div>
+        <div class="pghd"><div><h1>Clientes</h1><div class="sub">cadastro de clientes do atendimento · <span id="cl-total">—</span></div></div><div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn sec" onclick="clExportar()">⬇ Exportar planilha</button><button class="btn sec" onclick="clImportarAbrir()">⬆ Importar planilha</button><button class="btn pri" onclick="clNovo()">+ Novo cliente</button></div></div>
         <div class="card">
           <div class="search" style="margin-bottom:14px;max-width:520px"><span>🔎</span><input id="cl-busca" placeholder="buscar por nome, telefone ou número" oninput="CL.max=200;clPintar()"></div>
           <div id="cl-lista"></div>
@@ -9800,6 +9800,21 @@ function clModelo(){
   var ws=XLSX.utils.aoa_to_sheet([cab,['1001','Maria da Silva','(47) 99999-0000','Exemplo — apague esta linha','Rua das Flores','120','Ap 302','Centro','','Prédio azul',''],['1002','João Souza','','','','','','','','','']]); ws['!cols']=[{wch:12},{wch:32},{wch:20},{wch:30},{wch:30},{wch:12},{wch:18},{wch:18},{wch:14},{wch:24},{wch:20}];
   var o=XLSX.utils.aoa_to_sheet([['Número','Rua','Nº da casa','Complemento','Bairro','Cidade','Referência'],['1001','Avenida Brasil','45','','Centro','','Trabalho']]); o['!cols']=[{wch:12},{wch:30},{wch:12},{wch:18},{wch:18},{wch:14},{wch:24}];
   var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Clientes'); XLSX.utils.book_append_sheet(wb,o,'Outros endereços'); XLSX.writeFile(wb,'modelo-clientes.xlsx');
+}
+/* exporta todos os clientes no mesmo modelo da importação (serve para levar a lista para outra loja do grupo) */
+function clExportar(){
+  if(typeof XLSX==='undefined'){ aviso('O gerador de Excel não carregou. Recarregue a página.'); return; }
+  aviso('Montando a planilha…');
+  clApi('/painel/atend-socios').then(function(d){
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não carregou');
+    var l=d.socios||[]; if(!l.length){ aviso('Não há clientes para exportar.'); return; }
+    var cab=['Número','Nome','Celular','Observação','Rua','Nº da casa','Complemento','Bairro','Cidade','Referência','CPF/CNPJ'], a=[cab], o=[['Número','Rua','Nº da casa','Complemento','Bairro','Cidade','Referência']];
+    l.forEach(function(s){ var en=s.ends||[], e=en[0]||{}; a.push([s.joia,s.nome||'',s.fone||'',s.obs||'',e.rua||'',e.numero||'',e.compl||'',e.bairro||'','',e.ref||'',s.doc||'']);
+      en.slice(1).forEach(function(x){ o.push([s.joia,x.rua||'',x.numero||'',x.compl||'',x.bairro||'','',x.ref||'']); }); });
+    var ws=XLSX.utils.aoa_to_sheet(a), wo=XLSX.utils.aoa_to_sheet(o); ws['!cols']=[{wch:12},{wch:32},{wch:20},{wch:30},{wch:30},{wch:12},{wch:18},{wch:18},{wch:14},{wch:24},{wch:20}]; wo['!cols']=[{wch:12},{wch:30},{wch:12},{wch:18},{wch:18},{wch:14},{wch:24}];
+    var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Clientes'); XLSX.utils.book_append_sheet(wb,wo,'Outros endereços'); XLSX.writeFile(wb,'clientes-'+hojeISO()+'.xlsx');
+    aviso('Planilha com '+l.length+' cliente'+(l.length>1?'s':'')+' baixada.');
+  }).catch(function(e){ aviso(e.message||'Não consegui exportar'); });
 }
 function clNorm(t){ return String(t||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,''); }
 var CL_IMP=[];
