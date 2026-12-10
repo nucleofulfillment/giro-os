@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 9;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 10;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -427,6 +427,254 @@ function cupomNfce(p, cfg) {
   return Buffer.from(b.b);
 }
 
+/* ── MODO IMAGEM (opcional, por impressora) ──
+   Algumas impressoras (ex.: Bematech MP-4200 TH em rede) ignoram os comandos de tamanho/negrito e imprimem pequeno, com
+   símbolos soltos. No modo imagem o programa desenha a comanda inteira como figura (letra 12x24, igual em qualquer modelo)
+   e manda só o comando de imagem, que toda impressora térmica entende. Só vale para as impressoras marcadas em
+   config.json -> "imagem": { "192.168.0.50": true }. As demais não passam por aqui e saem exatamente como antes. */
+const FONTE_HEX = {
+  32:'000000000000000000000000000000000000000000000000000000000000000000000000', 
+  33:'0000000000000000000e00e00e00e00600600600600600600000600e00e0000000000000', 
+  34:'000000000000000000398398198198198000000000000000000000000000000000000000', 
+  35:'00000000000000000000018c1981987fe7fe198198318ffeffe318330330000000000000', 
+  36:'0000000000000000300301fc7fc7607607e03f01fc07c0ce0ce4dc7fc7f0080180180000', 
+  37:'000000000000000300786cccccccd87b03300600c00dc1b6326326636c3c000000000000', 
+  38:'0000000000000000001f03f87187183383f01c07ee6eee7ce3ce1c7fe3fe000000000000', 
+  39:'0000000000000000000e0060060060060000000000000000000000000000000000000000', 
+  40:'0000000000000000180380700e00e00c01c01801801801801801c01c00e00e0070038018', 
+  41:'0000000000000001801c00e00e00700300300380380380380380300300700e00c01c0180', 
+  42:'00000000000000000006026c7fc1f01f83fc268060000000000000000000000000000000', 
+  43:'0000000000000000000000000000600600600607fe7fe060060060060000000000000000', 
+  44:'0000000000000000000000000000000000000000000000000600e00f00700600e03c0300', 
+  45:'0000000000000000000000000000000000000001f81f81f8000000000000000000000000', 
+  46:'0000000000000000000000000000000000000000000000000600f00f00e0000000000000', 
+  47:'00000000000000000001c0180180380300700600e00c00c01c0180380300700600000000', 
+  48:'0000000000000000000601f83bc70c60e61e67e6ee7ce70e70e71c3fc1f0000000000000', 
+  49:'0000000000000000000000f03f07702700700700700700700700703fc3fc000000000000', 
+  50:'0000000000000000000e03f83fc21c01c01c0180380700e01c03807fc7fc000000000000', 
+  51:'0000000000000000000e03f833c01c01c0181f01f801c00c00c01c7fc7f0000000000000', 
+  52:'0000000000000000000000780f80d81d8198318718618ffeffe018018018000000000000', 
+  53:'0000000000000000000003fc3fc3003003003f83fc01c00c00c01c3f83f0000000000000', 
+  54:'0000000000000000000000fc1fc3803007007f87fc70e70e70e30c3fc1f8000000000000', 
+  55:'0000000000000000000007fc7fc01c01c0380380700700e00e01c01c0380000000000000', 
+  56:'0000000000000000000e03f839c70c70c39c1f81f83bc70c70c70c7fc1f8000000000000', 
+  57:'0000000000000000000e03f87bc71c60c60c71c7fc1ec00c01c0383f03e0000000000000', 
+  58:'0000000000000000000000000000000e00f00e00000000000000e00f00e0000000000000', 
+  59:'0000000000000000000000000000000e00f00e00000000000600f00f00700700603c0300', 
+  60:'0000000000000000000000000000180380f01e03c07803c00e0070038018000000000000', 
+  61:'0000000000000000000000000000000007fc7fc0000007fc7fc000000000000000000000', 
+  62:'0000000000000000000000000001803c00e007003801c0380701e03c0100000000000000', 
+  63:'0000000000000000001f01f803c01c01c01c0f80f00c00c00000c01e00c0000000000000', 
+  64:'0000000000000000700fc18c30670667e6feffedb6db6db6db6db6dfcc086006003f81f8', 
+  65:'0000000000000000000000f01f01f01b81b839831c31c7fc7fc60ee0ee06000000000000', 
+  66:'0000000000000000000007f87fc71c70c71c7f87fc71c70e70e71c7fc7f0000000000000', 
+  67:'0000000000000000000381fc3fc3807007007007007007007003843fc0fc000000000000', 
+  68:'0000000000000000000007f87fc61c60e60e60e60e60e60e60c63c7f87e0000000000000', 
+  69:'0000000000000000000003fc3fc3003003003fc3fc3003003003003fc3fc000000000000', 
+  70:'0000000000000000000003fc3fc3003003003fc3fc3fc300300300300300000000000000', 
+  71:'0000000000000000000381fe3fe78070060063ee3e60e60e70e78e3fe1fc000000000000', 
+  72:'00000000000000000000070e70e70e70e70e7fe7fe70e70e70e70e70e70e000000000000', 
+  73:'0000000000000000000003fc3fc0e00e00e00e00e00e00e00e00e03fc3fc000000000000', 
+  74:'0000000000000000000003f83f80180180180180180180180180383f83f0000000000000', 
+  75:'00000000000000000000071c71c7387707607e07e076077073873871c70e000000000000', 
+  76:'0000000000000000000003803803803803803803803803803803803fc3fc000000000000', 
+  77:'00000000000000000000071c79e7967b67b66f66e66e6666606606606e06000000000000', 
+  78:'00000000000000000000070e78e78e7ce6ce6ee66e67e63e63e63e61e61e000000000000', 
+  79:'0000000000000000000601f83fc70e60e60ee0ee0ee0e60e70e71c3fc1f0000000000000', 
+  80:'0000000000000000000007f87fc70e70e70e70c73c7f87e0700700700700000000000000', 
+  81:'0000000000000000000601f83fc70e60e60ee0ee0ee0e60e70e71c3fc1f00e007207e01c', 
+  82:'0000000000000000000007f87fc71c71c71c7f87f077073871871c71c70e000000000000', 
+  83:'0000000000000000000703f83f87007007803f01f803c01c00c41c7fc7f0000000000000', 
+  84:'0000000000000000000007fe7fe0e00e00e00e00e00e00e00e00e00e00e0000000000000', 
+  85:'00000000000000000000060e60e60e60e60e60e60e60e60e70e70c3fc1f8000000000000', 
+  86:'000000000000000000000e0660e70e70c71c39c3983981b81f81f00f00f0000000000000', 
+  87:'000000000000000000000e06e066066066666e66f66f66b67b679e71e71c000000000000', 
+  88:'00000000000000000000070e71c3981b81f00f00f01f01b83b871c71ee0e000000000000', 
+  89:'00000000000000000000060e70c31c3981b81f00f00e00e00e00e00e00e0000000000000', 
+  90:'0000000000000000000007fc7fc01c0380700700e01c01c03807007fc7fc000000000000', 
+  91:'0000000000000001f81f81801801801801801801801801801801801801801801801f81f8', 
+  92:'0000000000000000003003803801801c00c00e006007003003003801801c00c00e000000', 
+  93:'0000000000000001f01f00300300300300300300300300300300300300300300301f01f0', 
+  94:'0000000000000000000000e00f01b031831c60c000000000000000000000000000000000', 
+  95:'000000000000000000000000000000000000000000000000000000000000000000ffffff', 
+  96:'0000000000000000003800c0000000000000000000000000000000000000000000000000', 
+  97:'0000000000000000000000000000e03f821c00c00c1fc38c70c71c7fc3ec000000000000', 
+  98:'0000000000000000007007007007307fc7fc78e70e70e70e70e71c7fc7f0000000000000', 
+  99:'0000000000000000000000000000301fc3fc3803007007003003803fc0fc000000000000', 
+  100:'00000000000000000000c00c00c06c1fc39c70c70c60c60c71c71c3fc3ec000000000000', 
+  101:'0000000000000000000000000000601f839c70c70c7fc7007003003fc1fc000000000000', 
+  102:'00000000000000001c07e0e20e00c00c07fc7fc0c00c00c00c00c00c00c0000000000000', 
+  103:'0000000000000000000000000000e03fe31871c71c3183f87407007f83fc70e60e79c3f8', 
+  104:'0000000000000000007007007007307f87fc78c70c70c70c70c70c70c70c000000000000', 
+  105:'0000000000000000600f00e00000003e03e00600600600600600607fc7fc000000000000', 
+  106:'0000000000000000180380380000003f83f80180180180180180180180180380387f07e0', 
+  107:'00000000000000000030030030030031c3383703e03e037037033831c30e000000000000', 
+  108:'0000000000000000003e00600600600600600600600600600600607fc7fc000000000000', 
+  109:'00000000000000000000000000008c5de7f6666666666666666666666666000000000000', 
+  110:'0000000000000000000000000000307f87fc78c70c70c70c70c70c70c70c000000000000', 
+  111:'0000000000000000000000000000603f83fc70e60e60e60e70e71c3fc1f0000000000000', 
+  112:'0000000000000000000000000000307fc7fc78e70e70e70e70e71c7fc7f0700700700700', 
+  113:'0000000000000000000000000000601fc39c70c70c60c60c71c71c3fc3ec00c00c00c00c', 
+  114:'00000000000000000000000000003037c3dc38e30e300300300300300300000000000000', 
+  115:'0000000000000000000000000000703f83883003c03f80fc01c01c3fc3f8000000000000', 
+  116:'0000000000000000000401c01c01c07fc7fc1c01c01c01c01c01c00fc07c000000000000', 
+  117:'00000000000000000000000000000070c70c70c70c70c70c71c73c3fc3ec000000000000', 
+  118:'00000000000000000000000000000060e70e70c31c3981b81f81f00f00e0000000000000', 
+  119:'000000000000000000000000000000e06e06e666666e66f66bc7bc79c79c000000000000', 
+  120:'00000000000000000000000000000070c39c1f81f00f00f01f83b871c70e000000000000', 
+  121:'00000000000000000000000000000060e70e70c31c3981b81f81f00f00e00e01c07c0780', 
+  122:'0000000000000000000000000000003fc3fc0380700e00e01c03803fc3fc000000000000', 
+  123:'0000000000000000380780e00e00e00e00e00c03c03800c00c00e00e00e00e00e0078038', 
+  124:'000000000060060060060060060060060060060060060060060060060060060060060060', 
+  125:'0000000000000003803e00e006006006006007003c03c0700600600600600600603e03c0', 
+  126:'0000000000000000000000000000000000003807c66fee7c018000000000000000000000', 
+  163:'0000000000000000000300fc1cc1803803807f87f83803803803807fc7fc000000000000', 
+  170:'0000000000000000000e01f00180f81f83183f81d80003f83f8000000000000000000000', 
+  176:'0000000000000000e01f839831c31c3981f8000000000000000000000000000000000000', 
+  186:'0000000000000000000601f83983183183981f80e00003f83f8000000000000000000000', 
+  191:'0000000000000000000000000000200700700200000700701f03f03803003803c01f8078', 
+  192:'0000000003800c00000000f01f01f01b81b839831c31c7fc7fc60ee0ee06000000000000', 
+  193:'0000000000380700000000f01f01f01b81b839831c31c7fc7fc60ee0ee06000000000000', 
+  194:'0000000000f01b80000000f01f01f01b81b839831c31c7fc7fc60ee0ee06000000000000', 
+  195:'0000000003e83780000000f01f01f01b81b839831c31c7fc7fc60ee0ee06000000000000', 
+  196:'0000000003983980000000f01f01f01b81b839831c31c7fc7fc60ee0ee06000000000000', 
+  199:'0000000000000000000381fc3fc3807007007007007007007003843fc0fc060060060000', 
+  200:'0000000003800c00000003fc3fc3003003003fc3fc3003003003003fc3fc000000000000', 
+  201:'0000000000380700000003fc3fc3003003003fc3fc3003003003003fc3fc000000000000', 
+  202:'0000000000f01b80000003fc3fc3003003003fc3fc3003003003003fc3fc000000000000', 
+  203:'0000000003983980000003fc3fc3003003003fc3fc3003003003003fc3fc000000000000', 
+  204:'0000000003800c00000003fc3fc0e00e00e00e00e00e00e00e00e03fc3fc000000000000', 
+  205:'0000000000380700000003fc3fc0e00e00e00e00e00e00e00e00e03fc3fc000000000000', 
+  206:'0000000000f01b80000003fc3fc0e00e00e00e00e00e00e00e00e03fc3fc000000000000', 
+  207:'0000000003983980000003fc3fc0e00e00e00e00e00e00e00e00e03fc3fc000000000000', 
+  209:'0000000003e837800000070e78e78e7ce6ce6ee66e67e63e63e63e61e61e000000000000', 
+  211:'0000000000380700000601f83fc70e60e60ee0ee0ee0e60e70e71c3fc1f0000000000000', 
+  212:'0000000000f01b80000601f83fc70e60e60ee0ee0ee0e60e70e71c3fc1f0000000000000', 
+  213:'0000000003e83780000601f83fc70e60e60ee0ee0ee0e60e70e71c3fc1f0000000000000', 
+  214:'0000000003983980000601f83fc70e60e60ee0ee0ee0e60e70e71c3fc1f0000000000000', 
+  217:'0000000003800c000000060e60e60e60e60e60e60e60e60e70e70c3fc1f8000000000000', 
+  218:'00000000003807000000060e60e60e60e60e60e60e60e60e70e70c3fc1f8000000000000', 
+  219:'0000000000f01b800000060e60e60e60e60e60e60e60e60e70e70c3fc1f8000000000000', 
+  220:'00000000039839800000060e60e60e60e60e60e60e60e60e70e70c3fc1f8000000000000', 
+  221:'00000000003807000000060e70c31c3981b81f00f00e00e00e00e00e00e0000000000000', 
+  224:'0000000000000000003800c00000e03f821c00c00c1fc38c70c71c7fc3ec000000000000', 
+  225:'00000000000000000003c0700000e03f821c00c00c1fc38c70c71c7fc3ec000000000000', 
+  226:'0000000000000000000f01b80000e03f821c00c00c1fc38c70c71c7fc3ec000000000000', 
+  227:'0000000000000001803fc2780000e03f821c00c00c1fc38c70c71c7fc3ec000000000000', 
+  228:'0000000000000001183983980000e03f821c00c00c1fc38c70c71c7fc3ec000000000000', 
+  231:'0000000000000000000000000000301fc3fc3803007007003003803fc0fc0600600c0000', 
+  232:'0000000000000000003800c00000601f839c70c70c7fc7007003003fc1fc000000000000', 
+  233:'00000000000000000003c0700000601f839c70c70c7fc7007003003fc1fc000000000000', 
+  234:'0000000000000000000f01b80000601f839c70c70c7fc7007003003fc1fc000000000000', 
+  235:'0000000000000001183983980000601f839c70c70c7fc7007003003fc1fc000000000000', 
+  236:'0000000000000000003c00e00000003e03e00600600600600600607fc7fc000000000000', 
+  237:'00000000000000000003c0700000003e03e00600600600600600607fc7fc000000000000', 
+  238:'0000000000000000000f01b80000003e03e00600600600600600607fc7fc000000000000', 
+  239:'00000000000000011839c1980000003e03e00600600600600600607fc7fc000000000000', 
+  241:'0000000000000001803fc2780000307f87fc78c70c70c70c70c70c70c70c000000000000', 
+  242:'0000000000000000003800c00000603f83fc70e60e60e60e70e71c3fc1f0000000000000', 
+  243:'00000000000000000003c0700000603f83fc70e60e60e60e70e71c3fc1f0000000000000', 
+  244:'0000000000000000000f01b80000603f83fc70e60e60e60e70e71c3fc1f0000000000000', 
+  245:'0000000000000001803fc2780000603f83fc70e60e60e60e70e71c3fc1f0000000000000', 
+  246:'0000000000000001183983980000603f83fc70e60e60e60e70e71c3fc1f0000000000000', 
+  249:'0000000000000000003800c000000070c70c70c70c70c70c71c73c3fc3ec000000000000', 
+  250:'00000000000000000003c07000000070c70c70c70c70c70c71c73c3fc3ec000000000000', 
+  251:'0000000000000000000f01b800000070c70c70c70c70c70c71c73c3fc3ec000000000000', 
+  252:'00000000000000011839839800000070c70c70c70c70c70c71c73c3fc3ec000000000000', 
+  253:'00000000000000000003c07000000060e70e70c31c3981b81f81f00f00e00e01c07c0780', 
+  255:'00000000000000011839839800000060e70e70c31c3981b81f81f00f00e00e01c07c0780', 
+};
+
+const GLIFOS = {};
+Object.keys(FONTE_HEX).forEach(k => { const h = FONTE_HEX[k], r = []; for (let i = 0; i < 24; i++) r.push(parseInt(h.substr(i * 3, 3), 16)); GLIFOS[k] = r; });
+const DE_CP860 = {}; Object.keys(CP860).forEach(ch => { DE_CP860[CP860[ch]] = ch; }); DE_CP860[0x2E] = '.';
+function glifoDe(byte) {
+  const ch = byte < 128 ? String.fromCharCode(byte) : (DE_CP860[byte] || '?');
+  return GLIFOS[ch.codePointAt(0)] || GLIFOS[63];
+}
+function paraImagem(buf) {
+  const LARG = COLS * 12, BYTES = LARG / 8, rows = [];
+  let al = 0, neg = false, inv = false, w = 1, h = 1, seg = [], qrDado = null, corte = false;
+  const novaLinha = () => Buffer.alloc(BYTES);
+  const pinta = (r, x) => { if (x >= 0 && x < LARG) r[x >> 3] |= 0x80 >> (x & 7); };
+  const folga = n => { for (let i = 0; i < n; i++) rows.push(novaLinha()); };
+  function fechaLinha() {
+    const alt = (seg.length ? Math.max(...seg.map(s => s.h)) : h) * 24;
+    const larg = seg.reduce((a, s) => a + 12 * s.w, 0);
+    let x0 = al === 1 ? Math.round((LARG - larg) / 2) : al === 2 ? LARG - larg : 0; if (x0 < 0) x0 = 0;
+    const lin = []; for (let y = 0; y < alt + 3; y++) lin.push(novaLinha());
+    let x = x0;
+    seg.forEach(s => {
+      const g = glifoDe(s.c), ys = alt - 24 * s.h;
+      for (let gy = 0; gy < 24 * s.h; gy++) {
+        const bitsLinha = g[Math.floor(gy / s.h)], r = lin[ys + gy];
+        for (let cx = 0; cx < 12 * s.w; cx++) {
+          const sx = Math.floor(cx / s.w);
+          let on = ((bitsLinha >> (11 - sx)) & 1) === 1;
+          if (!on && s.neg && sx > 0) on = ((bitsLinha >> (11 - (sx - 1))) & 1) === 1 && s.w === 1;
+          if (s.inv) on = !on;
+          if (on) pinta(r, x + cx);
+        }
+      }
+      x += 12 * s.w;
+    });
+    lin.forEach(r => rows.push(r)); seg = [];
+  }
+  function matriz(m, esc, margem) {
+    const n = m.length, lado = (n + margem * 2) * esc, x0 = al === 1 ? Math.round((LARG - lado) / 2) : 0;
+    for (let y = 0; y < lado; y++) {
+      const r = novaLinha();
+      for (let x = 0; x < lado; x++) { const mx = Math.floor(x / esc) - margem, my = Math.floor(y / esc) - margem; if (mx >= 0 && my >= 0 && mx < n && my < n && m[my][mx]) pinta(r, x0 + x); }
+      rows.push(r);
+    }
+  }
+  const b = buf; let i = 0;
+  while (i < b.length) {
+    const c = b[i];
+    if (c === 0x1B) {
+      const n = b[i + 1];
+      if (n === 0x40) { al = 0; neg = false; inv = false; w = 1; h = 1; i += 2; }
+      else if (n === 0x61) { if (seg.length) fechaLinha(); al = b[i + 2] & 3; i += 3; }
+      else if (n === 0x45) { neg = !!(b[i + 2] & 1); i += 3; }
+      else i += 3;
+    } else if (c === 0x1D) {
+      const n = b[i + 1];
+      if (n === 0x21) { w = ((b[i + 2] >> 4) & 7) + 1; h = (b[i + 2] & 7) + 1; i += 3; }
+      else if (n === 0x42) { inv = !!(b[i + 2] & 1); i += 3; }
+      else if (n === 0x56) { if (seg.length) fechaLinha(); corte = true; i += (b[i + 2] === 65 || b[i + 2] === 66) ? 4 : 3; }
+      else if (n === 0x76 && b[i + 2] === 0x30) {
+        if (seg.length) fechaLinha();
+        const wb = b[i + 4] | (b[i + 5] << 8), hh = b[i + 6] | (b[i + 7] << 8); let p = i + 8;
+        for (let y = 0; y < hh; y++) { const r = novaLinha(); for (let k = 0; k < wb && k < BYTES; k++) r[k] = b[p + k]; p += wb; rows.push(r); }
+        i = p;
+      } else if (n === 0x28 && b[i + 2] === 0x6B) {
+        const len = b[i + 3] | (b[i + 4] << 8), fn = b[i + 6];
+        if (fn === 0x50) qrDado = Buffer.from(b.slice(i + 8, i + 5 + len)).toString('latin1');
+        else if (fn === 0x51 && qrDado) { if (seg.length) fechaLinha(); const m = qrMatrizL(qrDado); if (m) { matriz(m, 5, 2); } qrDado = null; folga(6); }
+        i += 5 + len;
+      } else if (n === 0x6B) {
+        const m = b[i + 2]; let ln = b[i + 3]; const dado = Buffer.from(b.slice(i + 4, i + 4 + ln)).toString('latin1').replace(/^\{[ABC]/, '');
+        if (seg.length) fechaLinha();
+        const a0 = al; al = 1; String(dado).split('').forEach(ch => seg.push({ c: ch.charCodeAt(0) & 127, w: 1, h: 1, neg: false, inv: false })); fechaLinha(); al = a0;
+        i += 4 + ln;
+      } else i += 3;   /* GS h, GS w, GS H e parecidos: um parâmetro */
+    } else if (c === 10) { if (!seg.length) { seg = []; } fechaLinha(); i++; }
+    else if (c === 13) i++;
+    else { seg.push({ c, w, h, neg, inv }); i++; }
+  }
+  if (seg.length) fechaLinha();
+  const out = [0x1B, 0x40];
+  for (let y0 = 0; y0 < rows.length; y0 += 128) {
+    const n = Math.min(128, rows.length - y0);
+    out.push(0x1D, 0x76, 0x30, 0, BYTES & 255, BYTES >> 8, n & 255, n >> 8);
+    for (let y = 0; y < n; y++) out.push(...rows[y0 + y]);
+  }
+  out.push(10, 10, 10);
+  if (corte) out.push(0x1D, 0x56, 66, 3);
+  return Buffer.from(out);
+}
+function usaImagem(dest) { const c = lerCfg(); return !!(c && c.imagem && c.imagem[dest]); }
+
 /* impressora no cabo USB: o Windows mostra como porta COM e os bytes vão direto para ela, sem passar pela rede */
 const ehCom = d => /^COM\d+$/i.test(String(d || ''));
 function enviarCom(porta, buf) {
@@ -517,6 +765,7 @@ function enviarRede(ip, buf) {
 const filaDestino = new Map();
 function enviar(dest, buf) {
   const antes = filaDestino.get(dest) || Promise.resolve();
+  if (usaImagem(dest)) { try { buf = paraImagem(buf); } catch (e) { log('Modo imagem falhou, imprimindo no modo normal: ' + e.message); } }
   const agora = antes.catch(() => {}).then(() => ehUsb(dest) ? enviarUsb(dest, buf) : ehCom(dest) ? enviarCom(dest, buf) : enviarRede(dest, buf));
   filaDestino.set(dest, agora.catch(() => {}));
   return agora;
@@ -947,7 +1196,7 @@ function estadoTela() {
   return {
     ok: true, versao: VERSAO, loja: cfg.cli || '', empresa: est.empresa || '', situacao: situacao(),
     balanca: telaBal(cfg),
-    setores: (soBalanca(cfg) ? ['cozinha'] : SETORES).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, nome: soBalanca(cfg) ? 'Impressora da balança' : NOMES[s], destino: d, tipo: d ? tipoDe(d) : '', propria: !!imp[s], segue: imp[s] ? '' : (s === 'fiscal' && imp.caixa ? 'Caixa' : 'Cozinha'), saude: !d || !h ? '' : (h.ok ? 'ok' : 'falha') }; }),
+    setores: (soBalanca(cfg) ? ['cozinha'] : SETORES).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, nome: soBalanca(cfg) ? 'Impressora da balança' : NOMES[s], destino: d, tipo: d ? tipoDe(d) : '', propria: !!imp[s], imagem: !!(d && cfg.imagem && cfg.imagem[d]), segue: imp[s] ? '' : (s === 'fiscal' && imp.caixa ? 'Caixa' : 'Cozinha'), saude: !d || !h ? '' : (h.ok ? 'ok' : 'falha') }; }),
     ultimo: est.ultimo, busca, atendimento: atendCfgPc(cfg), esperando: locais.fila.length, linhas: ultimasLinhas(8)
   };
 }
@@ -1073,6 +1322,10 @@ async function rotaTela(req, res, u) {
     cfg.impressoras[setor] = d; gravarCfg(cfg); delete est.saude[d]; log('Impressora de ' + NOMES[setor] + ': ' + d);
     return fim({ ok: true, destino: d });
   }
+  if (u.pathname === '/app/imagem') {
+    const d = destinoDe(cfg, setor); if (!d) return fim({ ok: false, mensagem: 'Escolha a impressora primeiro.' });
+    cfg.imagem = cfg.imagem || {}; if (b.ligar) cfg.imagem[d] = true; else delete cfg.imagem[d]; gravarCfg(cfg); log('Modo imagem ' + (b.ligar ? 'ligado' : 'desligado') + ' em ' + d); return fim({ ok: true });
+  }
   if (u.pathname === '/app/teste') {
     const d = b.destino ? normalizar(b.destino) : destinoDe(cfg, setor); if (!d) return fim({ ok: false, mensagem: 'Escolha a impressora primeiro.' });
     try { await enviar(d, etiquetaTeste(setor, cfg)); saude(d, true); log('Teste de ' + NOMES[setor] + ' enviado para ' + d); return fim({ ok: true }); }
@@ -1196,7 +1449,7 @@ function pintar(){
       else if(x.destino&&x.tipo==='rede') d='Impressora de rede '+x.destino;
       if(x.saude==='falha') d+=' · não responde';
       return '<div class="setor"><div class="n"><h2><i class="ponto '+x.saude+'"></i>'+esc(x.nome)+'</h2><div class="d '+x.saude+'">'+esc(d)+'</div></div>'
-        +'<button '+(x.destino?'':'disabled')+' onclick="testar(\''+x.id+'\',this)">Imprimir teste</button><button class="pri" onclick="trocar(\''+x.id+'\')">'+(x.destino?'Trocar':'Escolher')+'</button></div>';
+        +(x.destino?'<label class="img" style="font-size:13px;color:#666;display:flex;gap:6px;align-items:center;margin-right:8px" title="Use se a letra sai muito pequena ou com simbolos soltos"><input type="checkbox" '+(x.imagem?'checked ':'')+'onchange="modoImagem(\''+x.id+'\',this.checked)">Imprimir como imagem</label>':'')+'<button '+(x.destino?'':'disabled')+' onclick="testar(\''+x.id+'\',this)">Imprimir teste</button><button class="pri" onclick="trocar(\''+x.id+'\')">'+(x.destino?'Trocar':'Escolher')+'</button></div>';
     }).join('');
   }
   pintarAtend(); pintarBal();
@@ -1269,6 +1522,7 @@ function mandarTeste(s,destino,bt){
   var corpo={setor:s}; if(destino) corpo.destino=destino;
   return api('teste',corpo).catch(function(){ return {ok:false,mensagem:'O programa não respondeu.'}; }).then(function(d){ bt.disabled=false; bt.textContent=antes; return d; });
 }
+function modoImagem(s,on){ api('imagem',{setor:s,ligar:on}).then(function(){ ultimaTela=''; }); }
 function testar(s,bt){
   mandarTeste(s,null,bt).then(function(d){
     bt.textContent=d.ok?'Enviado ✓':'Não imprimiu';
@@ -1645,7 +1899,7 @@ async function configurar() {
   await instalar(ch.cli, ch.chave);
 }
 
-module.exports = { VERSAO, receberLocal, etiqueta, ticketCliente, comandaBuffet, cupomNfce, enviar, portasCom, impressorasUsb, normalizar, destinoDe, escolherPacote, assinaturaConfere, iconeIco };
+module.exports = { VERSAO, paraImagem, receberLocal, etiqueta, ticketCliente, comandaBuffet, cupomNfce, enviar, portasCom, impressorasUsb, normalizar, destinoDe, escolherPacote, assinaturaConfere, iconeIco };
 if (require.main === module) {
   const a = process.argv.slice(2), sair = p => p.then(() => process.exit(0)).catch(e => { log('Erro: ' + e.message); console.log('\n  Nao consegui terminar: ' + e.message); process.exit(1); });
   if (a[0] === '--servico') rodar(true);
