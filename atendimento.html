@@ -161,6 +161,8 @@ h2{margin:6px 0 10px;font-size:19px;font-weight:800}
 .cdx .a{display:flex;margin:10px -4px 0}.cdx .a button{flex:1;min-height:48px;margin:0 4px;border:1.5px solid #D4D4D8;border-radius:10px;background:#fff;color:#1C1C1E;font:inherit;font-weight:800;font-size:14.5px;cursor:pointer}.cdx .a button.p{border:0;background:var(--pri);color:#fff}
 .garb{flex:1 1 30%;min-width:90px;min-height:48px;padding:6px 8px;border:2px solid var(--b2);border-radius:12px;background:#fff;color:#1C1C1E;font:inherit;font-weight:800;font-size:15px;cursor:pointer}
 .garb.on{border-color:#2563EB;background:#2563EB;color:#fff}
+.garb.grp{flex:0 1 auto;min-height:38px;font-size:13.5px;border-radius:999px;padding:4px 14px}
+.garb.grp.on{border-color:#1C1C1E;background:#1C1C1E}
 .dnb{display:flex;margin:0 -3px}.dnb button{flex:1;min-width:0;min-height:48px;margin:0 3px;padding:6px 4px;border:2px solid var(--b2);border-radius:12px;background:#fff;color:#1C1C1E;font:inherit;font-weight:800;font-size:14px;line-height:1.2;cursor:pointer}
 .dnb button.on{border-color:#2563EB;background:#2563EB;color:#fff}.dnb button.on.r{border-color:#16A34A;background:#16A34A}
 .dnja{margin-top:12px;padding:10px 12px;border-radius:12px;border:2px solid #2563EB;background:#EFF6FF;color:#1D4ED8;font-size:14px;font-weight:800}.dnja.r{border-color:#16A34A;background:#F0FDF4;color:#15803D}
@@ -2788,8 +2790,20 @@ var ENVIO={id:'',sig:''};
 /* (ATEND-130) caixa escolhe o garçom do pedido (opção da loja em Configurações clientes); a lista vem dos garçons do painel */
 var GARSEL='';
 function garCx(){ return !!(D&&D.cfg&&D.cfg.garcom_caixa&&D.garcons&&D.garcons.length); }
-function garHtml(){ if(!garCx()) return ''; return '<label class="l">Garçom que fez o pedido</label><div id="garBx" style="display:flex;flex-wrap:wrap;gap:6px">'+D.garcons.map(function(g){ return '<button type="button" class="garb'+(GARSEL===g.id?' on':'')+'" onclick="garSel(\''+esc(g.id)+'\')">'+esc(g.nome)+'</button>'; }).join('')+'</div>'; }
-function garSel(id){ GARSEL=GARSEL===id?'':id; var b=$('garBx'); if(b){ var h=garHtml(); var t=document.createElement('div'); t.innerHTML=h; b.innerHTML=t.querySelector('#garBx').innerHTML; } var e=$('pErr'); if(e&&/garçom/i.test(e.textContent)) e.textContent=''; }
+/* (475) grupos de garçons: o caixa escolhe o grupo e depois o garçom; o garçom é opcional (sem escolha, vale quem lançou) */
+var GARGRP='';
+function garGrpChave(){ return 'at_garg_'+dadosChave(); }
+function garGrps(){ return (D&&D.grupos_gar)||[]; }
+function garGrpIni(){ if(GARGRP!=='') return; var v=''; try{ v=localStorage.getItem(garGrpChave())||''; }catch(e){} GARGRP=v; if(v&&!garGrps().some(function(g){ return g.id===v; })) GARGRP=''; if(!GARGRP&&garGrps().length) GARGRP='*'; }
+function garLista(){ var gs=garGrps(), g=null; if(GARGRP&&GARGRP!=='*') g=gs.filter(function(x){ return x.id===GARGRP; })[0]; if(!g) return D.garcons; return D.garcons.filter(function(x){ return g.uids.indexOf(x.id)>=0; }); }
+function garInner(){ garGrpIni(); var gs=garGrps(), h='';
+  if(gs.length){ h+='<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px">'+[{id:'*',nome:'Todos'}].concat(gs).map(function(g){ return '<button type="button" class="garb grp'+(GARGRP===g.id?' on':'')+'" onclick="garGrpSel(\''+esc(g.id)+'\')">'+esc(g.nome)+'</button>'; }).join('')+'</div>'; }
+  h+='<div style="display:flex;flex-wrap:wrap;gap:6px">'+garLista().map(function(g){ return '<button type="button" class="garb'+(GARSEL===g.id?' on':'')+'" onclick="garSel(\''+esc(g.id)+'\')">'+esc(g.nome)+'</button>'; }).join('')+'</div>';
+  return h; }
+function garHtml(){ if(!garCx()) return ''; return '<label class="l">Garçom que fez o pedido <span style="font-weight:500;color:var(--muted)">(opcional)</span></label><div id="garBx">'+garInner()+'</div>'; }
+function garRepinta(){ var b=$('garBx'); if(b) b.innerHTML=garInner(); }
+function garGrpSel(id){ GARGRP=id; try{ localStorage.setItem(garGrpChave(),id); }catch(e){} if(GARSEL&&!garLista().some(function(g){ return g.id===GARSEL; })) GARSEL=''; garRepinta(); }
+function garSel(id){ GARSEL=GARSEL===id?'':id; garRepinta(); }
 function comEnvio(corpo){ if(garCx()&&GARSEL) corpo.garcom=GARSEL; if(chamarAtivo()&&CHAMAR.trim()) corpo.chamar=CHAMAR.trim(); if(corpo.ident===undefined&&COM.ident&&!corpo.joia) corpo.ident=COM.ident; var c={},k; for(k in corpo) if(k!=='liberar'&&k!=='geo') c[k]=corpo[k]; var sig=JSON.stringify(c); if(sig!==ENVIO.sig){ ENVIO.sig=sig; ENVIO.id=Date.now().toString(36)+Math.random().toString(36).slice(2,10); } corpo.env=ENVIO.id; return corpo; }
 function envioOk(){ ENVIO.id=''; ENVIO.sig=''; }
 var SEM_REDE='Sem rede agora. Quando a rede voltar, toque de novo: se o pedido já tinha chegado, ele não duplica.';
@@ -2825,7 +2839,6 @@ function fcConfirma(){
 function umaAUma(i){ return i.qty>1&&i.qty===Math.round(i.qty); }
 function tiraItem(k){ var it=CART[k]; if(!it) return; if(umaAUma(it)) it.qty-=1; else CART.splice(k,1); if(!CART.length){ fecha(); cartBar(); } else { abreCarrinho(); cartBar(); } }
 function enviaPedido(){
-  if(garCx()&&!GARSEL){ $('pErr').textContent='Escolha o garçom deste pedido.'; try{ $('garBx').scrollIntoView({block:'center'}); }catch(e){} return; }
   var b=$('pBt'); b.disabled=true; b.textContent='Enviando…'; $('pErr').textContent=''; var cpE=coposVal();   /* (250) copos */
   var obsP=($('pObs')||{value:''}).value; if(COM.entMesa&&ehBalM(COM.mesa)) obsP=('Entregar na mesa '+COM.entMesa+(obsP?' · '+obsP:'')).slice(0,300);
   var dnP=dnVal()||undefined;
