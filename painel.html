@@ -10934,6 +10934,7 @@ function impEscolha(){
     +op('atendimento','🖥️','Caixa','Para o computador do balcão: um ícone só. Lança e imprime os pedidos mesmo se a internet cair, e as impressoras são configuradas dentro dele.')
     +op('balanca','⚖️','Balança','Para o computador ao lado da balança do buffet por quilo: mostra o peso e o valor na tela e imprime a comanda do cliente.')
     +op('totem','📱','Totem','App do autoatendimento por toque, para Windows ou Android: guarda a tela e as fotos no aparelho e abre mesmo com a internet ruim.')
+    +op('pinpad','💳','Pinpad (cartão no totem/caixa)','Para o computador onde o pinpad da Multiplus está ligado: baixa o agente já com os dados da sua loja, para o totem e o caixa cobrarem no cartão.')
     +op('suporte','📞','Suporte remoto','Para a equipe do LiveFood ajudar à distância: acessamos a tela deste computador para resolver um problema, sempre com um aviso na tela.');
 }
 /* (SUPORTE-1) Suporte remoto: o Worker pede ao servidor acesso.livefood.tec.br o instalador da loja (cria o grupo da loja na primeira vez).
@@ -10978,6 +10979,42 @@ function impSuporteBaixar(){
   if(!IMP_SUP) return;
   var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([impSuporteBat(IMP_SUP.win64,IMP_SUP.win32)],{type:'application/octet-stream'})); a.download='instalar-suporte-livefood.bat';
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },30000);
+}
+/* (PINPAD-1) Pinpad: CNPJ, código da loja e PDV que a Multiplus passou; "Salvar e baixar" grava e baixa o ZIP do agente já com esses dados.
+   Só o dono (Worker 474). O ZIP leva a DLL da Multiplus: só sai por aqui, com o login do painel. */
+function impPinpad(){
+  var volta='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button>';
+  el('cd-imp-corpo').innerHTML=volta+'<div style="font-size:13px;color:var(--muted)">Carregando…</div>';
+  mzApi('/painel/pinpad-agente').then(function(d){
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não carregou. Tente de novo.');
+    var passos=['Preencha os dados que a <b>Multiplus</b> passou para a sua loja e clique em <b>Salvar e baixar</b>.',
+      'No computador onde o <b>pinpad</b> está ligado, extraia o ZIP e copie tudo para <b>C:\\LiveFood\\agente</b>.',
+      'Dê dois cliques em <b>iniciar-agente-totem.bat</b> e clique em <b>Sim</b> quando o Windows pedir permissão de Administrador. Deixe a janela aberta.',
+      'Para abrir junto com o Windows, coloque um atalho do arquivo na pasta <b>shell:startup</b> (Win+R). O passo a passo completo vai no <b>LEIA-ME.txt</b> dentro do ZIP.'];
+    var inp=function(id,rot,v,ph,w){ return '<label style="display:block;flex:'+w+';min-width:0"><span style="display:block;font-size:12px;font-weight:700;margin-bottom:4px">'+rot+'</span><input id="'+id+'" value="'+esc(v)+'" placeholder="'+ph+'" inputmode="numeric" autocomplete="off" style="width:100%;box-sizing:border-box;padding:10px;border:1.5px solid var(--border);border-radius:10px;background:transparent;color:inherit;font:inherit"></label>'; };
+    el('cd-imp-corpo').innerHTML=volta
+      +'<div style="font-size:16px;font-weight:800;margin-bottom:10px">Agente do pinpad (cartão)</div>'
+      +'<div style="display:flex;gap:10px;margin-bottom:12px;flex-wrap:wrap">'+inp('pp-cnpj','CNPJ da loja',d.cnpj,'só números',3)+inp('pp-loja','Código da loja',d.loja,'ex.: 167',1)+inp('pp-pdv','PDV',d.pdv,'ex.: 001',1)+'</div>'
+      +'<ol style="margin:0 0 14px 18px;padding:0;font-size:13px;line-height:1.6;color:var(--muted2)">'+passos.map(function(p){ return '<li>'+p+'</li>'; }).join('')+'</ol>'
+      +'<div id="pp-msg" style="font-size:13px;color:var(--red);min-height:18px;margin-bottom:6px"></div>'
+      +'<button class="btn pri wide" id="pp-btn" onclick="impPinpadBaixar()">Salvar e baixar</button>'
+      +'<p style="font-size:11.5px;line-height:1.5;color:var(--muted);margin:12px 0 0">Funciona em computador Windows com o pinpad na USB e a pasta C:\\ClientD da Multiplus. O arquivo TefClientmc.dll é da Multiplus Card e vale só para a sua loja: não envie o ZIP para outras pessoas.</p>';
+  }).catch(function(e){ el('cd-imp-corpo').innerHTML=volta+'<div style="color:var(--red);font-size:13px">'+esc(e.message||'Não carregou')+'</div>'; });
+}
+function impPinpadBaixar(){
+  var m=el('pp-msg'), b=el('pp-btn'), erro=function(t){ m.textContent=t; b.disabled=false; b.textContent='Salvar e baixar'; };
+  m.textContent=''; b.disabled=true; b.textContent='Preparando…';
+  mzApi('/painel/pinpad-agente',{cnpj:el('pp-cnpj').value,loja:el('pp-loja').value,pdv:el('pp-pdv').value}).then(function(r){
+    if(!r||!r.ok) throw new Error((r&&r.mensagem)||'Não salvou. Tente de novo.');
+    el('pp-cnpj').value=r.cnpj; el('pp-loja').value=r.loja; el('pp-pdv').value=r.pdv;
+    return mzApi('/painel/pinpad-agente?baixar=1');
+  }).then(function(d){
+    if(!d||!d.ok||!d.zip) throw new Error((d&&d.mensagem)||'Não consegui montar o arquivo. Tente de novo.');
+    var bin=atob(d.zip), u=new Uint8Array(bin.length), i; for(i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i);
+    var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([u],{type:'application/zip'})); a.download=d.nome||'agente-pinpad-livefood.zip';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },30000);
+    b.disabled=false; b.textContent='Salvar e baixar de novo'; m.style.color='#16A34A'; m.textContent='Baixado. Veja o LEIA-ME.txt dentro do ZIP.';
+  }).catch(function(e){ m.style.color='var(--red)'; erro(e.message||'Não deu certo. Tente de novo.'); });
 }
 /* (TOTEM-APP) Windows: baixa um instalador que cria o atalho em tela cheia com o ícone e liga junto com o computador.
    Android: não há arquivo para baixar; o link com &instalar=1 mostra o botão Instalar app na própria tela do totem. */
@@ -11058,6 +11095,7 @@ function impVer(q){
   if(q==='balanca'){ impBalanca(); return; }
   if(q==='totem'){ impTotem(); return; }
   if(q==='suporte'){ impSuporte(); return; }
+  if(q==='pinpad'){ impPinpad(); return; }
   if(!IMP_D){   /* clicou antes de a chave da loja chegar: espera e abre */
     el('cd-imp-corpo').innerHTML='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button><div style="font-size:13px;color:var(--muted)">Carregando…</div>';
     var pe=IMP_P; if(pe) pe.then(function(){ if(pe===IMP_P&&IMP_D) impVer(q); },function(){});
