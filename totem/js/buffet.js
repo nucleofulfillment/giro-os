@@ -20,7 +20,7 @@
   const NA_BALANCA = 0.03;      // acima disso há alguma coisa em cima da balança
   const ESPERA_RESPOSTA = 40000; // sem resposta na pergunta da bebida: fecha sozinho
   const CONTAGEM = 6;            // segundos da contagem antes de fechar sozinho
-  const VOLTA_MS = 8000;         // depois da comanda, a tela volta sozinha para o início
+  const VOLTA_MS = 5000;         // depois da comanda, a tela volta sozinha para o início
 
   // ----- Live oficial (a mesma cabeça do totem) -----
   const LIVE = `<svg class="lv" viewBox="-110 -125 220 215" aria-hidden="true"><g class="lv-corpo">
@@ -520,7 +520,7 @@
           fala(frasePeso(liquido(E.kg)) + (C.bebida ? ' Deseja uma bebida?' : ' Retire a sua comanda e bom apetite!'));
         }
         // "estavel" do programa já são 3 leituras iguais seguidas; o 1,1 s dá tempo de ver os números correndo
-        if (tem && estaveis >= 1 && agora - E.desde >= 1100 && liquido(E.kg) * 1000 >= C.minG) {
+        if (tem && estaveis >= 1 && agora - E.desde >= 800 && liquido(E.kg) * 1000 >= C.minG) {
           E.fixo = E.kg; const liq = liquido(E.fixo);
           // com a pergunta da bebida, o Live fala o peso e pergunta; sem ela, a comanda já sai, então o peso é dito junto com o "retire a comanda"
           // (duas frases seguidas se atropelam: a segunda corta a primeira)
@@ -538,7 +538,8 @@
           if (parado > 1200) { const falta = CONTAGEM - Math.floor((parado - 1200) / 1000); if (falta <= 0) { concluir(); return; } E.contagem = falta; } else E.contagem = 0;
         } else if (agora - E.mexeu > 90000) { concluir(); return; }   // esqueceu a tela das bebidas aberta: fecha com o que escolheu
         break;
-      case 'fim': if (agora - E.desde > (E.resp && E.resp.pix && E.resp.conta ? VOLTA_MS + 7000 : E.imediato ? 3000 : VOLTA_MS)) voltaInicio(); break;   /* (485) botão Imprimir (sem prato na balança): volta em 3 s */   // volta sozinha para a tela inicial (com o botão do Pix, espera um pouco mais)
+      case 'fim': if (!E.imediato && fora && agora - E.desde > 1500) { voltaInicio(); break; }   /* (485) tirou o prato da balança: já libera para o próximo */
+        if (agora - E.desde > (E.resp && E.resp.pix && E.resp.conta ? VOLTA_MS + 7000 : E.imediato ? 3000 : VOLTA_MS)) voltaInicio(); break;   /* (485) botão Imprimir (sem prato na balança): volta em 3 s */   // volta sozinha para a tela inicial (com o botão do Pix, espera um pouco mais)
       case 'pix': if (agora - E.desde > 5 * 60000) voltaInicio(); break;   // ninguém pagou: a comanda segue aberta para o caixa ou para o QR
       case 'pago': if (agora - E.desde > 6000) voltaInicio(); break;
       case 'retire': if (fora || agora - E.desde > 5000) { E.travado = !fora; fase('espera'); } break;
