@@ -131,9 +131,12 @@
     l.forEach(function(g){ h+='<div style="padding:5px 0;border-bottom:1px solid var(--border,#e3e3e7);font-size:13px"><b>'+e(g.nome)+'</b><br><span style="color:var(--muted,#8e8e93)">'+e(g.email)+(g.telefone?' · '+e(g.telefone):'')+'</span></div>'; });
     /* (486) grupo e senha pedidos pelo dono no chat */
     if(m.acao.grupo||m.acao.senha) h+='<div style="padding:6px 0 0;font-size:12.5px;color:var(--muted,#8e8e93)">'+(m.acao.grupo?'Grupo: <b style="color:var(--text,#1c1c1e)">'+e(m.acao.grupo)+'</b>':'')+(m.acao.grupo&&m.acao.senha?' · ':'')+(m.acao.senha?'Senha de todos: <b style="font-family:monospace;color:var(--text,#1c1c1e)">'+e(m.acao.senha)+'</b>':'')+'<br>Quem já está cadastrado não duplica'+(m.acao.grupo?': entra no grupo':'')+(m.acao.senha?(m.acao.grupo?' e':':')+' fica com essa senha':'')+'.</div>';
+    if(m.acao.fora&&m.acao.fora.length) h+='<div style="padding:6px 0 0;font-size:12.5px;font-weight:700;color:#B45309">⚠ '+(m.acao.fora.length===1?'Este nome da sua mensagem não entrou':'Estes nomes da sua mensagem não entraram')+' na lista: '+e(m.acao.fora.join(', '))+'. Confira antes de cadastrar; se faltou, mande de novo.</div>';
     c.innerHTML=h;
     var b=document.createElement('button'); b.type='button'; b.className='aj-mostra'; b.textContent='✅ Cadastrar '+l.length+(l.length===1?' garçom':' garçons');
-    b.onclick=function(){ if(b.disabled) return; b.disabled=true; b.textContent='Cadastrando…'; var res=[], k=0, ids=[], snP=String(m.acao.senha||''), grN=String(m.acao.grupo||'').trim(), ja={};
+    b.onclick=function(){ if(b.disabled) return; b.disabled=true; b.textContent='Cadastrando…'; var res=[], k=0, ids=[], snP=String(m.acao.senha||''), grN=String(m.acao.grupo||'').trim(), ja={}, jaN={};
+      /* (487) mesmo nome e mesmo final de e-mail de um garçom da loja = a mesma pessoa (o e-mail montado pode ter mudado de um pedido para outro) */
+      function nmK(n,em){ return norm(n).replace(/[^a-z0-9]+/g,' ').trim()+'|'+String(em||'').toLowerCase().split('@')[1]; }
       function jsn(r){ return r.json().catch(function(){ return {ok:false}; }); }
       function fecha(){ m.feito=res; grava(); pinta(); try{ if(typeof PAG!=='undefined'&&PAG==='garcons'){ if(typeof gaCarregar==='function') gaCarregar(); if(typeof gaGrpCarrega==='function') gaGrpCarrega(); } }catch(x){} }
       /* (486) grupo: acha pelo nome (sem acento, com ou sem s no fim) ou cria; junta os garçons da lista sem tirar ninguém */
@@ -151,7 +154,7 @@
       }
       function prox(){
         if(k>=l.length){ grupo(); return; }
-        var g=l[k++], sn=snP||senhaNova(), ex=ja[String(g.email).toLowerCase()];
+        var g=l[k++], sn=snP||senhaNova(), ex=ja[String(g.email).toLowerCase()]||jaN[nmK(g.nome,g.email)]; if(ex&&ex.usado) ex=null; if(ex){ ex.usado=1; g={nome:g.nome,email:ex.email,telefone:g.telefone}; }
         if(ex){   /* já é garçom desta loja: não duplica; troca a senha só se o dono pediu uma */
           if(ex.perfil!=='garcom'){ res.push({ok:0,nome:g.nome,email:g.email,erro:'Esse e-mail já é de outro usuário do painel.'}); prox(); return; }
           ids.push(ex.id);
@@ -165,7 +168,7 @@
           .then(function(d){ if(d&&d.ok&&d.usuario&&d.usuario.id) ids.push(d.usuario.id); res.push(d&&d.ok?{ok:1,nome:g.nome,email:g.email,senha:sn}:{ok:0,nome:g.nome,email:g.email,erro:(d&&d.mensagem)||'Não cadastrou.'}); prox(); })
           .catch(function(){ res.push({ok:0,nome:g.nome,email:g.email,erro:'Sem conexão.'}); prox(); });
       }
-      fetch(DELTADIS_API+'/usuarios',{headers:cdHdr()}).then(jsn).then(function(d){ ((d&&d.usuarios)||[]).forEach(function(u){ if(u.email) ja[String(u.email).toLowerCase()]=u; }); }).catch(function(){}).then(prox);
+      fetch(DELTADIS_API+'/usuarios',{headers:cdHdr()}).then(jsn).then(function(d){ ((d&&d.usuarios)||[]).forEach(function(u){ if(!u.email) return; ja[String(u.email).toLowerCase()]=u; if(u.perfil==='garcom'){ var kn=nmK(u.nome,u.email); jaN[kn]=jaN[kn]===undefined?u:null; } }); }).catch(function(){}).then(prox);
     };
     c.appendChild(b); return c;
   }
@@ -180,7 +183,7 @@
     ['Como crio um produto?','Como faço uma oferta?','Como gravo a etiqueta NFC?','Como instalo a impressora?','Como defino o horário?'].forEach(function(t){ var x=document.createElement('button'); x.type='button'; x.textContent=t; x.onclick=function(){ pergunta(t); }; c.appendChild(x); }); b.appendChild(c);
   }
   function pergunta(q){
-    q=String(q||'').trim().slice(0,2500); if(!q||A.busy) return; var ant=A.hist.slice(-6).map(function(m){ return {r:m.r,t:m.t}; });
+    q=String(q||'').trim().slice(0,6000); if(!q||A.busy) return; var ant=A.hist.slice(-6).map(function(m){ return {r:m.r,t:m.t}; });
     A.hist.push({r:'user',t:q}); grava(); pinta(); A.busy=true;
     var dg=document.createElement('div'); dg.className='aj-b a'; dg.innerHTML='<div class="aj-dig"><i></i><i></i><i></i></div>'; $('aj-ms').appendChild(dg); $('aj-ms').scrollTop=1e6;
     try{ if(A.liveTopo) A.liveTopo.pensando(true); }catch(x){}
@@ -197,7 +200,7 @@
     try{ A.hist=JSON.parse(sessionStorage.getItem('aj_hist')||'[]')||[]; }catch(x){ A.hist=[]; }
     var f=document.createElement('button'); f.id='aj-fab'; f.type='button'; f.setAttribute('aria-label','Tirar dúvida com o Live'); f.onclick=function(){ abreChat(true); }; document.body.appendChild(f);
     var c=document.createElement('div'); c.id='aj-chat'; c.setAttribute('role','dialog'); c.setAttribute('aria-label','Ajuda do Live');
-    c.innerHTML='<div class="h"><div class="m"><div id="aj-ml"></div></div><div><b>Live</b><small>Seu atendente do sistema</small></div><button type="button" aria-label="Fechar" id="aj-x">✕</button></div><div id="aj-ms" aria-live="polite"></div><form id="aj-f"><textarea id="aj-t" rows="1" maxlength="2500" placeholder="Digite sua dúvida…" aria-label="Sua dúvida"></textarea><button type="submit" aria-label="Enviar">➤</button></form>';
+    c.innerHTML='<div class="h"><div class="m"><div id="aj-ml"></div></div><div><b>Live</b><small>Seu atendente do sistema</small></div><button type="button" aria-label="Fechar" id="aj-x">✕</button></div><div id="aj-ms" aria-live="polite"></div><form id="aj-f"><textarea id="aj-t" rows="1" maxlength="6000" placeholder="Digite sua dúvida…" aria-label="Sua dúvida"></textarea><button type="submit" aria-label="Enviar">➤</button></form>';
     document.body.appendChild(c); $('aj-x').onclick=function(){ abreChat(false); };
     var env=function(ev){ if(ev) ev.preventDefault(); var t=$('aj-t'), q=t.value; t.value=''; pergunta(q); };
     $('aj-f').onsubmit=env; $('aj-t').onkeydown=function(ev){ if(ev.key==='Enter'&&!ev.shiftKey) env(ev); };
