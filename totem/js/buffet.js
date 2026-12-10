@@ -520,7 +520,7 @@
           fala(frasePeso(liquido(E.kg)) + (C.bebida ? ' Deseja uma bebida?' : ' Retire a sua comanda e bom apetite!'));
         }
         // "estavel" do programa já são 3 leituras iguais seguidas; o 1,1 s dá tempo de ver os números correndo
-        if (tem && estaveis >= 1 && agora - E.desde >= 600 && liquido(E.kg) * 1000 >= C.minG) {
+        if (tem && estaveis >= 1 && agora - E.desde >= 350 && liquido(E.kg) * 1000 >= C.minG) {
           E.fixo = E.kg; const liq = liquido(E.fixo);
           // com a pergunta da bebida, o Live fala o peso e pergunta; sem ela, a comanda já sai, então o peso é dito junto com o "retire a comanda"
           // (duas frases seguidas se atropelam: a segunda corta a primeira)
@@ -552,7 +552,7 @@
       const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 1500);
       const d = await fetch(BAL + '/balanca/peso', { cache: 'no-store', signal: ctrl.signal }).then((r) => r.json()).finally(() => clearTimeout(t));
       E.falhasProg = 0;
-      E.online = !!d.ok; E.kg = d.ok ? Number(d.kg) || 0 : 0; E.estavel = !!d.estavel; IMPRIME_AQUI = !!d.local;
+      E.online = !!d.ok; E.kg = d.ok ? Number(d.kg) || 0 : 0; E.estavel = !!d.estavel || (d.ok && E.kg >= NA_BALANCA && E.kg === E.kgAnt); E.kgAnt = d.ok ? Number(d.kg) || 0 : 0;   /* (485) 2 leituras iguais seguidas já valem */ IMPRIME_AQUI = !!d.local;
       // (484) balança sem preço (voltou a 0,00 ao desligar) com a tara gravada nela (prato 0 g no sistema): não dá para saber se o peso é positivo, então não registra
       if (d.ok && d.preco === 0 && E.kg >= NA_BALANCA && modo().g === 0 && !(TESTE && E.simKg !== null)) { E.online = false; E.alerta = true; E.msgBal = 'Digite o preço do quilo na balança e aperte F e 7 para ele ficar fixo.'; return; }
       E.alerta = !d.ok && d.erro === 'sem-porta';
