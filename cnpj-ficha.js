@@ -118,4 +118,11 @@
     return {dados:Object.assign({},d,{indIE:ind,ie:ind===1?ie:'',produtor:0})};
   };
   window.clCnpjLerItens=lerItens;
+  /* (480) digitou ou colou um CNPJ no campo CPF/CNPJ da ficha: busca sozinho, sem apertar Buscar */
+  var ULT='';
+  document.addEventListener('input',function(e){
+    var c=e.target; if(!c||c.id!=='cl-d') return; var d=c.value.replace(/\D/g,'');
+    if(d.length!==14){ ULT=''; return; } if(d===ULT) return; var b=el('clc-doc'); if(!b||!el('clc-bt')) return;
+    ULT=d; b.value=d; window.clCnpjBuscar();
+  });
 })();
