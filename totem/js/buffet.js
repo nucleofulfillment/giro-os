@@ -538,7 +538,7 @@
           if (parado > 1200) { const falta = CONTAGEM - Math.floor((parado - 1200) / 1000); if (falta <= 0) { concluir(); return; } E.contagem = falta; } else E.contagem = 0;
         } else if (agora - E.mexeu > 90000) { concluir(); return; }   // esqueceu a tela das bebidas aberta: fecha com o que escolheu
         break;
-      case 'fim': if (agora - E.desde > (E.resp && E.resp.pix && E.resp.conta ? VOLTA_MS + 7000 : VOLTA_MS)) voltaInicio(); break;   // volta sozinha para a tela inicial (com o botão do Pix, espera um pouco mais)
+      case 'fim': if (agora - E.desde > (E.resp && E.resp.pix && E.resp.conta ? VOLTA_MS + 7000 : E.imediato ? 3000 : VOLTA_MS)) voltaInicio(); break;   /* (485) botão Imprimir (sem prato na balança): volta em 3 s */   // volta sozinha para a tela inicial (com o botão do Pix, espera um pouco mais)
       case 'pix': if (agora - E.desde > 5 * 60000) voltaInicio(); break;   // ninguém pagou: a comanda segue aberta para o caixa ou para o QR
       case 'pago': if (agora - E.desde > 6000) voltaInicio(); break;
       case 'retire': if (fora || agora - E.desde > 5000) { E.travado = !fora; fase('espera'); } break;
@@ -612,6 +612,7 @@
 
   // ----- toques, leitor de código de barras e teclas de teste -----
   document.addEventListener('click', (ev) => {
+    if (E.fase === 'fim' && !ev.target.closest('button') && ev.target.closest('#c-fim')) { voltaInicio(); return; }   // (485) tocou na comanda: já pode vir o próximo prato
     const b = ev.target.closest('button, #ligar'); if (!b) return;
     if (b.id === 'ligar') {
       try { const el = document.documentElement; if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {}); } catch (e) { /* ok */ }
