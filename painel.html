@@ -10089,7 +10089,7 @@ function gaGrpFiltra(gs){ if(!GA.sel) return gs; var g=(GA.grupos||[]).filter(fu
 function gaGrpSel(id){ GA.sel=GA.sel===id?'':id; gaGrpPinta(); if(GA.d) gaPintaLista(GA.d); else gaRapida(); }
 function gaGrpPinta(){
   var gs=GA.grupos||[], h='<button type="button" class="btn '+(GA.sel?'sec':'pri')+' sm" onclick="gaGrpSel(\'\')">Todos</button>';
-  gs.forEach(function(g){ h+='<button type="button" class="btn '+(GA.sel===g.id?'pri':'sec')+' sm" onclick="gaGrpSel(\''+esc(g.id)+'\')">'+esc(g.nome)+' · '+g.uids.length+'</button>'; });
+  gs.forEach(function(g){ h+='<button type="button" class="btn '+(GA.sel===g.id?'pri':'sec')+' sm" onclick="gaGrpSel(\''+esc(g.id)+'\')">'+esc(g.nome)+' · '+g.uids.length+(g.livre?' · sem cliente':'')+'</button>'; });
   h+='<button type="button" class="btn sec sm" onclick="gaGrupos(true)" style="border-style:dashed">+ Novo grupo</button>'+(gs.length?'<button type="button" class="btn sec sm" onclick="gaGrupos()">✎ Editar grupos</button>':'');
   el('ga-grp-chips').innerHTML=h;
 }
@@ -10107,7 +10107,7 @@ function gaGrupos(novo){
   mzApi('/painel/atend-garcons').then(function(d){
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não abriu.');
     if(d.grupos===undefined) throw new Error('Publique o Worker 475 para usar grupos de garçons.');
-    GRP.gar=d.garcons||[]; GRP.g=(d.grupos||[]).map(function(x){ return {id:x.id,nome:x.nome,uids:(x.uids||[]).slice()}; }); if(novo) GRP.g.push({id:Math.random().toString(36).slice(2,10),nome:'',uids:[]}); gaGruposPinta();
+    GRP.gar=d.garcons||[]; GRP.g=(d.grupos||[]).map(function(x){ return {id:x.id,nome:x.nome,uids:(x.uids||[]).slice(),livre:x.livre?1:0}; }); if(novo) GRP.g.push({id:Math.random().toString(36).slice(2,10),nome:'',uids:[]}); gaGruposPinta();
   }).catch(function(e){ gaSheet('Grupos de garçons','<div style="color:var(--red);font-weight:700">'+esc(e.message||'Não abriu.')+'</div>'); });
 }
 function gaGruposPinta(){
@@ -10116,7 +10116,8 @@ function gaGruposPinta(){
   GRP.g.forEach(function(g,i){
     h+='<div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px"><div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:4px">1. NOME DO GRUPO</div><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input class="inp" maxlength="30" placeholder="Ex.: Salão, Piscina, Evento" value="'+esc(g.nome)+'" oninput="GRP.g['+i+'].nome=this.value" style="flex:1"><button type="button" class="btn sec sm" onclick="gaGrupoDel('+i+')">Remover</button></div><div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:4px">2. TOQUE NOS GARÇONS DESTE GRUPO (laranja = está no grupo) · '+g.uids.length+' marcado(s)</div><div style="display:flex;flex-wrap:wrap;gap:6px">';
     GRP.gar.forEach(function(x){ var on=g.uids.indexOf(x.id)>=0; h+='<button type="button" class="btn '+(on?'pri':'sec')+' sm" onclick="gaGrupoMarca('+i+',\''+esc(x.id)+'\')">'+(on?'✓ ':'')+esc(x.nome)+'</button>'; });
-    h+='</div></div>';
+    /* (488) grupo que lança sem escolher cliente (ex.: Salão de Festas) */
+    h+='</div><label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:13px;line-height:1.45;cursor:pointer"><input type="checkbox" '+(g.livre?'checked':'')+' onchange="GRP.g['+i+'].livre=this.checked?1:0" style="margin-top:2px"><span><b>Garçons deste grupo lançam sem escolher cliente</b><br><span style="color:var(--muted)">No Atendimento, cliente e mesa ficam opcionais para eles e o pedido vai direto. Os outros grupos continuam como estão. Recarregue o Atendimento depois de salvar.</span></span></label></div>';
   });
   h+='<button type="button" class="btn sec wide" onclick="gaGrupoNovo()" style="margin-bottom:10px">+ Novo grupo</button><div id="grp-msg" style="font-size:13px;font-weight:700;color:var(--red);min-height:18px;margin-bottom:6px"></div><button class="btn pri wide" id="grp-bt" type="button" onclick="gaGruposSalvar()">Salvar grupos</button>';
   el('cd-imp-corpo').innerHTML=h;
@@ -10128,7 +10129,7 @@ function gaGruposSalvar(){
   var m=el('grp-msg'), b=el('grp-bt'); m.textContent='';
   for(var i=0;i<GRP.g.length;i++){ if(!GRP.g[i].nome.trim()){ m.textContent='Dê um nome a cada grupo.'; return; } if(!GRP.g[i].uids.length){ m.textContent='Marque pelo menos um garçom em "'+GRP.g[i].nome.trim()+'".'; return; } }
   b.disabled=true;
-  mzApi('/painel/atend-grupos-gar',{grupos:GRP.g.map(function(g){ return {id:g.id,nome:g.nome.trim(),uids:g.uids}; })}).then(function(d){ if(!d||!d.ok) throw new Error(d&&d.erro==='rota_nao_encontrada'?'Publique o Worker 475 para usar grupos de garçons.':((d&&d.mensagem)||'Não salvou.')); fecharTudo(); aviso('Grupos salvos ✅'); gaGrpCarrega(); })
+  mzApi('/painel/atend-grupos-gar',{grupos:GRP.g.map(function(g){ return {id:g.id,nome:g.nome.trim(),uids:g.uids,livre:g.livre?1:0}; })}).then(function(d){ if(!d||!d.ok) throw new Error(d&&d.erro==='rota_nao_encontrada'?'Publique o Worker 475 para usar grupos de garçons.':((d&&d.mensagem)||'Não salvou.')); fecharTudo(); aviso('Grupos salvos ✅'); gaGrpCarrega(); })
   .catch(function(e){ b.disabled=false; m.textContent=e.message||'Não salvou.'; });
 }
 /* regra da loja */
@@ -13521,7 +13522,7 @@ function cfSeqGrava(id){
 }
 </script>
 
-<script src="live-ajuda.js?v=487"></script>
+<script src="live-ajuda.js?v=488"></script>
 <script src="cliente-pdf.js?v=2"></script>
 <script src="cliente-fatura.js?v=1"></script>
 <script src="nf-empresa.js?v=3"></script>
