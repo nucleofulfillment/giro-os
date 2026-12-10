@@ -1192,7 +1192,13 @@ html.loja-p .cd-dest{display:none!important}
         <div id="bz-corpo"><div class="card" style="font-size:13px;color:var(--muted)">Carregando…</div></div>
       </section>
       <section class="page" id="pg-garcons">
-        <div class="pghd"><div><h1>Garçons</h1><div class="sub">equipe do salão, vendas e comissão · <span id="ga-total">—</span></div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" onclick="gaGrupos()">👥 Grupos de garçons</button><button class="btn sec" onclick="gcAbrir()">🍽 Mesas de cada garçom</button><button class="btn pri" onclick="gaNovo()">+ Novo garçom</button></div></div>
+        <div class="pghd"><div><h1>Garçons</h1><div class="sub">equipe do salão, vendas e comissão · <span id="ga-total">—</span></div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" onclick="gcAbrir()">🍽 Mesas de cada garçom</button><button class="btn pri" onclick="gaNovo()">+ Novo garçom</button></div></div>
+        <!-- (475) grupos de garçons: filtra a lista abaixo; o caixa escolhe o grupo e o garçom -->
+        <div class="card" id="ga-grp-card" style="margin-bottom:16px">
+          <h3><span class="lft">Grupos de garçons</span></h3>
+          <div id="ga-grp-chips" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span style="font-size:13px;color:var(--muted)">Carregando…</span></div>
+          <p style="margin:10px 0 0;font-size:12.5px;line-height:1.5;color:var(--muted)">Separe a equipe (Salão, Piscina, Evento…). Toque num grupo para ver só os garçons dele na lista. No Atendimento, com <b>Caixa escolhe o garçom</b> ligado, o caixa escolhe o grupo e depois o garçom, ou lança sem garçom.</p>
+        </div>
         <!-- (219) taxa do garçom paga pelo cliente: linha separada na conta e vira a comissão do garçom -->
         <div class="card" id="ga-serv-card" style="margin-bottom:16px">
           <h3><span class="lft">Taxa do garçom na conta</span></h3>
@@ -9885,6 +9891,7 @@ function gaCarregar(){
   /* (236) a lista já vista aparece na hora (o período é o mesmo) e se atualiza por trás; a taxa e a regra vêm de uma rota leve, sem esperar as vendas */
   var per=GA.ini+'|'+GA.fim, tok=GA.tok=(GA.tok||0)+1;
   if(GA.d&&GA.dPer===per) gaPintar(); else { el('ga-corpo').innerHTML='<tr><td colspan="6"><div class="empty">Carregando…</div></td></tr>'; if(GA.cfg) gaPintaCfg(GA.cfg); }
+  gaGrpCarrega();
   mzApi('/painel/garcons-servico').then(function(c){ if(c&&c.ok&&tok===GA.tok&&!(GA.d&&GA.dPer===per&&GA.dTok===tok)){ GA.cfg={servico:c.servico,regra_loja:c.regra_loja}; gaPintaCfg(GA.cfg); } }).catch(function(){});
   mzApi('/painel/garcons?ini='+GA.ini+'&fim='+GA.fim).then(function(d){
     if(tok!==GA.tok) return;
@@ -9958,10 +9965,10 @@ function gaFormasTabela(fm){
 }
 function gaPintaLista(d){
   var rl=d.regra_loja||{tipo:'nada',valor:0};
-  var gs=d.garcons||[], h='', at=0;
+  var gs=gaGrpFiltra(d.garcons||[]), h='', at=0;
   gs.forEach(function(g){ if(g.ativo) at++;
     var af=g.a_fechar||{}, r=g.regra||rl;
-    h+='<tr'+(g.ativo?'':' style="opacity:.6"')+'><td><b>'+esc(g.nome)+'</b>'+(g.ativo?'':' <span class="badge b-no">Inativo</span>')+'<br><span style="font-size:11.5px;color:var(--muted);word-break:break-all">'+esc(g.email||'')+'</span>'+(g.maquininha?'<br><span style="font-size:11.5px;color:var(--muted2)">💳 '+esc(gaMaqNome(d,g.maquininha))+'</span>':'')+'</td>'+
+    h+='<tr'+(g.ativo?'':' style="opacity:.6"')+'><td><b>'+esc(g.nome)+'</b>'+(g.ativo?'':' <span class="badge b-no">Inativo</span>')+gaGrpTags(g.id)+'<br><span style="font-size:11.5px;color:var(--muted);word-break:break-all">'+esc(g.email||'')+'</span>'+(g.maquininha?'<br><span style="font-size:11.5px;color:var(--muted2)">💳 '+esc(gaMaqNome(d,g.maquininha))+'</span>':'')+'</td>'+
       '<td><b>'+moeda(g.vendas)+'</b><br><span style="font-size:11.5px;color:var(--muted)">'+g.n+(g.n===1?' pedido':' pedidos')+' · '+g.dias+(g.dias===1?' dia':' dias')+'</span>'+(g.servico>0?'<br><span style="font-size:11.5px;color:var(--muted)">+ '+moeda(g.servico)+' de taxa do garçom</span>':'')+gaFormasChips(g.formas)+'</td>'+
       '<td>'+(g.n_aberto?moeda(g.aberto)+'<br><span style="font-size:11.5px;color:var(--muted)">'+g.n_aberto+(g.n_aberto===1?' pedido':' pedidos')+'</span>':'<span style="color:var(--muted)">—</span>')+'</td>'+
       '<td>'+esc(gaRegraTxt(r))+'<br><span style="font-size:11.5px;color:var(--muted)">'+(r.propria?'regra própria':'regra da loja')+'</span></td>'+
@@ -10049,12 +10056,31 @@ function gaG(id){ var l=(GA.d&&GA.d.garcons)||[]; for(var i=0;i<l.length;i++) if
 function gaSheet(tit,html){ el('sh-import').querySelector('h3').textContent=tit; el('cd-imp-corpo').innerHTML=html; abrir('sh-import'); }
 /* (475) grupos de garçons (ex.: Salão, Piscina, Evento): no caixa dá para escolher o grupo e o garçom dele. Só grava no botão Salvar */
 var GRP={g:[],gar:[]};
-function gaGrupos(){
+function gaGrpDe(uid){ return (GA.grupos||[]).filter(function(g){ return (g.uids||[]).indexOf(uid)>=0; }); }
+function gaGrpTags(uid){ var l=gaGrpDe(uid); return l.length?' '+l.map(function(g){ return '<span class="badge b-wt">'+esc(g.nome)+'</span>'; }).join(' '):''; }
+function gaGrpFiltra(gs){ if(!GA.sel) return gs; var g=(GA.grupos||[]).filter(function(x){ return x.id===GA.sel; })[0]; if(!g){ GA.sel=''; return gs; } return gs.filter(function(x){ return g.uids.indexOf(x.id)>=0; }); }
+function gaGrpSel(id){ GA.sel=GA.sel===id?'':id; gaGrpPinta(); if(GA.d) gaPintaLista(GA.d); else gaRapida(); }
+function gaGrpPinta(){
+  var gs=GA.grupos||[], h='<button type="button" class="btn '+(GA.sel?'sec':'pri')+' sm" onclick="gaGrpSel(\'\')">Todos</button>';
+  gs.forEach(function(g){ h+='<button type="button" class="btn '+(GA.sel===g.id?'pri':'sec')+' sm" onclick="gaGrpSel(\''+esc(g.id)+'\')">'+esc(g.nome)+' · '+g.uids.length+'</button>'; });
+  h+='<button type="button" class="btn sec sm" onclick="gaGrupos(true)" style="border-style:dashed">+ Novo grupo</button>'+(gs.length?'<button type="button" class="btn sec sm" onclick="gaGrupos()">✎ Editar grupos</button>':'');
+  el('ga-grp-chips').innerHTML=h;
+}
+/* mostra os nomes na hora, enquanto as vendas ainda carregam */
+function gaRapida(){ if(GA.d) return; var gs=gaGrpFiltra(GA.gq||[]); if(!gs.length) return; el('ga-corpo').innerHTML=gs.map(function(g){ return '<tr><td><b>'+esc(g.nome)+'</b>'+gaGrpTags(g.id)+'</td><td colspan="5" style="color:var(--muted);font-size:12.5px">Carregando vendas…</td></tr>'; }).join(''); }
+function gaGrpCarrega(){
+  mzApi('/painel/atend-garcons').then(function(d){
+    if(!d||!d.ok) throw 0;
+    if(d.grupos===undefined){ el('ga-grp-chips').innerHTML='<span style="font-size:13px;color:var(--red);font-weight:700">Publique o Worker 475 para usar grupos de garçons.</span>'; return; }
+    GA.gq=d.garcons||[]; GA.grupos=d.grupos||[]; gaGrpPinta(); if(GA.d) gaPintaLista(GA.d); else gaRapida();
+  }).catch(function(){ el('ga-grp-chips').innerHTML='<span style="font-size:13px;color:var(--muted)">Não carregou os grupos.</span>'; });
+}
+function gaGrupos(novo){
   gaSheet('Grupos de garçons','<div style="font-size:13px;color:var(--muted)">Carregando…</div>');
   mzApi('/painel/atend-garcons').then(function(d){
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não abriu.');
     if(d.grupos===undefined) throw new Error('Publique o Worker 475 para usar grupos de garçons.');
-    GRP.gar=d.garcons||[]; GRP.g=(d.grupos||[]).map(function(x){ return {id:x.id,nome:x.nome,uids:(x.uids||[]).slice()}; }); gaGruposPinta();
+    GRP.gar=d.garcons||[]; GRP.g=(d.grupos||[]).map(function(x){ return {id:x.id,nome:x.nome,uids:(x.uids||[]).slice()}; }); if(novo) GRP.g.push({id:Math.random().toString(36).slice(2,10),nome:'',uids:[]}); gaGruposPinta();
   }).catch(function(e){ gaSheet('Grupos de garçons','<div style="color:var(--red);font-weight:700">'+esc(e.message||'Não abriu.')+'</div>'); });
 }
 function gaGruposPinta(){
@@ -10075,7 +10101,7 @@ function gaGruposSalvar(){
   var m=el('grp-msg'), b=el('grp-bt'); m.textContent='';
   for(var i=0;i<GRP.g.length;i++){ if(!GRP.g[i].nome.trim()){ m.textContent='Dê um nome a cada grupo.'; return; } if(!GRP.g[i].uids.length){ m.textContent='Marque pelo menos um garçom em "'+GRP.g[i].nome.trim()+'".'; return; } }
   b.disabled=true;
-  mzApi('/painel/atend-grupos-gar',{grupos:GRP.g.map(function(g){ return {id:g.id,nome:g.nome.trim(),uids:g.uids}; })}).then(function(d){ if(!d||!d.ok) throw new Error(d&&d.erro==='rota_nao_encontrada'?'Publique o Worker 475 para usar grupos de garçons.':((d&&d.mensagem)||'Não salvou.')); fecharTudo(); aviso('Grupos salvos ✅'); })
+  mzApi('/painel/atend-grupos-gar',{grupos:GRP.g.map(function(g){ return {id:g.id,nome:g.nome.trim(),uids:g.uids}; })}).then(function(d){ if(!d||!d.ok) throw new Error(d&&d.erro==='rota_nao_encontrada'?'Publique o Worker 475 para usar grupos de garçons.':((d&&d.mensagem)||'Não salvou.')); fecharTudo(); aviso('Grupos salvos ✅'); gaGrpCarrega(); })
   .catch(function(e){ b.disabled=false; m.textContent=e.message||'Não salvou.'; });
 }
 /* regra da loja */
