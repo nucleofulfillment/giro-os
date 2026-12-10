@@ -740,7 +740,7 @@ function montaApp(d){
     try{ var qm=new URLSearchParams(location.search).get('mesa'); if(qm&&d.perfil!=='atendente'&&!COM.mesa&&!$('iMesa').value){ aba('ped'); modo('mesa'); $('iMesa').value=String(qm).replace(/[^A-Za-z0-9]/g,'').slice(0,8).toUpperCase(); if(hubOn()&&$('iMesa').value) abreComanda(); } }catch(e){}
 }
 /* (230) garçom só lança na Mesa; Balcão fica para o dono/gerente · (242) perfil atendente é o caixa do balcão: só Balcão */
-function sgAplica(){ var at=D.perfil==='atendente'; $('sgM').classList.toggle('hide',at); $('sgB').classList.toggle('hide',!at&&!GEST); $('sgD').classList.toggle('hide',!at&&!GEST); if(at) COM.modo='balcao'; else if(!GEST) COM.modo='mesa'; }
+function sgAplica(){ var at=D.perfil==='atendente'; $('sgM').classList.toggle('hide',at); $('sgB').classList.toggle('hide',!at&&!GEST); $('sgD').classList.toggle('hide',(!at&&!GEST)||lanca()); if(at) COM.modo='balcao'; else if(!GEST) COM.modo='mesa'; }
 /* ── abas ── */
 /* (ATEND-60) no balcão (dono, gerente ou perfil atendente) a tela principal são as Comandas; o garçom continua começando no Pedido */
 function balcaoTela(){ return !!(D&&(GEST||D.perfil==='atendente'))&&!PRAIA&&!lanca(); }
@@ -761,7 +761,7 @@ function hubPinta(){
     var cli=!!$('iJoia').value.trim(), balc=COM.modo==='balcao', temMapa=!!(D.mesas&&D.mesas.length), v=cobraHora()&&!PRAIA&&!balcaoTela();
     p.classList.toggle('comcli',cli||p.getAttribute('data-cli')==='1');
     var ver=function(id,sim){ $(id).style.display=sim?'':'none'; };
-    ver('hubBalB',!!(D.cfg&&D.cfg.balanca)); ver('hubCardB',!balc&&(garLivre()||(cli&&!identDigitado()))); ver('hubNumB',balc&&!COM.deliv); ver('hubComB',!COM.deliv&&!lanca());
+    ver('hubBalB',!!(D.cfg&&D.cfg.balanca)&&!lanca()); ver('hubCardB',!balc&&(garLivre()||(cli&&!identDigitado()))); ver('hubNumB',balc&&!COM.deliv&&!lanca()); ver('hubComB',!COM.deliv&&!lanca());
     $('hubMesaBT').textContent=COM.deliv?'Continuar':balc?'Novo pedido':'Abrir mesa'; $('hubMesaBS').textContent=COM.deliv?'Endereço e cardápio do delivery':balc?'Abrir o cardápio do balcão':temMapa?'Escolher no mapa':'Digitar o número da mesa';
     var g=null; try{ g=comGuardada(); }catch(e){} var n=g&&g.comandas?g.comandas.length:0;
     $('hubComBT').textContent=v?(GEST?'Vendas':'Minhas vendas'):'Contas abertas'; $('hubComBS').textContent=v?'Ver comprovantes':n?n+' em aberto · ver e cobrar':'Ver e cobrar';
@@ -989,7 +989,7 @@ function modo(m){ COM.modo=m; COM.deliv=false; DLVN=0; try{ $('sgD').classList.r
 function balLivre(){ return !!(D&&D.cfg&&(D.cfg.balcao_livre||D.cfg.balcao_nfc)); }
 function ehBalM(m){ return /^BAL\d+$/.test(String(m||'')); }
 /* (386) COMANDA DA BALANÇA: o número impresso na comanda abre a conta direto desta tela. O garçom lança mais itens; no balcão, fecha a conta. */
-function balBxPinta(){ var s=!!(D&&D.cfg&&D.cfg.balanca), mapa=!!(D&&D.mesas&&D.mesas.length&&COM.modo!=='balcao'), b=$('balBx'), r=$('rapBx'); if(b){ b.classList.toggle('hide',!s||mapa); if(mapa&&$('iBal')) $('iBal').value=''; } if(r) r.classList.toggle('hide',!s); }   /* (ATEND-65) com mapa de mesas, a comanda é digitada no topo da janela das mesas */
+function balBxPinta(){ var s=!!(D&&D.cfg&&D.cfg.balanca)&&!lanca(), mapa=!!(D&&D.mesas&&D.mesas.length&&COM.modo!=='balcao'), b=$('balBx'), r=$('rapBx'); if(b){ b.classList.toggle('hide',!s||mapa); if(mapa&&$('iBal')) $('iBal').value=''; } if(r) r.classList.toggle('hide',!s); }   /* (ATEND-65) com mapa de mesas, a comanda é digitada no topo da janela das mesas */
 var BALB=0;
 function balNum(){ var e=$('iBal'); return D&&D.cfg&&D.cfg.balanca&&e?parseInt(String(e.value||'').replace(/\D/g,''),10)||0:0; }
 /* a comanda impressa de um número: a da balança com esse número; senão, a conta que tem um pedido com ele */
@@ -1252,7 +1252,7 @@ function dnChave(){ return [COM.mesa||'',COM.joia||'',COM.avulso?1:0].join('|');
 function dnAtual(){ if(DN.k!==dnChave()) DN={k:dnChave(),tipo:''}; return DN; }
 /* conta aberta que já está marcada: o pedido novo sai com o mesmo dado; para mudar, é na conta */
 function dnConta(){ if(!COM.mesa&&!COM.joia) return null; var d=null; (COMS||[]).forEach(function(c){ if(c.pago||!c.destino) return; if(COM.joia?String(c.joia)===String(COM.joia):(!c.joia&&String(c.mesa)===String(COM.mesa)&&String(c.ident||'').toLowerCase()===String(COM.ident||'').toLowerCase())) d=c.destino; }); return d; }
-function dnHtml(){ return '<div id="dnBx">'+dnDentro()+'</div>'; }
+function dnHtml(){ if(lanca()) return ''; return '<div id="dnBx">'+dnDentro()+'</div>'; }   /* (477) quem só lança pedidos não escolhe para onde vai */
 function dnDentro(){
   var ja=dnConta();
   if(ja) return '<div class="dnja'+(ja.tipo==='retirada'?' r':'')+'">'+(ja.tipo==='retirada'?'🛍️ Esta conta está para RETIRAR NO BALCÃO':'🛵 Esta conta é para ENTREGA: '+esc(destEnd(ja)))+'</div>';
