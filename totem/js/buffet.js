@@ -440,7 +440,7 @@
   async function imprimeAqui(d, env) {
     try {
       const r = await fetch(BAL + '/balanca/imprimir', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cli: CLI, env: env || E.env, lab: String(d.num), comanda: { empresa: NOME_LOJA, l: d.linhas, total: real(d.total), qr: (d.conta && d.conta.link) || '', pix: d.qrPix ? 1 : 0 } }) }).then((x) => x.json());
+        body: JSON.stringify({ cli: CLI, env: env || E.env, lab: String(d.num), ms: d.ms || 0, comanda: { empresa: NOME_LOJA, l: d.linhas, total: real(d.total), qr: (d.conta && d.conta.link) || '', pix: d.qrPix ? 1 : 0 } }) }).then((x) => x.json());
       return r.ok && r.impresso ? 1 : 0;
     } catch (e) { return 0; }
   }
@@ -462,8 +462,10 @@
         d = { ok: true, num: 100 + Math.floor(Math.random() * 900), total: r2(v * E.qtd + totalBeb()), valor: v, qtd: E.qtd, impressora: 1, pix: C.pagTela === 0 ? 0 : 1, conta: { l: 'teste', n: 1, t: 'x' },
           linhas: [{ qty: E.qtd, nome: nomeLinha(liq), desc: descLinha(liq), preco: real(v * E.qtd) }].concat(bebidas.map((b) => ({ qty: b.qty, nome: PRODS[b.p].nome, desc: '', preco: real(PRODS[b.p].preco * b.qty) }))) };
       } else {
+        const t0 = Date.now();
         const r = await fetch(API + '/live/balanca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loja: LOJA, k: KEY, kg: E.fixo, bebidas, env: envI, modo: MODOS.length ? modo().id : undefined, imediato: E.imediato ? 1 : undefined, qtd: E.qtd > 1 ? E.qtd : undefined, local: IMPRIME_AQUI ? 1 : undefined }) });
         d = await r.json().catch(() => ({ ok: false, mensagem: 'Resposta inválida do servidor (' + r.status + ').' }));
+        d.ms = Date.now() - t0;   // (485) quanto o servidor demorou: vai para o log do programa, para saber de onde vem a lentidão
       }
       if (!d.ok) throw new Error(d.mensagem || 'Não consegui registrar a pesagem.');
         if (E.qtd > 1 && !d.repetido && !TESTE && d.qtd !== E.qtd) throw new Error('O servidor ainda não soma a quantidade. Publique o Worker 485.');

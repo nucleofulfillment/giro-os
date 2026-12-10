@@ -695,7 +695,7 @@ const AJUDANTE = path.join(__dirname, 'usb-envia.ps1');
 const AJUDANTE_TXT = [
   'param([string]$Caminho, [string]$Arquivo)',
   "$ErrorActionPreference = 'Stop'",
-  "Add-Type -TypeDefinition @'",
+  "$fonte = @'",
   'using System; using System.Runtime.InteropServices; using Microsoft.Win32.SafeHandles;',
   'public static class LfUsb {',
   '  [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)]',
@@ -710,6 +710,12 @@ const AJUDANTE_TXT = [
   '  }',
   '}',
   "'@",
+  '# (485) compilar o C# leva varios segundos em computador fraco: compila uma vez para lf-usb.dll e nas proximas comandas so carrega',
+  "$dll = Join-Path $PSScriptRoot 'lf-usb.dll'",
+  'try {',
+  '  if (-not (Test-Path $dll)) { Add-Type -TypeDefinition $fonte -OutputAssembly $dll }',
+  '  Add-Type -Path $dll',
+  '} catch { if (-not ([System.Management.Automation.PSTypeName]\'LfUsb\').Type) { Add-Type -TypeDefinition $fonte } }',
   '[LfUsb]::Envia($Caminho, [IO.File]::ReadAllBytes($Arquivo))',
   ''].join('\r\n');
 let nUsb = 0;
@@ -992,7 +998,9 @@ function balServidor() {
         if (!configurado(cfg)) return fim({ ok: false, mensagem: 'Falta escolher a impressora da balança.' });
         if (String(b.cli || '') !== cfg.cli) return fim({ ok: false, mensagem: 'Este computador imprime para outra loja.' });
         const r = receberBalanca(b); if (!r.ok) return fim(r);
+        const t0 = Date.now();
         await Promise.race([imprimirLocais(), dorme(7000)]);
+        log('Balan\u00e7a: comanda ' + String(b.lab || '') + ' impressa em ' + (Date.now() - t0) + ' ms' + (b.ms ? ' (servidor ' + b.ms + ' ms)' : ''));
         fim({ ok: true, impresso: !locais.fila.some(x => x.id === String(b.env) + '-0'), ja: r.ja || 0 });
       }).catch(e => { log('Balança: ' + e.message); try { fim({ ok: false, mensagem: e.message }, 500); } catch (x) {} });
     }
