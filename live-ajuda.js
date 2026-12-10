@@ -145,7 +145,7 @@
         var nk=function(s){ return norm(s).replace(/[^a-z0-9]+/g,' ').trim().replace(/s\b/g,''); };
         fetch(DELTADIS_API+'/painel/atend-garcons',{headers:cdHdr()}).then(jsn).then(function(d){
           if(!d||!d.ok||d.grupos===undefined) throw 0;
-          var gs=(d.grupos||[]).map(function(x){ return {id:x.id,nome:x.nome,uids:(x.uids||[]).slice(),livre:x.livre?1:0}; }), a=nk(grN), g=null;   /* (488) mantém a marca sem cliente */
+          var gs=(d.grupos||[]).map(function(x){ return {id:x.id,nome:x.nome,uids:(x.uids||[]).slice(),livre:x.livre?1:0,lanc:x.lanc?1:0}; }), a=nk(grN), g=null;   /* (488) mantém a marca sem cliente */
           gs.forEach(function(x){ if(!g&&nk(x.nome)===a) g=x; }); if(!g) gs.forEach(function(x){ var n=nk(x.nome); if(!g&&n&&a&&(n.indexOf(a)>=0||a.indexOf(n)>=0)) g=x; });
           if(!g){ g={id:Math.random().toString(36).slice(2,10),nome:grN.slice(0,30),uids:[]}; gs.push(g); }
           ids.forEach(function(u){ if(g.uids.indexOf(u)<0) g.uids.push(u); });
