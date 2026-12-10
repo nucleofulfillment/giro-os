@@ -1070,7 +1070,7 @@ function jtBarra(){
   if(!JT) return '<button type="button" class="bt jtbt" onclick="jtAbre()">☑ Juntar contas</button>';
   var ks=jtKeys(), t=0; COMS.forEach(function(c){ if(!c.pago&&JT.sel[comChave(c)]) t+=Math.round(c.total*100); });
   var nav=$('n-com'), alt=nav&&nav.parentNode?nav.parentNode.offsetHeight:0;
-  return '<div style="font-weight:800;color:#16A34A;margin:2px 0 6px">Toque nas contas que vão ser pagas juntas.</div><div class="jtb" style="bottom:'+alt+'px"><span>'+(ks.length===1?'1 conta':ks.length+' contas')+'<b>'+brl(t/100)+'</b></span><button type="button" class="bt s" onclick="jtSai()">Cancelar</button><button type="button" class="bt g" onclick="jtFecha()"'+(ks.length<2?' disabled style="opacity:.45"':'')+'>Fechar juntas</button></div>';
+  return '<div style="font-weight:800;color:#16A34A;margin:2px 0 6px">Toque nas contas que vão ser pagas juntas.</div><div class="jtb" style="bottom:'+alt+'px"><span>'+(ks.length===1?'1 conta':ks.length+' contas')+'<b>'+brl(t/100)+'</b></span><button type="button" class="bt s" onclick="jtSai()">Cancelar</button>'+(TIRA?'<button type="button" class="bt r" onclick="excmAbre()"'+(ks.length<1?' disabled style="opacity:.45"':'')+'>Excluir</button>':'')+'<button type="button" class="bt g" onclick="jtFecha()"'+(ks.length<2?' disabled style="opacity:.45"':'')+'>Fechar juntas</button></div>';
 }
 function comFora(){ return PRAIA||!!(LOTE.d&&LOTE.d.entOn); }   /* loja que entrega no lugar do cliente (praia, piscina, condomínio) */
 function comProntos(c){ var o=[]; c.pedidos.forEach(function(p,k){ if((p.partes||[]).some(function(pt){ return pt.estado==='pronto'; })) o.push(k); }); return o; }
@@ -1437,6 +1437,53 @@ function excAvisa(c,p,linhas,mot){
     fila:f.map(function(s){ return {setor:s[0],l:s[1].slice(0,40).map(function(it){ var o={},k; for(k in it) o[k]=it[k]; o.nome=('CANCELAR: '+it.nome).slice(0,80); return o; })}; })}).then(function(r){
     if(!r.ok||!r.agente) toast('O aviso não foi impresso. Avise a cozinha ou o bar.');
   });
+}
+/* ── (ATEND-131) EXCLUIR VARIAS COMANDAS DE UMA VEZ: marcadas na seleção de "Juntar contas". Mesma regra de excluir uma (motivo registrado, vai para os Cancelados);
+   conta com pagamento parcial fica de fora. Uma conta por vez; se uma falhar, as já excluídas ficam excluídas e o aviso diz onde parou. ── */
+var EXM=null;
+function excmAbre(){ if(remEspera()) return;
+  var ks=jtKeys(), ok=[], pula=[];
+  ks.forEach(function(k){ var i=comIdx(k); if(i<0) return; if(rcPago(COMS[i])) pula.push(k); else ok.push(k); });
+  if(!ok.length){ toast(pula.length?'As contas marcadas já têm pagamento parcial.':'Marque pelo menos uma conta.'); return; }
+  EXM={ks:ok,pula:pula.length,mot:EX_MOT[0],avisa:false,indo:false}; excmPinta();
+}
+function excmPinta(){
+  var l=EXM.ks.map(function(k){ return COMS[comIdx(k)]; }).filter(Boolean), tot=0; l.forEach(function(c){ tot+=Math.round(c.total*100); });
+  var h='<div style="font-size:19px;font-weight:900;margin:8px 0 6px">'+(l.length===1?'1 comanda':l.length+' comandas')+' vão ser excluídas</div>'
+    +'<div style="color:var(--mu2);font-size:14.5px;line-height:1.6;max-height:34vh;overflow:auto">'+l.map(function(c){ return '<b>'+esc(comTit(c)||comRot(c).slice(0,2).join(' '))+'</b> · '+brl(c.total); }).join('<br>')+'</div>'
+    +(EXM.pula?'<div style="color:#B45309;font-weight:800;margin-top:6px">'+EXM.pula+(EXM.pula===1?' conta com pagamento parcial ficou de fora.':' contas com pagamento parcial ficaram de fora.')+'</div>':'')
+    +'<div style="font-size:26px;font-weight:900;color:#B91C1C;margin:8px 0 0">'+brl(tot/100)+'</div>'
+    +'<div class="sec">Motivo</div><div style="display:flex;flex-wrap:wrap;margin:0 -4px">'+EX_MOT.map(function(m,j){ return '<button type="button" class="bt'+(EXM.mot===m?'':' s')+'" style="flex:1;width:auto;margin:0 4px 8px;padding:11px 8px;font-size:14px" onclick="EXM.mot=EX_MOT['+j+'];excmPinta()">'+esc(m)+'</button>'; }).join('')+'</div>'
+    +'<label style="display:flex;align-items:center;font-weight:800;font-size:14.5px;margin:6px 0"><input type="checkbox" style="width:20px;height:20px;margin:0 10px 0 0" '+(EXM.avisa?'checked':'')+' onchange="EXM.avisa=this.checked"> Imprimir aviso de cancelamento na cozinha ou no bar</label>'
+    +'<div class="er" id="exEr"></div>';
+  folha('Excluir comandas',h,'<button type="button" class="bt r" id="exOk" style="margin:0 0 8px" onclick="excmFazer()">Excluir '+(l.length===1?'1 comanda':l.length+' comandas')+' · '+brl(tot/100)+'</button><button type="button" class="bt s" style="margin:0" onclick="fecha()">Voltar</button>');
+}
+function excmFazer(){
+  if(!EXM||EXM.indo) return; EXM.indo=true; var b=$('exOk'), tx=b.textContent; b.disabled=true; $('exEr').textContent='';
+  var avisa=EXM.avisa, mot='Comanda excluída: '+EXM.mot, motivo=EXM.mot, ks=EXM.ks.slice(), feitas=0, total=ks.length;
+  var termina=function(erro){
+    EXM.indo=false; if(feitas){ JT=null; }
+    comBusca().then(function(d){ if(d&&d.ok) comPinta(d); if(!erro) return; });
+    if(erro){ var e=$('exEr'); if(e) e.textContent=erro+(feitas?' '+feitas+' de '+total+' já foram excluídas: confira a lista.':''); var y=$('exOk'); if(y){ y.disabled=false; y.textContent=tx; } return; }
+    fecha(); EXM=null; toast(feitas===1?'1 comanda excluída':feitas+' comandas excluídas');
+  };
+  var uma=function(n){
+    if(n>=ks.length) return termina('');
+    var i=comIdx(ks[n]); if(i<0){ uma(n+1); return; }   /* já sumiu */
+    var c=COMS[i], lotes=excLotes(c), todas=[], p0=c.pedidos[0];
+    c.pedidos.forEach(function(p){ (p.l||[]).forEach(function(l){ todas.push(l); }); });
+    if(!lotes.length) return termina('Não consegui ler os itens de '+(comTit(c)||'uma conta')+'.');
+    var vai=function(m){
+      if(m>=lotes.length){ feitas++; if(avisa) excAvisa(c,p0,todas,motivo); uma(n+1); return; }
+      api('/painel/atend-item-tirar',{linhas:lotes[m],motivo:mot}).then(function(r){
+        if(r._h===401){ fecha(); mostraLogin('Entre de novo.'); return; }
+        if(!r.ok) return termina(r._h===0?'Sem internet. Para excluir é preciso estar conectado.':(r.mensagem||'Não consegui excluir.'));
+        vai(m+1);
+      });
+    };
+    vai(0);
+  };
+  uma(0);
 }
 /* ── (ATEND-117) ADICIONAIS em lista embaixo do item. O × tira só o adicional e abate o valor (a cozinha esqueceu, por exemplo). Exige o Worker 459 ── */
 function adDe(l){ var o=l.borda?[{n:l.borda,borda:1}]:[]; (l.adds||[]).forEach(function(a){ o.push({n:a,borda:0}); }); return o; }
