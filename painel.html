@@ -11157,8 +11157,10 @@ function impTotemVer(so){
     +'<p style="font-size:11.5px;line-height:1.5;color:var(--muted);margin:12px 0 0">O link e o instalador levam a chave da loja: não envie para outras pessoas. No aparelho do totem não fique logado no painel.</p>';
 }
 function impTotemCopiar(id){ var i=el(id); i.select(); var ok=function(){ aviso('Copiado'); }; if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(ok,function(){ document.execCommand('copy'); ok(); }); else { document.execCommand('copy'); ok(); } }
-/* (BAL-PC) a balança instala como o Caixa: o instalador leva o programa de impressão e cria o ícone LiveFood Balança, que abre a
-   tela do Buffet em tela cheia. O programa leve (.exe) fica só para o mini PC antigo e fraco. */
+/* (BAL-RAPIDA) o padrão é a balança rápida: um programa pequeno, sem navegador (o mesmo da Churras Top), que pesa e imprime na
+   hora mesmo em computador fraco. O instalador .bat baixa balanca-app/instalar-balanca.ps1, que grava a loja, cria o ícone e
+   desliga a balança do navegador se ela estava neste computador. A tela do navegador (vídeo, voz, bebidas) fica como opção
+   para computador forte: em mini PC ela ficou lenta demais para operar. */
 var BAL_APP='https://livefood.tec.br/balanca-app/LiveFoodBalanca.exe', BAL_D=null;
 function impBalanca(){
   var volta='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button>';
@@ -11167,20 +11169,38 @@ function impBalanca(){
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui abrir a Balança desta loja.');
     BAL_D=d;
     var link='https://livefood.tec.br/totem/buffet.html?loja='+encodeURIComponent(d.cli)+'&k='+encodeURIComponent(d.chave);
-    var passos=['Abra este painel <b>no computador da balança</b> (Windows 10 ou 11), com a balança e a impressora ligadas nele.','Clique em <b>Baixar Balança</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>. Se ele bloquear, clique no arquivo com o botão direito → <b>Propriedades</b> → marque <b>Desbloquear</b>.','Na janela que abrir, escolha a <b>impressora</b> e toque em <b>Imprimir teste</b>.','Aparece o ícone <b>LiveFood Balança</b> na área de trabalho: a tela abre cheia e liga junto com o computador. Se o navegador perguntar sobre acessar este computador ou a rede local, toque em <b>Permitir</b>. Para sair da tela cheia, aperte <b>Alt + F4</b>.'];
+    var passos=['Abra este painel <b>no computador da balança</b> (Windows 10 ou 11), com a balança e a impressora ligadas nele.','Clique em <b>Baixar Balança</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>. Se ele bloquear, clique no arquivo com o botão direito → <b>Propriedades</b> → marque <b>Desbloquear</b>.','Na janela que abrir, escolha a <b>impressora</b>, toque em <b>Imprimir teste</b> e depois em <b>Salvar</b>.','Aparece o ícone <b>LiveFood Balança</b> na área de trabalho: a tela abre cheia e liga junto com o computador. Para trocar a impressora depois, toque <b>5 vezes no canto de cima, à esquerda</b> (ou aperte <b>F2</b>).'];
     el('cd-imp-corpo').innerHTML=volta
       +'<div style="font-size:16px;font-weight:800;margin-bottom:10px">LiveFood Balança</div>'
       +'<ol style="margin:0 0 14px 18px;padding:0;font-size:13px;line-height:1.6;color:var(--muted2)">'+passos.map(function(x){ return '<li>'+x+'</li>'; }).join('')+'</ol>'
-      +'<p style="font-size:12.5px;line-height:1.5;color:var(--muted2);margin:0 0 12px">Se este computador serve só para a balança, ele imprime apenas as comandas da balança. Se ele já é o Caixa ou já imprime os pedidos, continua imprimindo e ganha o ícone da balança.</p>'
-      +'<button class="btn pri wide" id="imp-bal-instalar" onclick="impBalInstalar()">Baixar Balança</button>'
-      +'<details style="margin-top:14px;font-size:12.5px;color:var(--muted2)"><summary style="cursor:pointer;font-weight:700">Mini PC antigo e fraco? Programa leve</summary>'
-      +'<p style="line-height:1.5;margin:8px 0">Para o computador que não aguenta o navegador. Baixe, guarde numa pasta que não vai ser apagada (por exemplo, Documentos), abra e cole o link da loja. Em Windows 11 o <b>Controle Inteligente de Aplicativos</b> pode bloquear este programa: nesse caso use o botão <b>Baixar Balança</b> acima.</p>'
+      +'<p style="font-size:12.5px;line-height:1.5;color:var(--muted2);margin:0 0 12px">É a <b>balança rápida</b>: um programa pequeno, sem navegador. Colocou o prato, a comanda sai na hora, mesmo em computador fraco. Imprime em impressora no <b>cabo USB</b> ou <b>instalada no Windows</b>. Se este computador tinha a balança antiga (a do navegador), o instalador desliga ela aqui.</p>'
+      +'<button class="btn pri wide" id="imp-bal-rapida" onclick="impBalRapida()">Baixar Balança</button>'
+      +'<details style="margin-top:14px;font-size:12.5px;color:var(--muted2)"><summary style="cursor:pointer;font-weight:700">Não instalou? Baixar o programa direto</summary>'
+      +'<p style="line-height:1.5;margin:8px 0">Baixe o programa, guarde numa pasta que não vai ser apagada (por exemplo, Documentos), abra e cole o link da loja.</p>'
       +'<div style="display:flex;gap:8px;margin-bottom:8px"><input class="inp" id="imp-bal-link" readonly value="'+esc(link)+'" style="flex:1;min-width:0;margin:0" onclick="this.select()"><button type="button" class="btn sec" onclick="impBalCopiar()">Copiar link</button></div>'
-      +'<a class="btn sec wide" id="imp-bal-baixar" href="'+BAL_APP+'" download="LiveFoodBalanca.exe" style="text-decoration:none;display:block;text-align:center">Baixar o programa leve</a></details>'
+      +'<a class="btn sec wide" id="imp-bal-baixar" href="'+BAL_APP+'" download="LiveFoodBalanca.exe" style="text-decoration:none;display:block;text-align:center">Baixar o programa</a></details>'
+      +'<details style="margin-top:10px;font-size:12.5px;color:var(--muted2)"><summary style="cursor:pointer;font-weight:700">Tela com vídeo, voz e bebidas (só computador forte)</summary>'
+      +'<p style="line-height:1.5;margin:8px 0">É a balança que abre no navegador: tem vídeo de fundo, a voz do Live, escolha de bebidas e Pix na tela. Ela <b>pesa muito</b>: em mini PC ou computador antigo fica lenta e atrasa a fila. Use só em computador novo e forte. Se o navegador perguntar sobre acessar este computador ou a rede local, toque em <b>Permitir</b>.</p>'
+      +'<button type="button" class="btn sec wide" id="imp-bal-instalar" onclick="impBalInstalar()">Baixar a tela do navegador</button></details>'
       +'<p style="font-size:11.5px;line-height:1.5;color:var(--muted);margin:12px 0 0">O preço, os pratos e os botões continuam sendo configurados no menu Balança. O instalador e o link levam a chave da loja: não envie para outras pessoas.</p>';
   }).catch(function(e){ el('cd-imp-corpo').innerHTML=volta+'<div style="color:var(--red);font-size:13px">'+esc(e.message||'Não carregou')+'</div>'; });
 }
 function impBalInstalar(){ if(IMP_D&&BAL_D) impBaixar(IMP_D.cli,IMP_D.chave,'balanca',BAL_D.chave); }
+/* (BAL-RAPIDA) instalador da balança rápida: não leva Node nem navegador, só baixa o programa pequeno e grava a loja */
+var BAL_PS='https://livefood.tec.br/balanca-app/instalar-balanca.ps1';
+function impBalBat(cli,chaveTela){
+  var ok=/^[A-Za-z0-9_-]+$/; if(!ok.test(String(cli))||!ok.test(String(chaveTela))) return '';
+  return ['@echo off','title LiveFood Balanca - instalando','echo.','echo   LIVEFOOD BALANCA','echo   Instalando... NAO FECHE esta janela.','echo   Em computador lento pode levar alguns minutos.','echo.',
+    'chcp 65001 >nul','set "P=%LOCALAPPDATA%\\LiveFoodBalanca"','if not exist "%P%" mkdir "%P%"',
+    'powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference=\'Stop\';$ProgressPreference=\'SilentlyContinue\';[Net.ServicePointManager]::SecurityProtocol=\'Tls12\';Invoke-WebRequest \''+BAL_PS+'\' -OutFile \'%P%\\instalar-balanca.ps1\' -UseBasicParsing"','if errorlevel 1 goto erro',
+    'powershell -NoProfile -ExecutionPolicy Bypass -File "%P%\\instalar-balanca.ps1" -Loja '+cli+' -Chave '+chaveTela,'if errorlevel 1 goto fim',
+    'echo.','echo   Esta janela fecha sozinha.','ping -n 7 127.0.0.1 >nul','exit',
+    ':erro','echo.','echo   Nao consegui baixar. Confira a internet deste computador e abra o instalador de novo.',':fim','echo.','pause',''].join('\r\n');
+}
+function impBalRapida(){
+  if(!BAL_D) return; var txt=impBalBat(BAL_D.cli,BAL_D.chave); if(!txt){ aviso('Não consegui montar o instalador. Use "Baixar o programa direto" logo abaixo.'); return; }
+  var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([txt],{type:'application/octet-stream'})); a.download='instalar-balanca-livefood.bat'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },30000);
+}
 function impBalCopiar(){ var i=el('imp-bal-link'); i.select(); var ok=function(){ aviso('Link copiado'); }; if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(ok,function(){ document.execCommand('copy'); ok(); }); else { document.execCommand('copy'); ok(); } }
 function impVer(q){
   if(q==='balanca'){ impBalanca(); return; }
