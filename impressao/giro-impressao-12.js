@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 11;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 12;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -356,6 +356,13 @@ function comandaBuffet(p, cfg) {
     if (l.desc) quebra(l.desc, COLS - 3).forEach(x => b.ln('   ' + x));
   });
   b.ln(tr).bold(true).size(1, 2).ln(par('TOTAL', p.total || '')).size(1, 1).bold(false);
+  /* (493) bebidas para o garcom marcar a caneta (lista do painel, menu Balanca): so no papel, o caixa lanca ao cobrar */
+  const marcar = (Array.isArray(p.marcar) ? p.marcar : []).map(x => String(x || '').trim().slice(0, 18)).filter(Boolean).slice(0, 8);
+  if (marcar.length) {
+    b.ln(tr).bold(true).ln('BEBIDAS (marque com X)').bold(false).size(1, 2);
+    marcar.forEach(x => b.raw(10).ln(par(x, '[  ] [  ] [  ] [  ] [  ]')));
+    b.raw(10).ln('Outras: ' + '_'.repeat(COLS - 8)).size(1, 1);
+  }
   b.ln(tr).align(1).bold(true).size(1, 2).ln('PAGUE NO CAIXA AO SAIR').size(1, 1).bold(false);
   /* (485) recibo curto: sem as linhas de aviso, QR so no Pix e o numero nao se repete no fim */
   /* (311) QR da conta: o cliente aponta a câmera do celular, vê a comanda e paga por Pix (quando a loja recebe Pix pelo sistema) */
@@ -1081,7 +1088,7 @@ function receberBalanca(b) {
   const l = (Array.isArray(c.l) ? c.l : []).slice(0, 25).map(y => { y = y || {}; return { qty: Math.max(1, Math.min(99, parseInt(y.qty, 10) || 1)), nome: t(y.nome, 80), desc: t(y.desc, 80), preco: t(y.preco, 20) }; }).filter(y => y.nome);
   if (!l.length) return { ok: false, mensagem: 'Comanda sem itens.' };
   if (locais.fila.length > 200) return { ok: false, mensagem: 'Muitas comandas esperando a impressora.' };
-  const qr = String(c.qr || ''), p = { tipo: 'buffet', setor: 'caixa', lab, empresa: t(c.empresa, 60), criado: Date.now(), l, total: t(c.total, 20), qr: /^https:\/\/livefood\.tec\.br\/[!-~]{1,280}$/.test(qr) ? qr : '', pix: c.pix ? 1 : 0 };
+  const qr = String(c.qr || ''), p = { tipo: 'buffet', setor: 'caixa', lab, empresa: t(c.empresa, 60), criado: Date.now(), l, total: t(c.total, 20), qr: /^https:\/\/livefood\.tec\.br\/[!-~]{1,280}$/.test(qr) ? qr : '', pix: c.pix ? 1 : 0, marcar: (Array.isArray(c.marcar) ? c.marcar : []).slice(0, 8).map(x => t(x, 18)).filter(Boolean) };
   locais.fila.push({ id: env + '-0', setor: 'caixa', lab, p }); locais.envs.push({ env, lab, quando: Date.now(), avisado: 0 }); locais.envs = locais.envs.slice(-300); gravarLocais();
   log('Comanda ' + lab + ' recebida da balança.');
   return { ok: true };

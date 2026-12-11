@@ -440,7 +440,7 @@
   async function imprimeAqui(d, env) {
     try {
       const r = await fetch(BAL + '/balanca/imprimir', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cli: CLI, env: env || E.env, lab: String(d.num), ms: d.ms || 0, comanda: { empresa: NOME_LOJA, l: d.linhas, total: real(d.total), qr: (d.conta && d.conta.link) || '', pix: d.qrPix ? 1 : 0 } }) }).then((x) => x.json());
+        body: JSON.stringify({ cli: CLI, env: env || E.env, lab: String(d.num), ms: d.ms || 0, comanda: { empresa: NOME_LOJA, l: d.linhas, total: real(d.total), qr: (d.conta && d.conta.link) || '', pix: d.qrPix ? 1 : 0, marcar: d.marcar || [] } }) }).then((x) => x.json());
       return r.ok && r.impresso ? 1 : 0;
     } catch (e) { return 0; }
   }
