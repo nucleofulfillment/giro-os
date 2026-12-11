@@ -9923,7 +9923,7 @@ function gaCarregar(){
   mzApi('/painel/garcons?ini='+GA.ini+'&fim='+GA.fim).then(function(d){
     if(tok!==GA.tok) return;
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui abrir os garçons. Publique o Worker 218.');
-    GA.d=d; GA.dPer=per; GA.dTok=tok; GA.cfg={servico:d.servico,regra_loja:d.regra_loja}; gaPintar();
+    GA.d=d; GA.dPer=per; GA.dTok=tok; GA.cfg={servico:d.servico,regra_loja:d.regra_loja}; gaPintar(); if(GA.grupos&&el('ga-grp-chips')) gaGrpPinta();
   }).catch(function(e){ if(tok!==GA.tok) return; el('ga-corpo').innerHTML='<tr><td colspan="6"><div class="empty" style="color:var(--red)">'+esc(e.message||'Não consegui abrir.')+'</div></td></tr>'; el('ga-fech-corpo').innerHTML=''; });
 }
 function gaLanc(fid){ for(var i=0;i<EXTRATO.length;i++) if(EXTRATO[i].gfech===fid) return EXTRATO[i]; return null; }
@@ -10086,10 +10086,12 @@ var GRP={g:[],gar:[]};
 function gaGrpDe(uid){ return (GA.grupos||[]).filter(function(g){ return (g.uids||[]).indexOf(uid)>=0; }); }
 function gaGrpTags(uid){ var l=gaGrpDe(uid); return l.length?' '+l.map(function(g){ return '<span class="badge b-wt">'+esc(g.nome)+'</span>'; }).join(' '):''; }
 function gaGrpFiltra(gs){ if(!GA.sel) return gs; var g=(GA.grupos||[]).filter(function(x){ return x.id===GA.sel; })[0]; if(!g){ GA.sel=''; return gs; } return gs.filter(function(x){ return g.uids.indexOf(x.id)>=0; }); }
+/* conta só quem ainda existe: garçom excluído continua guardado no grupo e inflava o número (ex.: 68 em vez de 38) */
+function gaGrpConta(g){ var l=GA.d&&GA.d.garcons; if(!l||!l.length) return (g.uids||[]).length; return l.filter(function(x){ return x.ativo!==false&&x.ativo!==0&&(g.uids||[]).indexOf(x.id)>=0; }).length; }
 function gaGrpSel(id){ GA.sel=GA.sel===id?'':id; gaGrpPinta(); if(GA.d) gaPintaLista(GA.d); else gaRapida(); }
 function gaGrpPinta(){
   var gs=GA.grupos||[], h='<button type="button" class="btn '+(GA.sel?'sec':'pri')+' sm" onclick="gaGrpSel(\'\')">Todos</button>';
-  gs.forEach(function(g){ h+='<button type="button" class="btn '+(GA.sel===g.id?'pri':'sec')+' sm" onclick="gaGrpSel(\''+esc(g.id)+'\')">'+esc(g.nome)+' · '+g.uids.length+(g.lanc?' · só lança':(g.livre?' · sem cliente':''))+'</button>'; });
+  gs.forEach(function(g){ h+='<button type="button" class="btn '+(GA.sel===g.id?'pri':'sec')+' sm" onclick="gaGrpSel(\''+esc(g.id)+'\')">'+esc(g.nome)+' · '+gaGrpConta(g)+(g.lanc?' · só lança':(g.livre?' · sem cliente':''))+'</button>'; });
   h+='<button type="button" class="btn sec sm" onclick="gaGrupos(true)" style="border-style:dashed">+ Novo grupo</button>'+(gs.length?'<button type="button" class="btn sec sm" onclick="gaGrupos()">✎ Editar grupos</button>':'');
   el('ga-grp-chips').innerHTML=h;
 }
@@ -10114,7 +10116,7 @@ function gaGruposPinta(){
   var h='<p style="margin:0 0 12px;font-size:13px;line-height:1.55;color:var(--muted2)">Crie grupos para separar a equipe (por exemplo Salão, Piscina, Evento). Quando <b>Caixa escolhe o garçom do pedido</b> está ligado em Configurações clientes, o caixa escolhe o grupo e depois o garçom dele. O garçom é opcional: o caixa também pode lançar sem garçom. Um garçom pode estar em mais de um grupo.</p>';
   if(!GRP.gar.length) h+='<div style="font-size:13px;color:var(--red);font-weight:700;margin-bottom:10px">Cadastre garçons primeiro (botão + Novo garçom).</div>';
   GRP.g.forEach(function(g,i){
-    h+='<div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px"><div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:4px">1. NOME DO GRUPO</div><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input class="inp" maxlength="30" placeholder="Ex.: Salão, Piscina, Evento" value="'+esc(g.nome)+'" oninput="GRP.g['+i+'].nome=this.value" style="flex:1"><button type="button" class="btn sec sm" onclick="gaGrupoDel('+i+')">Remover</button></div><div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:4px">2. TOQUE NOS GARÇONS DESTE GRUPO (laranja = está no grupo) · '+g.uids.length+' marcado(s)</div><div style="display:flex;flex-wrap:wrap;gap:6px">';
+    h+='<div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px"><div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:4px">1. NOME DO GRUPO</div><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input class="inp" maxlength="30" placeholder="Ex.: Salão, Piscina, Evento" value="'+esc(g.nome)+'" oninput="GRP.g['+i+'].nome=this.value" style="flex:1"><button type="button" class="btn sec sm" onclick="gaGrupoDel('+i+')">Remover</button></div><div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:4px">2. TOQUE NOS GARÇONS DESTE GRUPO (laranja = está no grupo) · '+GRP.gar.filter(function(x){ return g.uids.indexOf(x.id)>=0; }).length+' marcado(s)</div><div style="display:flex;flex-wrap:wrap;gap:6px">';
     GRP.gar.forEach(function(x){ var on=g.uids.indexOf(x.id)>=0; h+='<button type="button" class="btn '+(on?'pri':'sec')+' sm" onclick="gaGrupoMarca('+i+',\''+esc(x.id)+'\')">'+(on?'✓ ':'')+esc(x.nome)+'</button>'; });
     /* (488) grupo que lança sem escolher cliente (ex.: Salão de Festas) */
     h+='</div><label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:13px;line-height:1.45;cursor:pointer"><input type="checkbox" '+(g.livre?'checked':'')+' onchange="GRP.g['+i+'].livre=this.checked?1:0" style="margin-top:2px"><span><b>Garçons deste grupo lançam sem escolher cliente</b><br><span style="color:var(--muted)">No Atendimento, cliente e mesa ficam opcionais para eles e o pedido vai direto. Os outros grupos continuam como estão. Recarregue o Atendimento depois de salvar.</span></span></label><label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px;line-height:1.45;cursor:pointer"><input type="checkbox" '+(g.lanc?'checked':'')+' onchange="GRP.g['+i+'].lanc=this.checked?1:0" style="margin-top:2px"><span><b>Garçons deste grupo só lançam pedidos</b><br><span style="color:var(--muted)">Eles veem só os produtos marcados para lançamento, escolhem o item e mandam para a cozinha. Não escolhem cliente e não cobram: a conta é fechada no caixa.</span></span></label></div>';   /* (490) */
