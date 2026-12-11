@@ -4489,8 +4489,10 @@ if(TK) inicio(); else mostraLogin('');
     if(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.value) return true;
     return navigator.onLine===false;
   }
-  function recarrega(){ try{ sessionStorage.setItem('at_tela',String(NOVA)); }catch(e){} location.reload(); }
-  function jaTentou(){ try{ return sessionStorage.getItem('at_tela')===String(NOVA); }catch(e){ return true; } }
+  /* (ATEND-139) o aviso voltava logo depois de atualizar: o recarregar pegava a cópia guardada do navegador (o site deixa guardar por 10 minutos) e a tela continuava a antiga.
+     Agora busca a tela nova de verdade antes de recarregar; e, se mesmo assim continuar antiga, o aviso dessa mesma versão só volta depois de 10 minutos */
+  function recarrega(){ try{ sessionStorage.setItem('at_tela',NOVA+'|'+Date.now()); }catch(e){} var feito=0, vai=function(){ if(feito) return; feito=1; location.reload(); }; setTimeout(vai,8000); try{ fetch(location.href.split('#')[0],{cache:'reload'}).then(vai,vai); }catch(e){ vai(); } }
+  function jaTentou(){ try{ var s=String(sessionStorage.getItem('at_tela')||'').split('|'); return s[0]===String(NOVA)&&(s.length<2||Date.now()-Number(s[1])<600000); }catch(e){ return true; } }
   function aviso(){
     if(document.getElementById('telaNova')) return;
     var b=document.createElement('button'); b.type='button'; b.id='telaNova'; b.textContent='🔄 Tela nova disponível · Atualizar';
@@ -4503,7 +4505,7 @@ if(TK) inicio(); else mostraLogin('');
     if(!MINHA||!window.fetch) return; VIU=Date.now();
     fetch(location.pathname+'?tela='+VIU,{method:'HEAD',cache:'no-store'}).then(function(r){
       var t=r.ok?Date.parse(r.headers.get('Last-Modified')||''):0;
-      if(t&&t>MINHA+2000){ NOVA=t; aviso(); tenta(); }
+      if(t&&t>MINHA+2000){ NOVA=t; if(jaTentou()) return; aviso(); tenta(); }
     }).catch(function(){});
   }
   setInterval(function(){ if(Date.now()-VIU>=180000) confere(); else tenta(); },30000);
