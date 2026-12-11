@@ -563,6 +563,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
 <div id="ov" onclick="fecha()"></div>
 <div id="sh"><div class="hd"><b id="shT"></b><button id="shEx" type="button">Excluir comanda</button><button onclick="fecha()">×</button></div><div class="bd" id="shB"></div><div class="ft" id="shF"></div></div>
 <div class="toast" id="toast"></div>
+<div id="nfb" style="position:fixed;left:8px;right:8px;top:8px;top:calc(8px + env(safe-area-inset-top));z-index:2147483004;display:none;text-align:center;pointer-events:none"></div>
 
 <script src="atend-semnet.js?v=4"></script>
 <script>
@@ -636,11 +637,59 @@ function nfaDestConfere(i,doc){ if(String(doc).length!==14) return; api('/painel
 function nfaMsg(i,t,bom){ var m=$('nfa-m-'+i); if(m){ m.style.color=bom?'#15803d':'#b91c1c'; m.style.marginTop=t?'8px':'0'; m.textContent=t; } }
 function nfaEmitir(i,direto){
   var p=NFA.l[i]; if(!direto&&!window.confirm('Emitir a nota do pedido '+p.num+', de '+brl(p.total)+(p.doc?', com o documento '+nfaDocFmt(p.doc)+(p.doc.length===14?' (NF-e)':''):', sem CPF')+'?')) return; nfaMsg(i,'Enviando…',1);
-  api('/painel/nfce/emitir',{pedido:p.id}).then(function(d){ if(d.nf) p.nf=d.nf; if(!nfaAberta()) return; nfaPinta(); if(!d.ok){ nfaMsg(i,(d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'Não emitiu'); if(d.erro==='falta_destinatario') nfaDest(i,d.doc); return; } setTimeout(function(){ nfaStatus(i,1); },1500); });   /* (383) confere mais cedo: a nota costuma ser autorizada em poucos segundos */
+  api('/painel/nfce/emitir',{pedido:p.id}).then(function(d){ if(d.nf) p.nf=d.nf; if(!nfaAberta()) return; nfaPinta(); if(!d.ok){ nfaMsg(i,(d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'Não emitiu'); if(d.erro==='falta_destinatario') nfaDest(i,d.doc); return; } setTimeout(function(){ nfaStatus(i,1); },700); });   /* (383) confere mais cedo: a nota costuma ser autorizada em poucos segundos · (ATEND-134) primeira consulta em 0,7 s */
 }
 function nfaStatus(i,vez){
   var p=NFA.l[i]; if(!p||!nfaAberta()) return;
-  api('/painel/nfce/status?pedido='+encodeURIComponent(p.id)).then(function(d){ if(!d.ok||!d.nf||!nfaAberta()||NFA.l[i]!==p) return; p.nf=d.nf; nfaPinta(); if((d.nf.status==='ENVIADA'||d.nf.status==='CANCELANDO')&&vez&&vez<14) setTimeout(function(){ nfaStatus(i,vez+1); },vez<5?2000:4000); });
+  api('/painel/nfce/status?pedido='+encodeURIComponent(p.id)).then(function(d){ if(!d.ok||!d.nf||!nfaAberta()||NFA.l[i]!==p) return; p.nf=d.nf; nfaPinta(); if((d.nf.status==='ENVIADA'||d.nf.status==='CANCELANDO')&&vez&&vez<24) setTimeout(function(){ nfaStatus(i,vez+1); },vez<6?1000:vez<14?2000:4000); });   /* (ATEND-134) consultas de 1 em 1 s no começo */
+}
+/* ══ (ATEND-134) NOTA SEM ESPERA: ao fechar a conta com "Emitir nota fiscal" marcado, a tela volta na hora para a próxima venda.
+   A nota é enviada e acompanhada por trás, num aviso pequeno no topo: enviando → autorizada (some sozinho) ou RECUSADA (fica até tocar, e abre a nota para corrigir).
+   O Worker 494 também acompanha a nota pelo servidor e põe o cupom na impressora ao autorizar; com Worker antigo o aviso continua funcionando pela consulta da tela.
+   Continua na janela "Notas de hoje": venda com CNPJ (NF-e pede os dados da empresa) e conta sem o código do pedido. ══ */
+var NFB=[];
+function nfbChip(){
+  var e=$('nfb'); if(!e) return; if(!NFB.length){ e.style.display='none'; e.innerHTML=''; return; }
+  e.innerHTML=NFB.map(function(j,k){ return '<div onclick="nfbAbre('+k+')" style="display:inline-block;pointer-events:auto;cursor:pointer;margin:0 0 6px;max-width:100%;background:'+(j.st==='ok'?'#15803d':j.st==='erro'?'#b91c1c':'#b45309')+';color:#fff;border-radius:12px;padding:10px 14px;font-weight:800;font-size:14px;line-height:1.3;box-shadow:0 4px 14px rgba(0,0,0,.3)">'+esc(j.txt)+'</div>'; }).join('<br>');
+  e.style.display='block';
+}
+function nfbTira(j){ clearTimeout(j.t); var k=NFB.indexOf(j); if(k>=0){ NFB.splice(k,1); nfbChip(); } }
+function nfbPoe(j,st,txt,some){ j.st=st; j.txt=txt; clearTimeout(j.t); if(some) j.t=setTimeout(function(){ nfbTira(j); },some); nfbChip(); }
+function nfbAbre(k){ var j=NFB[k]; if(!j||j.indo) return; if(j.fim) nfbTira(j); nfaDaVenda(j.ids,j.num,''); NFA.so.emitir=0; }
+function nfbEmite(ids,num,doc){
+  doc=String(doc||''); if(!ids||!ids.length||!ids[0]||doc.length===14) return false;
+  var j={ids:ids,num:num,rot:num?'do pedido '+num:'desta venda',id:ids[0],st:'indo',txt:'',indo:1,vez:0,fim:0}; NFB.push(j); while(NFB.length>4){ var v=NFB.shift(); clearTimeout(v.t); }
+  nfbPoe(j,'indo','🧾 Nota '+j.rot+': enviando…');
+  var falha=function(t){ j.indo=0; j.fim=1; nfbPoe(j,'erro','⚠️ A nota '+j.rot+' NÃO saiu: '+t+' Toque aqui para ver.'); };
+  var manda=function(){
+    api('/painel/nfce/emitir',{pedido:j.id,imprimir:1}).then(function(d){
+      j.indo=0;
+      if(!d.ok){ if(d.erro==='ja_tem_nota'&&d.nf&&d.nf.status!=='DENEGADO'&&d.nf.status!=='CANCELANDO'){ nfbVe(j,d.nf); return; } falha((d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'não foi enviada.'); return; }
+      nfbPoe(j,'indo','🧾 Nota '+j.rot+': aguardando a SEFAZ…'); setTimeout(function(){ nfbConsulta(j); },700);
+    });
+  };
+  if(doc) api('/painel/nfce/documento',{pedido:j.id,doc:doc}).then(function(x){ if(!x.ok){ falha((x.mensagem||'Não gravei o CPF.')); return; } manda(); }); else manda();
+  return true;
+}
+function nfbConsulta(j){
+  if(j.fim) return; j.vez++;
+  api('/painel/nfce/status?pedido='+encodeURIComponent(j.id)).then(function(d){
+    if(j.fim) return; var f=d&&d.ok?d.nf:null;
+    if(f&&f.status&&f.status!=='ENVIADA'&&f.status!=='ENVIANDO'){ nfbVe(j,f); return; }
+    if(j.vez>=30){ j.fim=1; nfbPoe(j,'indo','🧾 A nota '+j.rot+' ainda está em processamento na SEFAZ. Toque aqui para acompanhar.'); return; }
+    setTimeout(function(){ nfbConsulta(j); },j.vez<6?1000:j.vez<14?2000:4000);
+  });
+}
+function nfbVe(j,f){
+  var s=f.status, n=f.numero?' nº '+f.numero:'';
+  if(s==='ENVIADA'||s==='ENVIANDO'){ nfbPoe(j,'indo','🧾 Nota '+j.rot+': aguardando a SEFAZ…'); setTimeout(function(){ nfbConsulta(j); },700); return; }
+  if(s==='CONCLUIDO'){
+    /* o cupom entra na fila da impressora logo depois da autorização: confere mais uma vez antes de oferecer o botão */
+    if(f.imp!==1&&!j.conf){ j.conf=1; nfbPoe(j,'ok','✅ Nota'+n+' autorizada ('+j.rot.replace(/^d\w+ /,'')+')'); setTimeout(function(){ api('/painel/nfce/status?pedido='+encodeURIComponent(j.id)).then(function(d){ nfbVe(j,(d&&d.ok&&d.nf&&d.nf.status==='CONCLUIDO')?d.nf:f); }); },1200); return; }
+    j.fim=1; if(f.imp===1) nfbPoe(j,'ok','✅ Nota'+n+' autorizada ('+j.rot.replace(/^d\w+ /,'')+') · cupom na impressora',6000); else nfbPoe(j,'ok','✅ Nota'+n+' autorizada ('+j.rot.replace(/^d\w+ /,'')+') · toque aqui para imprimir ou enviar',25000);
+    if(nfaAberta()) nfaCarrega(); return;
+  }
+  j.fim=1; nfbPoe(j,'erro','⚠️ A nota '+j.rot+(s==='REJEITADO'?' foi RECUSADA':s==='DENEGADO'?' foi NEGADA':' não saiu')+'. Toque aqui para ver o motivo.'); if(nfaAberta()) nfaCarrega();
 }
 function nfaDoc(i){
   var p=NFA.l[i], v=window.prompt('CPF ou CNPJ do cliente para a nota do pedido '+p.num+' (só os números). Deixe em branco para tirar.',p.doc||''); if(v==null) return;
@@ -1809,7 +1858,7 @@ function rcPagaSep(){
       if(x){ var g={k:k,id:rcId(x),t:Date.now(),tot:x.total,modo:'itens',n:2,f:[],pagos:[],sel:{},forma:'',div:{},hist:hist}; (r.restos||[]).forEach(function(z){ g.div[z.num+'-'+z.sub+'-'+z.j+'-0']=z.n; }); rcTodos()[k]=g; rcGrava(); }
       else { if(COM.avulso||COM.mesa||COM.joia) zeraComanda(); aba(balcaoTela()?'com':'ped'); }
       toast(x?'Recebido '+brl(r.total)+' · falta '+brl(x.total):'Conta fechada · '+brl(r.total));
-      if(nf){ nfaDaVenda(r.ids,r.num,doc); NFA.so.voltar=x?k:''; return; }
+      if(nf&&!nfbEmite(r.ids,r.num,doc)){ nfaDaVenda(r.ids,r.num,doc); NFA.so.voltar=x?k:''; return; }   /* (ATEND-134) a nota segue por trás e a divisão continua na hora */
       if(x) rcAbrir(i); else fecha();
     };
     comBusca().then(fim,function(){ fim(null); });
@@ -3765,7 +3814,7 @@ function fechaFazer(i,forma,partes,cartao){
       /* conta fechada: valor grande + forma de pagamento; a tela fica até tocar em NOVO PEDIDO */
       var FP={pix:'▦ Pix',cartao:'💳 Cartão',credito:'💳 Crédito',debito:'💳 Débito',dinheiro:'💵 Dinheiro',marcar:'📒 Marcado na conta',cartao_cliente:'💳 Cliente Crédito'};
       if(forma==='misto') FP.misto='🔀 '+(partes||[]).map(function(pt){ return FP[pt.f].replace(/^\S+ /,'')+' '+brl(pt.v); }).join(' + ');
-      if(comNf){ if(COM.avulso||COM.mesa||COM.joia) zeraComanda(); aba(balcaoTela()?'com':'ped'); carregaCom(); toast('Conta fechada · '+brl(r.total)); nfaDaVenda(nfIds,nfNum,nfDoc); return; }
+      if(comNf&&!nfbEmite(nfIds,nfNum,nfDoc)){ /* (ATEND-134) a nota segue por trás; só abre a janela quando precisa de conversa (CNPJ) */ if(COM.avulso||COM.mesa||COM.joia) zeraComanda(); aba(balcaoTela()?'com':'ped'); carregaCom(); toast('Conta fechada · '+brl(r.total)); nfaDaVenda(nfIds,nfNum,nfDoc); return; }
       if(window.LiveApp){ LiveApp.comemorar({titulo:forma==='marcar'?'Marcado na conta!':'Conta fechada!',valor:brl(r.total),forma:FP[forma]||'',sub:c.juntas?c.tit:forma==='marcar'?(c.nome||'Cliente'):(ehSMM(c.mesa)?smTit(c.mesa):c.avulso||ehBalM(c.mesa)?'Cliente Balcão':(c.mesa?'Mesa '+c.mesa:'')),botao:{texto:balcaoTela()?'VOLTAR ÀS COMANDAS':'NOVO PEDIDO',acao:function(){ if(COM.avulso||COM.mesa||COM.joia) zeraComanda(); aba(balcaoTela()?'com':'ped'); }}}); carregaCom(); return; } else toast(forma==='marcar'?'Marcado na conta de '+(c.nome||'cliente')+' · '+brl(r.total):'Conta fechada · '+brl(r.total)); carregaCom(); return; }
     pyReg(false,r._h===0?'Sem rede.':r.mensagem);
     if(r._h===401){ pyFecha(); mostraLogin('Entre de novo.'); return; } if(bOk){ bOk.disabled=false; bOk.textContent='Confirmar'; dvConta(); } var rcB=$('rcOk'); if(rcB) rcB.disabled=false;
