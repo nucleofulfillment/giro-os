@@ -663,8 +663,10 @@ function nfbEmite(ids,num,doc){
   var falha=function(t){ j.indo=0; j.fim=1; nfbPoe(j,'erro','⚠️ A nota '+j.rot+' NÃO saiu: '+t+' Toque aqui para ver.'); };
   var manda=function(){
     api('/painel/nfce/emitir',{pedido:j.id,imprimir:1}).then(function(d){
+      /* (ATEND-140) sem rede no envio: tenta de novo sozinho (o servidor não cria nota em dobro); nota que a loja já emite sozinha ou que já existe: só acompanha */
+      if(!d.ok&&d._h===0&&(j.rede=(j.rede||0)+1)<=3){ nfbPoe(j,'indo','🧾 Nota '+j.rot+': sem conexão, tentando de novo…'); setTimeout(manda,2500); return; }
       j.indo=0;
-      if(!d.ok){ if(d.erro==='ja_tem_nota'&&d.nf&&d.nf.status!=='DENEGADO'&&d.nf.status!=='CANCELANDO'){ nfbVe(j,d.nf); return; } falha((d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'não foi enviada.'); return; }
+      if(!d.ok){ if((d.erro==='ja_tem_nota'||d.erro==='enviando')&&d.nf&&d.nf.status!=='DENEGADO'&&d.nf.status!=='CANCELANDO'){ nfbVe(j,d.nf); return; } falha((d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'não foi enviada.'); return; }
       nfbPoe(j,'indo','🧾 Nota '+j.rot+': aguardando a SEFAZ…'); setTimeout(function(){ nfbConsulta(j); },700);
     });
   };
@@ -686,7 +688,7 @@ function nfbVe(j,f){
   if(s==='CONCLUIDO'){
     /* o cupom entra na fila da impressora logo depois da autorização: confere mais uma vez antes de oferecer o botão */
     if(f.imp!==1&&!j.conf){ j.conf=1; nfbPoe(j,'ok','✅ Nota'+n+' autorizada ('+j.rot.replace(/^d\w+ /,'')+')'); setTimeout(function(){ api('/painel/nfce/status?pedido='+encodeURIComponent(j.id)).then(function(d){ nfbVe(j,(d&&d.ok&&d.nf&&d.nf.status==='CONCLUIDO')?d.nf:f); }); },1200); return; }
-    j.fim=1; if(f.imp===1) nfbPoe(j,'ok','✅ Nota'+n+' autorizada ('+j.rot.replace(/^d\w+ /,'')+') · cupom na impressora',6000); else nfbPoe(j,'ok','✅ Nota'+n+' autorizada ('+j.rot.replace(/^d\w+ /,'')+') · toque aqui para imprimir ou enviar',25000);
+    j.fim=1; if(f.imp===1) nfbPoe(j,'ok','✅ Nota'+n+' autorizada ('+j.rot.replace(/^d\w+ /,'')+') · cupom na impressora',6000); else nfbPoe(j,'indo','✅ Nota'+n+' autorizada ('+j.rot.replace(/^d\w+ /,'')+'), mas o cupom NÃO foi para a impressora. Toque aqui para imprimir.');   /* (ATEND-140) fica na tela até tocar */
     if(nfaAberta()) nfaCarrega(); return;
   }
   j.fim=1; nfbPoe(j,'erro','⚠️ A nota '+j.rot+(s==='REJEITADO'?' foi RECUSADA':s==='DENEGADO'?' foi NEGADA':' não saiu')+'. Toque aqui para ver o motivo.'); if(nfaAberta()) nfaCarrega();
