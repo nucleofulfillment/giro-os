@@ -1119,6 +1119,21 @@ function jtFecha(keys){ if(remEspera()) return;
   VJ=jtMonta(keys); if(!VJ){ fecha(); toast('Uma das contas não está mais aberta.'); return; }
   fechaForm(-2);
 }
+/* (ATEND-137) CONTAS JUNTAS: lançar mais itens sem desfazer a junção. O item entra numa das contas (qualquer uma: juntas viram uma conta só),
+   não é cobrado na hora mesmo com "Cobrar na hora do pedido" ligado, e depois de enviar a tela volta para as contas juntas com o total novo */
+var JTV=null;
+function jtvOn(){ return !!(JTV&&(JTV.mesa||JTV.joia)&&String(COM.mesa||'')===JTV.mesa&&String(COM.joia||'')===JTV.joia); }
+function jtLancar(){
+  if(!VJ||!VJ.lista||!VJ.lista.length) return;
+  var c=null; VJ.lista.forEach(function(x){ if(!c&&!ehBalM(x.mesa)) c=x; }); if(!c) c=VJ.lista[0];
+  var keys=VJ.keys.slice(); fecha(); ativaComanda(c);
+  JTV={keys:keys,mesa:String(c.mesa||''),joia:String(c.joia||'')};
+  toast('Lance os itens. Depois de enviar, volta para as contas juntas.');
+}
+function jtVolta(keys){
+  aba('com');
+  comBusca().then(function(d){ if(d&&d.ok&&!d.velho) comPinta(d); jtFecha(keys); });
+}
 function jtBarra(){
   if(!JT) return '<button type="button" class="bt jtbt" onclick="jtAbre()">☑ Juntar contas</button>';
   var ks=jtKeys(), t=0; COMS.forEach(function(c){ if(!c.pago&&JT.sel[comChave(c)]) t+=Math.round(c.total*100); });
@@ -2339,7 +2354,7 @@ function nfcToggle(on){
   var b=$('pBt'); if(!b) return; var tot=cartTotal(), ac, tx;
   if(nfcGrav()){ ac='nfcGravar'; tx='Gravar no cartão'; }
   else if(NFCG&&nfcOk()){ ac='fcCartaoNfc'; tx='Gravar no cartão'; }
-  else if(cobraHora()){ ac='fcEscolher'; tx='Fechar comanda'; }
+  else if(cobraHora()&&!jtvOn()){ ac='fcEscolher'; tx='Fechar comanda'; }
   else { ac='enviaPedido'; tx=COM.avulso&&!lanca()?'Finalizar pedido':'Enviar para a cozinha'; }
   b.setAttribute('onclick','copoOk('+ac+')'); b.textContent=tx+' · '+brl(tot);
   var l=$('nfcG'); if(l&&l.parentNode) l.parentNode.style.borderColor=NFCG?'var(--pri)':'var(--s3)';
@@ -2424,7 +2439,7 @@ function abreCarrinho(){
   if(PRAIA) h+='<div id="pFotoBx"></div><label class="l">📍 Observação do local (opcional)</label><input class="inp" id="pRef" maxlength="140" placeholder="Ex.: guarda-sol azul, 2ª fileira" value="'+esc(GEO.ref||'')+'" oninput="GEO.ref=this.value">';
   if(chamarAtivo()) h+='<label class="l">Nome para chamar (opcional)</label><input class="inp" id="pNome" maxlength="40" autocomplete="off" autocapitalize="words" placeholder="Ex.: Ana, boné azul" value="'+esc(CHAMAR)+'" oninput="CHAMAR=this.value">';
   h+='<label class="l">Observação do pedido (cozinha)</label><input class="inp" id="pObs" maxlength="300">'+(PRAIA?'<div id="pGps" style="margin-top:12px">'+praiaGpsTxt()+'</div>':'')+'<div class="er" id="pErr"></div>';
-  var totC=cartTotal(), hj=cobraHora()&&!ehBalM(COM.mesa);   /* (386) na comanda da balança o item entra na conta: o cliente paga tudo no balcão */
+  var totC=cartTotal(), hj=cobraHora()&&!ehBalM(COM.mesa)&&!jtvOn();   /* (ATEND-137) item lançado nas contas juntas entra na conta */   /* (386) na comanda da balança o item entra na conta: o cliente paga tudo no balcão */
   var smP2=PRAIA&&COM.sm, pd=PRAIA&&hj&&(!COM.avulso||COM.sm);   /* entrega na praia: primeiro gera o pedido, cobra depois na comanda */
   folha('Pedido · '+(COM.sm?'Sem mesa':ehSMM(COM.mesa)?smTit(COM.mesa):ehBalM(COM.mesa)?'Comanda '+String(COM.mesa).slice(3)+(COM.entMesa?' · Mesa '+COM.entMesa:''):COM.avulso?'Cliente Balcão':[(COM.mesa?(COM.modo==='balcao'?'Balcão ':'Mesa ')+COM.mesa:''),COM.joia].filter(Boolean).join(' · ')),h,(cardAuto()?'<button type="button" class="bt g" id="pCard" style="margin:0 0 8px" onclick="copoOk(cardPede)">💳 Encoste o cartão para lançar</button>':'')+'<button class="bt" id="pBt" style="margin:0" onclick="'+(nfcGrav()?'copoOk(nfcGravar)':hj&&!pd?'copoOk('+(nfcOn()&&nfcOk()?'fcCartaoNfc':'fcEscolher')+')':'copoOk(enviaPedido)')+'">'+(nfcGrav()?'Gravar no cartão':hj&&!pd?(nfcOn()&&nfcOk()?'Gravar no cartão':'Fechar comanda'):(COM.avulso&&!smP2?'Finalizar pedido':'Enviar para a cozinha'))+' · '+brl(totC)+'</button>'+(pd?'<button class="bt g" style="margin:8px 0 0;width:100%" onclick="copoOk(fcEscolher)">Cobrar agora</button>':'')+(PRAIA&&(!COM.avulso||COM.sm)?'<button class="bt s" style="margin:8px 0 0;width:100%" onclick="fotoLocalTirar(\'cart\')">📷 Foto do local</button>':'')); foco('#pBt'); fotoLocalBx(); dnCarrega();
 }
@@ -3000,7 +3015,7 @@ function enviaPedido(){
       var si=!!r.semImp, papel=function(){ if(impOn()&&!si) imprimeAuto(ped); };
       if(avulsoP&&smP&&PRAIA){ toast('Pedido #'+plab(r)+(si?' lançado sem impressão':' enviado para a cozinha')); zeraComanda(); papel(); return; }
       if(avulsoP&&!lanca()){ toast('Pedido #'+plab(r)+' '+(si?'criado sem impressão':smP?'enviado para a cozinha':'criado'));   /* (ATEND-132) quem só lança não vê forma de pagamento: o pedido vai direto para a cozinha */ zeraComanda(); papel(); COMS=[{mesa:r.mesa,joia:'',nome:smP?'Sem mesa':'Cliente Balcão',ident:ped.chamar,total:r.total,servico:r.servico||0,pedidos:[],avulso:1,num:r.num}]; FNF=''; FDOC=''; fechaForm(0); return; }
-      if(window.LiveApp) LiveApp.comemorar({titulo:'Pedido #'+plab(r)+(si?' lançado!':' enviado!'),sub:si?'Sem impressão':'Já está na cozinha 🍳',ms:1700}); else toast('Pedido #'+plab(r)+(si?' lançado sem impressão':' enviado para a cozinha')); zeraComanda(); if(balcaoTela()) aba('com'); papel(); return; }
+      if(window.LiveApp) LiveApp.comemorar({titulo:'Pedido #'+plab(r)+(si?' lançado!':' enviado!'),sub:si?'Sem impressão':'Já está na cozinha 🍳',ms:1700}); else toast('Pedido #'+plab(r)+(si?' lançado sem impressão':' enviado para a cozinha')); var jv=jtvOn()?JTV:null; JTV=null; zeraComanda(); if(jv){ papel(); jtVolta(jv.keys); return; }   /* (ATEND-137) */ if(balcaoTela()) aba('com'); papel(); return; }
     if(r._h===401){ mostraLogin('Entre de novo.'); return; }
     b.disabled=false; b.textContent='Enviar para a cozinha'; $('pErr').innerHTML=esc(r._h===0?SEM_REDE:(r.mensagem||'Não consegui enviar.'))+(r.erro==='bloqueado'&&r.pode_liberar?'<br><button class="bt mini r" style="margin-top:8px" onclick="COM.liberar=true;enviaPedido()">Liberar mesmo assim</button>':'');
   });
@@ -3820,7 +3835,7 @@ function fechaForm(i){
   if((!c.joia||c.juntas)&&marcarOk()) h+='<button type="button" class="pgop" onclick="fechaMarcar('+i+')"><span class="ic">📒</span><span class="n"><b>Marcar na conta</b><small>'+(c.juntas?'Escolha o cliente e as contas juntas ficam na conta dele':'Escolha o cliente e a comanda fica na conta dele')+'</small></span><span class="ch">›</span></button>';   /* (ATEND-135) (ATEND-136) contas juntas também, exige Worker 496 */
   if(c.joia&&!c.juntas&&marcarOk()) h+=fechaOpc(i,'marcar','📒','Marcar (pendurar)','Fica na conta do cliente para cobrar no fechamento');
   if(ccpLigado()) h+='<button type="button" class="pgop" onclick="ccpAbrir(function(k){ fechaForm('+i+'); fechaFazer('+i+',\'cartao_cliente\',null,k.uid); },function(){ fechaForm('+i+'); },comAt('+i+').total)"><span class="ic">💳</span><span class="n"><b>Cliente Crédito</b><small>Aproxime o cartão do cliente</small></span><span class="ch">›</span></button>';   /* (276) */
-  h+='<div class="er" id="fcErr"></div>'; folha('Fechar conta',h,c.avulso?'<button class="bt s" style="margin:0" onclick="fecha()">Cobrar depois (fica em Comandas)</button>':ehBalM(c.mesa)?'<button class="bt s" style="margin:0" onclick="fecha();ativaComanda(COMS['+i+'])">➕ Lançar mais itens nesta comanda</button>':'');
+  h+='<div class="er" id="fcErr"></div>'; folha('Fechar conta',h,c.avulso?'<button class="bt s" style="margin:0" onclick="fecha()">Cobrar depois (fica em Comandas)</button>':c.juntas?'<button class="bt s" style="margin:0" onclick="jtLancar()">➕ Lançar mais itens nestas contas</button>':ehBalM(c.mesa)?'<button class="bt s" style="margin:0" onclick="fecha();ativaComanda(COMS['+i+'])">➕ Lançar mais itens nesta comanda</button>':'');
 }
 function fechaDividir(i){ var c=comAt(i); if(!c) return; dvAbrir(c.total,'Dividir o pagamento · '+(comTit(c)||'Comanda'),function(ps){ fechaFazer(i,'misto',ps); },function(){ fechaForm(i); },c._partes); }
 function fechaFazer(i,forma,partes,cartao,mcJ){   /* (ATEND-135) mcJ: cliente escolhido na hora para Marcar uma comanda sem cliente */
