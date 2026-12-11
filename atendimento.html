@@ -1103,8 +1103,8 @@ var JT=null, VJ=null;
 function comAt(i){ return i===-2?VJ:COMS[i]; }
 function jtMonta(keys){
   var l=[]; for(var x=0;x<keys.length;x++){ var f=null; for(var i=0;i<COMS.length;i++) if(!COMS[i].pago&&comChave(COMS[i])===keys[x]) f=COMS[i]; if(!f) return null; l.push(f); }
-  var t=0, s=0, ps=[]; l.forEach(function(c){ t+=Math.round(c.total*100); s+=Math.round((c.servico||0)*100); ps=ps.concat(c.pedidos); });
-  return {chave:'X:'+keys.join('+'),keys:keys,lista:l,juntas:l.map(function(c){ return {mesa:c.mesa,joia:c.joia,conta:c.conta||''}; }),tit:l.length+' contas juntas',mesa:'',joia:'',nome:'',total:t/100,servico:s/100,pedidos:ps};
+  var t=0, s=0, dc=0, ps=[]; l.forEach(function(c){ t+=Math.round(c.total*100); s+=Math.round((c.servico||0)*100); dc+=Math.round((c.desc||0)*100); ps=ps.concat(c.pedidos); });
+  return {chave:'X:'+keys.join('+'),keys:keys,lista:l,juntas:l.map(function(c){ return {mesa:c.mesa,joia:c.joia,conta:c.conta||''}; }),tit:l.length+' contas juntas',mesa:'',joia:'',nome:'',total:t/100,servico:s/100,desc:dc/100,pedidos:ps};
 }
 function jtKeys(){ return COMS.filter(function(c){ return !c.pago&&JT&&JT.sel[comChave(c)]; }).map(comChave); }
 function jtPinta(){
@@ -3828,7 +3828,7 @@ function trocaFaz(para,juntar){
 /* (159) mesmo desenho das opções de pagamento do cliente na mesa: cartão com ícone, claro que dá para tocar */
 function fechaOpc(i,forma,ic,tit,sub){ return '<button type="button" class="pgop" onclick="fechaFazer('+i+',\''+forma+'\')"><span class="ic">'+ic+'</span><span class="n"><b>'+tit+'</b><small>'+sub+'</small></span><span class="ch">›</span></button>'; }
 function fechaForm(i){
-  var c=comAt(i); if(!c) return; var h='<div style="font-size:15px;margin:6px 0 10px"><b>'+comTit(c)+(c.joia?' '+pill(c.joia):'')+'</b>'+(c.juntas?'<div style="margin:6px 0 2px">'+c.lista.map(function(x){ return '<div style="padding:6px 0;border-bottom:1px solid var(--b2)"><div style="display:flex;justify-content:space-between;font-size:14.5px;font-weight:800"><span>'+(comTit(x)||esc(comRot(x).slice(0,2).join(' ')))+' · '+esc(contaQuem(x))+'</span><span>'+brl(x.total)+'</span></div>'+contaItensHtml(x)+'</div>'; }).join('')+'</div>':c.ident?' · '+esc(c.ident):ehBalM(c.mesa)||ehSMM(c.mesa)?'':' · '+esc(c.nome||''))+(c.servico>0?'<div style="font-size:13.5px;color:var(--mu2);margin-top:6px">Consumo '+brl(Math.round((c.total-c.servico)*100)/100)+' + Serviço do garçom '+brl(c.servico)+'</div>':'<br>')+'<span style="font-size:22px;font-weight:800;color:var(--pri)">'+brl(c.total)+'</span></div>'+(nfaPode()?'<label style="display:flex;align-items:center;font-weight:800;font-size:15px;margin:0 0 10px;padding:12px;border:1px solid var(--b2);border-radius:12px"><input type="checkbox" id="fcNf" style="width:22px;height:22px;margin:0 10px 0 0" '+(FNF===comChave(c)?'checked':'')+' onchange="FNF=this.checked?comChave(comAt('+i+')):\'\';$(\'fcDocB\').style.display=this.checked?\'block\':\'none\';if(this.checked)$(\'fcDoc\').focus()">🧾 Emitir nota fiscal desta conta</label><div id="fcDocB" style="display:'+(FNF===comChave(c)?'block':'none')+';margin:-2px 0 10px"><label class="dsl" for="fcDoc">CPF ou CNPJ na nota (opcional)</label><input class="inp" id="fcDoc" inputmode="numeric" maxlength="18" autocomplete="off" placeholder="Em branco: sem documento" value="'+esc(FDOC)+'" oninput="FDOC=this.value"></div>':'')+'<div class="sec">Forma de pagamento</div>';
+  var c=comAt(i); if(!c) return; var h='<div style="font-size:15px;margin:6px 0 10px"><b>'+comTit(c)+(c.joia?' '+pill(c.joia):'')+'</b>'+(c.juntas?'<div style="margin:6px 0 2px">'+c.lista.map(function(x){ return '<div style="padding:6px 0;border-bottom:1px solid var(--b2)"><div style="display:flex;justify-content:space-between;font-size:14.5px;font-weight:800"><span>'+(comTit(x)||esc(comRot(x).slice(0,2).join(' ')))+' · '+esc(contaQuem(x))+'</span><span>'+brl(x.total)+'</span></div>'+contaItensHtml(x)+'</div>'; }).join('')+'</div>':c.ident?' · '+esc(c.ident):ehBalM(c.mesa)||ehSMM(c.mesa)?'':' · '+esc(c.nome||''))+(c.servico>0?'<div style="font-size:13.5px;color:var(--mu2);margin-top:6px">Consumo '+brl(Math.round((c.total-c.servico)*100)/100)+' + Serviço do garçom '+brl(c.servico)+'</div>':'<br>')+(c.desc>0?'<div style="font-size:13.5px;font-weight:800;color:#16A34A;margin:2px 0">Desconto − '+brl(c.desc)+' <span style="font-weight:600;color:var(--mu2)">(de '+brl(Math.round((c.total+c.desc)*100)/100)+')</span></div>':'')+'<span style="font-size:22px;font-weight:800;color:var(--pri)">'+brl(c.total)+'</span></div>'+(dcPode(c)?'<button type="button" class="bt s" style="margin:0 0 10px" onclick="dcAbrir('+i+')">🏷️ '+(c.desc>0?'Mudar ou tirar o desconto':'Dar desconto (R$ ou %)')+'</button>':'')+(nfaPode()?'<label style="display:flex;align-items:center;font-weight:800;font-size:15px;margin:0 0 10px;padding:12px;border:1px solid var(--b2);border-radius:12px"><input type="checkbox" id="fcNf" style="width:22px;height:22px;margin:0 10px 0 0" '+(FNF===comChave(c)?'checked':'')+' onchange="FNF=this.checked?comChave(comAt('+i+')):\'\';$(\'fcDocB\').style.display=this.checked?\'block\':\'none\';if(this.checked)$(\'fcDoc\').focus()">🧾 Emitir nota fiscal desta conta</label><div id="fcDocB" style="display:'+(FNF===comChave(c)?'block':'none')+';margin:-2px 0 10px"><label class="dsl" for="fcDoc">CPF ou CNPJ na nota (opcional)</label><input class="inp" id="fcDoc" inputmode="numeric" maxlength="18" autocomplete="off" placeholder="Em branco: sem documento" value="'+esc(FDOC)+'" oninput="FDOC=this.value"></div>':'')+'<div class="sec">Forma de pagamento</div>';
   ((D.cfg.cartao_tipo&&D.cfg.dividir)?[['credito','Crédito','💳'],['debito','Débito','💳']]:[['cartao','Cartão','💳']]).concat([['pix','Pix','▦'],['dinheiro','Dinheiro','💵']]).forEach(function(f){ h+=fechaOpc(i,f[0],f[2],f[1],'Pagou agora'); });   /* (250) crédito e débito separados também aqui (exige Worker 250) */
   if(D.cfg.dividir) h+='<button type="button" class="pgop" onclick="fechaDividir('+i+')"><span class="ic">🔀</span><span class="n"><b>Dividir o pagamento</b><small>Parte no cartão, parte no Pix ou em dinheiro</small></span><span class="ch">›</span></button>';
   if(D.cfg.dividir&&c.total>0) h+='<button type="button" class="pgop" onclick="rcAbrir('+i+')"><span class="ic">👥</span><span class="n"><b>Rachar a conta</b><small>Por igual ou cada um paga os seus itens</small></span><span class="ch">›</span></button>';
@@ -3836,6 +3836,43 @@ function fechaForm(i){
   if(c.joia&&!c.juntas&&marcarOk()) h+=fechaOpc(i,'marcar','📒','Marcar (pendurar)','Fica na conta do cliente para cobrar no fechamento');
   if(ccpLigado()) h+='<button type="button" class="pgop" onclick="ccpAbrir(function(k){ fechaForm('+i+'); fechaFazer('+i+',\'cartao_cliente\',null,k.uid); },function(){ fechaForm('+i+'); },comAt('+i+').total)"><span class="ic">💳</span><span class="n"><b>Cliente Crédito</b><small>Aproxime o cartão do cliente</small></span><span class="ch">›</span></button>';   /* (276) */
   h+='<div class="er" id="fcErr"></div>'; folha('Fechar conta',h,c.avulso?'<button class="bt s" style="margin:0" onclick="fecha()">Cobrar depois (fica em Comandas)</button>':c.juntas?'<button class="bt s" style="margin:0" onclick="jtLancar()">➕ Lançar mais itens nestas contas</button>':ehBalM(c.mesa)?'<button class="bt s" style="margin:0" onclick="fecha();ativaComanda(COMS['+i+'])">➕ Lançar mais itens nesta comanda</button>':'');
+}
+/* (ATEND-138) DESCONTO NO FECHAMENTO: o caixa dá um desconto em R$ ou em % na conta aberta (ou nas contas juntas). O desconto fica gravado na conta
+   (Worker 497), então vale para qualquer forma de pagamento, maquininha, dividir e rachar. Mandar de novo troca; zero tira. */
+var DC={tipo:'valor',i:0,busy:false};
+function dcPode(c){ return !!(TIRA&&c&&c.pedidos&&c.pedidos.length&&c.pedidos.every(function(p){ return p&&p.id; })&&(c.total>0||c.desc>0)); }
+function dcBase(c){ return Math.round((c.total+(c.desc||0))*100)/100; }
+function dcNum(){ var e=$('dcV'); return e?Math.round((parseFloat(String(e.value).replace(',','.'))||0)*100)/100:0; }
+function dcCalc(c){ var v=dcNum(), b=dcBase(c); return DC.tipo==='pct'?Math.round(b*v)/100:v; }
+function dcAbrir(i){
+  var c=comAt(i); if(!c||!dcPode(c)) return; DC.i=i; DC.busy=false;
+  var h='<div style="font-size:15px;margin:6px 0 12px">'+(comTit(c)||'Conta')+'<br>Valor da conta <b style="font-size:20px">'+brl(dcBase(c))+'</b>'+(c.desc>0?'<div style="font-size:13.5px;font-weight:800;color:#16A34A;margin-top:4px">Desconto de agora: '+brl(c.desc)+'</div>':'')+'</div>'
+    +'<div style="display:flex;gap:8px;margin:0 0 10px"><button type="button" class="bt'+(DC.tipo==='valor'?'':' s')+'" id="dcTv" style="flex:1;margin:0" onclick="dcTipo(\'valor\')">Em reais (R$)</button><button type="button" class="bt'+(DC.tipo==='pct'?'':' s')+'" id="dcTp" style="flex:1;margin:0" onclick="dcTipo(\'pct\')">Em porcentagem (%)</button></div>'
+    +'<input class="inp" id="dcV" inputmode="decimal" autocomplete="off" maxlength="9" placeholder="'+(DC.tipo==='pct'?'Ex.: 10':'Ex.: 5,00')+'" oninput="dcPrev()">'
+    +'<div id="dcP" style="font-size:15px;font-weight:800;margin:4px 0 6px;min-height:22px"></div><div class="er" id="dcEr"></div>';
+  folha('Desconto na conta',h,'<button class="bt" id="dcOk" style="margin:0 0 8px" onclick="dcAplica(false)">Aplicar o desconto</button>'+(c.desc>0?'<button class="bt s" style="margin:0 0 8px" onclick="dcAplica(true)">Tirar o desconto</button>':'')+'<button class="bt s" style="margin:0" onclick="dcVolta()">Voltar</button>');
+  foco('#dcV');
+}
+function dcTipo(t){ DC.tipo=t; $('dcTv').className='bt'+(t==='valor'?'':' s'); $('dcTp').className='bt'+(t==='pct'?'':' s'); $('dcV').placeholder=t==='pct'?'Ex.: 10':'Ex.: 5,00'; dcPrev(); foco('#dcV'); }
+function dcPrev(){
+  var c=comAt(DC.i), p=$('dcP'); if(!c||!p) return; $('dcEr').textContent=''; var v=dcNum(), d=dcCalc(c), b=dcBase(c);
+  if(!(v>0)){ p.textContent=''; return; }
+  if((DC.tipo==='pct'&&v>100)||d>b){ p.style.color='var(--er,#DC2626)'; p.textContent='O desconto passa do valor da conta.'; return; }
+  p.style.color=''; p.textContent='Desconto de '+brl(d)+' · a conta fica em '+brl(Math.round((b-d)*100)/100);
+}
+function dcVolta(){ var i=DC.i; if(i===-2&&VJ){ fechaForm(-2); return; } if(comAt(i)) fechaForm(i); else fecha(); }
+function dcAplica(tirar){
+  var c=comAt(DC.i); if(!c||DC.busy) return; var v=tirar?0:dcNum(), d=tirar?0:dcCalc(c), b=dcBase(c);
+  if(!tirar&&!(v>0)){ $('dcEr').textContent='Digite o valor do desconto.'; return; }
+  if(!tirar&&((DC.tipo==='pct'&&v>100)||d>b)){ $('dcEr').textContent='O desconto passa do valor da conta.'; return; }
+  var k=comChave(c), keys=c.juntas?c.keys.slice():null, bOk=$('dcOk'); DC.busy=true; if(bOk){ bOk.disabled=true; bOk.textContent='Gravando…'; } $('dcEr').textContent='';
+  api('/painel/atend-desconto',{ids:c.pedidos.map(function(p){ return p.id; }),tipo:tirar?'valor':DC.tipo,v:v}).then(function(r){
+    DC.busy=false;
+    if(!r.ok){ if(bOk){ bOk.disabled=false; bOk.textContent='Aplicar o desconto'; } if(r._h===401){ mostraLogin('Entre de novo.'); return; } $('dcEr').textContent=(r._h===404||r.erro==='rota_nao_encontrada'||r.erro==='rota nao encontrada')?'O servidor ainda não dá desconto. Publique o Worker 497.':r._h===0?SEM_REDE:(r.mensagem||'Não consegui gravar o desconto.'); if(r.erro==='mudou'||r.erro==='sem_consumo') carregaCom(); return; }
+    delete POS.fech[c.juntas?c.chave:(c.mesa||'')+'|'+(c.joia||'')+(c.conta?'|'+c.conta:'')];   /* o valor mudou: uma cobrança guardada do valor antigo não vale mais */
+    toast(tirar?'Desconto tirado':'Desconto de '+brl(r.desconto)+' aplicado');
+    comBusca().then(function(dd){ if(dd&&dd.ok&&!dd.velho) comPinta(dd); if(keys){ jtFecha(keys); return; } var j=comIdx(k); if(j>=0) fechaForm(j); else fecha(); });
+  });
 }
 function fechaDividir(i){ var c=comAt(i); if(!c) return; dvAbrir(c.total,'Dividir o pagamento · '+(comTit(c)||'Comanda'),function(ps){ fechaFazer(i,'misto',ps); },function(){ fechaForm(i); },c._partes); }
 function fechaFazer(i,forma,partes,cartao,mcJ){   /* (ATEND-135) mcJ: cliente escolhido na hora para Marcar uma comanda sem cliente */
