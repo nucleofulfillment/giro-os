@@ -2701,7 +2701,7 @@ function fcMarcar(){   /* cobrar na hora: o pedido passa a ser do cliente escolh
 function fechaMarcar(i){   /* fechamento: confirma antes, porque a comanda sai da mesa e vai para a conta do cliente */
   var c=comAt(i); if(!c) return;
   mcAbrir(function(k){ MC.k=k;
-    folha('Marcar na conta','<div style="font-size:16px;margin:8px 0 14px;line-height:1.5">Marcar <b style="color:var(--pri)">'+brl(c.total)+'</b> na conta de<br><b style="font-size:19px">'+esc(k.nome||'Cliente')+'</b> '+pill(k.joia)+'</div><div style="font-size:13px;color:var(--mu2)">A comanda sai das abertas e fica na conta desse cliente para cobrar depois.</div>','<button class="bt" style="margin:0 0 8px" onclick="fechaMarcarOk('+i+')">Confirmar e marcar</button><button class="bt s" style="margin:0" onclick="fechaMarcar('+i+')">Escolher outro cliente</button>');
+    folha('Marcar na conta','<div style="font-size:16px;margin:8px 0 14px;line-height:1.5">Marcar <b style="color:var(--pri)">'+brl(c.total)+'</b> na conta de<br><b style="font-size:19px">'+esc(k.nome||'Cliente')+'</b> '+pill(k.joia)+'</div><div style="font-size:13px;color:var(--mu2)">'+(c.juntas?'As contas juntas saem das abertas e ficam':'A comanda sai das abertas e fica')+' na conta desse cliente para cobrar depois.</div>','<button class="bt" style="margin:0 0 8px" onclick="fechaMarcarOk('+i+')">Confirmar e marcar</button><button class="bt s" style="margin:0" onclick="fechaMarcar('+i+')">Escolher outro cliente</button>');
   },function(){ fechaForm(i); },c.total);
 }
 function fechaMarcarOk(i){ var k=MC.k, c=comAt(i); if(!k||!c) return; c._mcNome=k.nome; fechaForm(i); fechaFazer(i,'marcar',null,null,k.joia); }
@@ -3817,8 +3817,8 @@ function fechaForm(i){
   ((D.cfg.cartao_tipo&&D.cfg.dividir)?[['credito','Crédito','💳'],['debito','Débito','💳']]:[['cartao','Cartão','💳']]).concat([['pix','Pix','▦'],['dinheiro','Dinheiro','💵']]).forEach(function(f){ h+=fechaOpc(i,f[0],f[2],f[1],'Pagou agora'); });   /* (250) crédito e débito separados também aqui (exige Worker 250) */
   if(D.cfg.dividir) h+='<button type="button" class="pgop" onclick="fechaDividir('+i+')"><span class="ic">🔀</span><span class="n"><b>Dividir o pagamento</b><small>Parte no cartão, parte no Pix ou em dinheiro</small></span><span class="ch">›</span></button>';
   if(D.cfg.dividir&&c.total>0) h+='<button type="button" class="pgop" onclick="rcAbrir('+i+')"><span class="ic">👥</span><span class="n"><b>Rachar a conta</b><small>Por igual ou cada um paga os seus itens</small></span><span class="ch">›</span></button>';
-  if(!c.joia&&!c.juntas&&marcarOk()) h+='<button type="button" class="pgop" onclick="fechaMarcar('+i+')"><span class="ic">📒</span><span class="n"><b>Marcar na conta</b><small>Escolha o cliente e a comanda fica na conta dele</small></span><span class="ch">›</span></button>';   /* (ATEND-135) */
-  if(c.joia&&marcarOk()) h+=fechaOpc(i,'marcar','📒','Marcar (pendurar)','Fica na conta do cliente para cobrar no fechamento');
+  if((!c.joia||c.juntas)&&marcarOk()) h+='<button type="button" class="pgop" onclick="fechaMarcar('+i+')"><span class="ic">📒</span><span class="n"><b>Marcar na conta</b><small>'+(c.juntas?'Escolha o cliente e as contas juntas ficam na conta dele':'Escolha o cliente e a comanda fica na conta dele')+'</small></span><span class="ch">›</span></button>';   /* (ATEND-135) (ATEND-136) contas juntas também, exige Worker 496 */
+  if(c.joia&&!c.juntas&&marcarOk()) h+=fechaOpc(i,'marcar','📒','Marcar (pendurar)','Fica na conta do cliente para cobrar no fechamento');
   if(ccpLigado()) h+='<button type="button" class="pgop" onclick="ccpAbrir(function(k){ fechaForm('+i+'); fechaFazer('+i+',\'cartao_cliente\',null,k.uid); },function(){ fechaForm('+i+'); },comAt('+i+').total)"><span class="ic">💳</span><span class="n"><b>Cliente Crédito</b><small>Aproxime o cartão do cliente</small></span><span class="ch">›</span></button>';   /* (276) */
   h+='<div class="er" id="fcErr"></div>'; folha('Fechar conta',h,c.avulso?'<button class="bt s" style="margin:0" onclick="fecha()">Cobrar depois (fica em Comandas)</button>':ehBalM(c.mesa)?'<button class="bt s" style="margin:0" onclick="fecha();ativaComanda(COMS['+i+'])">➕ Lançar mais itens nesta comanda</button>':'');
 }
@@ -3847,7 +3847,7 @@ function fechaFazer(i,forma,partes,cartao,mcJ){   /* (ATEND-135) mcJ: cliente es
     pyReg(false,r._h===0?'Sem rede.':r.mensagem);
     if(r._h===401){ pyFecha(); mostraLogin('Entre de novo.'); return; } if(bOk){ bOk.disabled=false; bOk.textContent='Confirmar'; dvConta(); } var rcB=$('rcOk'); if(rcB) rcB.disabled=false;
     if(r.erro==='mudou') carregaCom();
-    $('fcErr').textContent=(mcJ&&r.erro==='marcar_sem_joia')?'O servidor ainda não marca comanda sem cliente. Publique o Worker 495.':(jun&&r.erro==='dados'&&/não identificada/.test(r.mensagem||''))?'O servidor ainda não junta contas. Publique o Worker 392.':(r.erro==='dados'&&forma==='misto'&&!jun)?'O servidor ainda não aceita pagamento dividido. Publique o Worker 250.':(r.mensagem||'Não consegui fechar.');
+    $('fcErr').textContent=(mcJ&&r.erro==='marcar_sem_joia')?'O servidor ainda não marca comanda sem cliente. Publique o Worker 495.':(mcJ&&jun&&r.erro==='dados'&&/juntas não podem/.test(r.mensagem||''))?'O servidor ainda não marca contas juntas. Publique o Worker 496.':(jun&&r.erro==='dados'&&/não identificada/.test(r.mensagem||''))?'O servidor ainda não junta contas. Publique o Worker 392.':(r.erro==='dados'&&forma==='misto'&&!jun)?'O servidor ainda não aceita pagamento dividido. Publique o Worker 250.':(r.mensagem||'Não consegui fechar.');
   });
 }
 /* ── (250) DIVIDIR O PAGAMENTO: o atendente lança à mão as partes (crédito, débito, Pix, dinheiro). Só confirma quando as partes fecham o total.
