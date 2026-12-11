@@ -1471,23 +1471,31 @@ function excmFazer(){
     if(erro){ var e=$('exEr'); if(e) e.textContent=erro+(feitas?' '+feitas+' de '+total+' já foram excluídas: confira a lista.':''); var y=$('exOk'); if(y){ y.disabled=false; y.textContent=tx; } return; }
     fecha(); EXM=null; toast(feitas===1?'1 comanda excluída':feitas+' comandas excluídas');
   };
-  var uma=function(n){
-    if(n>=ks.length) return termina('');
-    var i=comIdx(ks[n]); if(i<0){ uma(n+1); return; }   /* já sumiu */
-    var c=COMS[i], lotes=excLotes(c), todas=[], p0=c.pedidos[0];
+  /* (ATEND-133) varias contas ao mesmo tempo (4 por vez) em vez de uma atras da outra: excluir muitas comandas ficou rapido. O botao mostra o andamento. */
+  var cs=ks.map(function(k){ var i=comIdx(k); return i<0?null:COMS[i]; }).filter(Boolean), prox=0, ativos=0, parou=false, erroF='', saiu=false;
+  total=cs.length;
+  var anda=function(){ var y=$('exOk'); if(y) y.textContent='Excluindo '+feitas+' de '+total+'…'; };
+  var roda=function(){
+    while(!parou&&ativos<4&&prox<cs.length){ ativos++; uma(cs[prox++]); }
+    if(!ativos&&!saiu&&(parou||prox>=cs.length)) termina(erroF);
+  };
+  var fim1=function(erro){ ativos--; if(erro&&!parou){ parou=true; erroF=erro; } anda(); roda(); };
+  var uma=function(c){
+    var lotes=excLotes(c), todas=[], p0=c.pedidos[0];
     c.pedidos.forEach(function(p){ (p.l||[]).forEach(function(l){ todas.push(l); }); });
-    if(!lotes.length) return termina('Não consegui ler os itens de '+(comTit(c)||'uma conta')+'.');
+    if(!lotes.length) return fim1('Não consegui ler os itens de '+(comTit(c)||'uma conta')+'.');
     var vai=function(m){
-      if(m>=lotes.length){ feitas++; if(avisa) excAvisa(c,p0,todas,motivo); uma(n+1); return; }
+      if(m>=lotes.length){ feitas++; if(avisa) excAvisa(c,p0,todas,motivo); return fim1(''); }
+      if(parou) return fim1('');
       api('/painel/atend-item-tirar',{linhas:lotes[m],motivo:mot}).then(function(r){
-        if(r._h===401){ fecha(); mostraLogin('Entre de novo.'); return; }
-        if(!r.ok) return termina(r._h===0?'Sem internet. Para excluir é preciso estar conectado.':(r.mensagem||'Não consegui excluir.'));
+        if(r._h===401){ if(!saiu){ saiu=true; parou=true; fecha(); mostraLogin('Entre de novo.'); } ativos--; return; }
+        if(!r.ok) return fim1(r._h===0?'Sem internet. Para excluir é preciso estar conectado.':(r.mensagem||'Não consegui excluir.'));
         vai(m+1);
       });
     };
     vai(0);
   };
-  uma(0);
+  anda(); roda();
 }
 /* ── (ATEND-117) ADICIONAIS em lista embaixo do item. O × tira só o adicional e abate o valor (a cozinha esqueceu, por exemplo). Exige o Worker 459 ── */
 function adDe(l){ var o=l.borda?[{n:l.borda,borda:1}]:[]; (l.adds||[]).forEach(function(a){ o.push({n:a,borda:0}); }); return o; }
