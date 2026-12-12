@@ -39,7 +39,8 @@ button{font:inherit;cursor:pointer}
 .per{display:flex;background:rgba(0,0,0,.16);border-radius:12px;padding:4px;flex-wrap:wrap}
 .per button{font-size:14px;font-weight:800;border:0;background:none;color:#fff;padding:9px 14px;border-radius:9px;opacity:.88;min-height:40px}
 .per button.on{background:#fff;color:#FF3D5E;opacity:1}
-.per input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.per>input{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.fx{flex-basis:100%;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 6px 4px;color:#fff;font-size:13px;font-weight:700}.fx[hidden]{display:none}.fx label{display:flex;align-items:center;gap:6px}.fx input{font:inherit;font-size:14px;border:0;border-radius:8px;padding:8px 9px;min-height:38px;color:#1C1C1E;background:#fff}.per .fx button{background:#fff;color:#FF3D5E;opacity:1;min-height:38px;padding:8px 16px}.fx span{flex-basis:100%;font-weight:600;opacity:.92}.fx span:empty{display:none}
 /* Live dentro do LiveBank */
 .liveZ{display:flex;align-items:flex-end;gap:10px;margin-left:auto}
 .liveZ .lv{width:118px;flex:none;cursor:pointer}
@@ -144,8 +145,9 @@ td{padding:12px;border-bottom:1px solid var(--ln);vertical-align:middle}
     <div><small id="tTit">Recebido hoje</small><div class="tot" id="tTot">R$ 0,00</div><span class="liqH" id="tLiq" hidden></span><div class="sub" id="tSub">carregando…</div></div>
     <div class="liveZ"><div class="bal esc" id="bal"></div><div class="lv" id="lv" title="Live"></div></div>
     <div class="per" id="per">
-      <button data-p="hoje" class="on">Hoje</button><button data-p="ontem">Ontem</button><button data-p="7d">7 dias</button><button data-p="mes">Mês</button><button data-p="dia" aria-label="Escolher um dia">📅</button>
+      <button data-p="hoje" class="on">Hoje</button><button data-p="ontem">Ontem</button><button data-p="7d">7 dias</button><button data-p="mes">Mês</button><button data-p="dia" aria-label="Escolher um dia">📅</button><button data-p="faixa">Período</button>
       <input type="date" id="pDia" aria-label="Dia">
+      <div class="fx" id="fx" hidden><label>de <input type="date" id="fxDe" aria-label="Data inicial"></label><label>até <input type="date" id="fxAte" aria-label="Data final"></label><button type="button" id="fxOk">Ver</button><span id="fxMsg"></span></div>
     </div>
   </div>
 </div></div>
@@ -233,6 +235,7 @@ function periodo(p){
   if(p==='ontem'){ var o=somaDia(h,-1); return {de:o,ate:o,tit:'Recebido ontem'}; }
   if(p==='7d') return {de:somaDia(h,-6),ate:h,tit:'Recebido em 7 dias'};
   if(p==='mes') return {de:h.slice(0,8)+'01',ate:h,tit:'Recebido no mês'};
+  if(p==='faixa'&&EST.fxDe&&EST.fxAte) return EST.fxDe===EST.fxAte?{de:EST.fxDe,ate:EST.fxAte,tit:'Recebido em '+diaCurto(EST.fxDe)}:{de:EST.fxDe,ate:EST.fxAte,tit:'Recebido de '+diaCurto(EST.fxDe)+' a '+diaCurto(EST.fxAte)};   /* período escolhido (de/até) */
   var d=EST.diaEsc||h; return {de:d,ate:d,tit:'Recebido em '+diaCurto(d)};
 }
 function buscar(de,ate){
@@ -429,7 +432,14 @@ $('lv').addEventListener('click',function(){ if(!FALAS.length) return; FI=(FI+1)
 /* ── eventos ── */
 $('per').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return;
   if(b.getAttribute('data-p')==='dia'){ var i=$('pDia'); i.max=hoje(); i.value=EST.diaEsc||hoje(); if(i.showPicker){ try{ i.showPicker(); return; }catch(er){} } i.style.pointerEvents='auto'; i.focus(); i.click(); return; }
-  EST.per=b.getAttribute('data-p'); marcaPer(); carregar(); });
+  if(b.id==='fxOk'){ fxAplica(); return; }
+  if(b.getAttribute('data-p')==='faixa'){ var h=hoje(), a=fxDe, z=fxAte; a.max=z.max=h; if(!a.value) a.value=EST.de||h; if(!z.value) z.value=EST.ate||h; fx.hidden=false; fxMsg.textContent=''; return; }
+  fx.hidden=true; EST.per=b.getAttribute('data-p'); marcaPer(); carregar(); });
+/* período livre: de/até, no máximo 31 dias por vez (limite do servidor) */
+function fxAplica(){ var h=hoje(), de=fxDe.value, ate=fxAte.value, m=fxMsg; m.textContent='';
+  if(!de||!ate){ m.textContent='Escolha as duas datas.'; return; } if(ate>h) ate=h; if(de>ate){ var x=de; de=ate; ate=x; }
+  if((Date.parse(ate+'T12:00:00Z')-Date.parse(de+'T12:00:00Z'))/86400000>30){ m.textContent='Escolha no máximo 31 dias por vez.'; return; }
+  fxDe.value=de; fxAte.value=ate; EST.fxDe=de; EST.fxAte=ate; EST.per='faixa'; marcaPer(); EST.limite=25; carregar(); }
 $('pDia').addEventListener('change',function(){ if(!this.value) return; EST.diaEsc=this.value>hoje()?hoje():this.value; EST.per='dia'; marcaPer(); EST.limite=25; carregar(); });
 function marcaPer(){ [].forEach.call($('per').querySelectorAll('button'),function(x){ x.classList.toggle('on',x.getAttribute('data-p')===EST.per); }); }
 $('filtros').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return; EST.filtro=b.getAttribute('data-f'); EST.limite=25; filtros(); lista(); });
