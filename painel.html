@@ -9955,16 +9955,17 @@ function gaExcel(uid){
   if(grp) g={nome:grp.nome};
   aviso('Gerando o Excel'+(grp?' do grupo '+esc(grp.nome):'')+'…');
   var busca=function(u){ return mzApi('/painel/atend-vendas?ini='+ini+'&fim='+fim+(u?'&uid='+encodeURIComponent(u):'')).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui buscar as vendas.'); return d; }); };
-  var tudo=grp?(function(){ var ids=(grp.uids||[]).slice(), out={ok:true,vendas:[],mais:0}; var roda=function(){ var lote=ids.splice(0,6); if(!lote.length) return Promise.resolve(out); return Promise.all(lote.map(busca)).then(function(rs){ rs.forEach(function(d){ out.vendas=out.vendas.concat(d.vendas||[]); if(d.mais) out.mais=1; }); return roda(); }); }; return roda(); })():busca(uid);
+  /* (Worker 501) grupo: uma busca só, já com os pedidos de conta ainda aberta (garçom que só lança deixa a conta para o caixa fechar) */
+  var tudo=grp?mzApi('/painel/atend-vendas?ini='+ini+'&fim='+fim+'&grupo='+encodeURIComponent(grp.id)+'&abertos=1').then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui buscar as vendas.'); return d; }):busca(uid);
   tudo.then(function(d){
     var vs=(d.vendas||[]).slice().sort(function(a,b){ return (a.atend||'').localeCompare(b.atend||'','pt-BR')||a.criado-b.criado; });
     if(!vs.length){ aviso('Nenhuma venda '+(g?(grp?'do grupo ':'de ')+esc(g.nome)+' ':'')+'nesse período.'); return; }
     var dt=function(ms){ var x=new Date(ms); return x.toLocaleDateString('pt-BR'); }, hr=function(ms){ var x=new Date(ms); return x.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); };
-    var sit=function(v){ return v.status==='estornado'?'Estornado':v.status==='marcado'?'Fiado (não pago)':'Pago'; };
+    var sit=function(v){ return v.status==='novo'?'Em aberto':v.status==='estornado'?'Estornado':v.status==='marcado'?'Fiado (não pago)':'Pago'; };
     var ped=function(v){ return v.num+(v.sub>1?'-'+v.sub:''); };
     var itens=[], peds=[], res={}, r2=function(x){ return Math.round(x*100)/100; };
     vs.forEach(function(v){
-      var forma=GA_FPX[v.forma]||v.forma||'', quem=v.atend||'Sem nome', loc=gaXlsLocal(v), cli=v.nome&&!/^(Mesa |Sem mesa|Cliente Balcão|Tickets)/.test(v.nome)?v.nome:'';
+      var forma=v.status==='novo'?'Em aberto':(GA_FPX[v.forma]||v.forma||''), quem=v.atend||'Sem nome', loc=gaXlsLocal(v), cli=v.nome&&!/^(Mesa |Sem mesa|Cliente Balcão|Tickets)/.test(v.nome)?v.nome:'';
       (v.l||[]).forEach(function(l){ itens.push([quem,dt(v.criado),hr(v.criado),ped(v),loc,cli,gaXlsItem(l),Number(l.qty)||1,r2(Number(l.unit)||0),r2((Number(l.unit)||0)*(Number(l.qty)||1)),forma,sit(v)]); });
       if(v.servico>0) itens.push([quem,dt(v.criado),hr(v.criado),ped(v),loc,cli,'Taxa do garçom',1,r2(v.servico),r2(v.servico),forma,sit(v)]);
       peds.push([quem,dt(v.criado),hr(v.criado),v.pago_em?dt(v.pago_em)+' '+hr(v.pago_em):'',ped(v),loc,cli,(v.l||[]).map(function(l){ return (Number(l.qty)||1)+'x '+gaXlsItem(l); }).join('; '),r2((Number(v.total)||0)-(Number(v.servico)||0)),r2(Number(v.servico)||0),r2(Number(v.total)||0),forma,sit(v)]);
@@ -9982,7 +9983,7 @@ function gaExcel(uid){
     XLSX.utils.book_append_sheet(wb,aba(colsR,resL,mR,colsR.map(function(c,i){ return i===0?20:14; })),'Resumo');
     var nm=(g?g.nome:'garcons').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
     XLSX.writeFile(wb,'vendas-'+nm+'-'+ini+(fim!==ini?'_a_'+fim:'')+'.xlsx');
-    aviso('Excel baixado: '+peds.length+(peds.length===1?' pedido':' pedidos')+(d.mais?' (limite de 1.500 pedidos: escolha um período menor para ver tudo)':''));
+    aviso('Excel baixado: '+peds.length+(peds.length===1?' pedido':' pedidos')+(d.mais?' (limite de '+(grp?'5.000':'1.500')+' pedidos: escolha um período menor para ver tudo)':''));
   }).catch(function(e){ aviso(esc(e.message||'Não consegui gerar o Excel.')); });
 }
 /* (245) resumo por forma de pagamento do garçom (valor pago pelo cliente, já com a taxa do garçom). Exige Worker 245 */
