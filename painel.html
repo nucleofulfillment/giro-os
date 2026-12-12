@@ -9958,7 +9958,7 @@ function gaExcel(uid){
   /* (Worker 501) grupo: uma busca só, já com os pedidos de conta ainda aberta (garçom que só lança deixa a conta para o caixa fechar) */
   var tudo=grp?mzApi('/painel/atend-vendas?ini='+ini+'&fim='+fim+'&grupo='+encodeURIComponent(grp.id)+'&abertos=1').then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui buscar as vendas.'); return d; }):busca(uid);
   tudo.then(function(d){
-    var vs=(d.vendas||[]).slice().sort(function(a,b){ return (a.atend||'').localeCompare(b.atend||'','pt-BR')||a.criado-b.criado; });
+    var vs=(d.vendas||[]).slice().sort(function(a,b){ return a.criado-b.criado||a.num-b.num; });   /* do pedido mais antigo para o mais novo; por garçom, use o filtro da coluna ou a aba Resumo */
     if(!vs.length){ aviso('Nenhuma venda '+(g?(grp?'do grupo ':'de ')+esc(g.nome)+' ':'')+'nesse período.'); return; }
     var dt=function(ms){ var x=new Date(ms); return x.toLocaleDateString('pt-BR'); }, hr=function(ms){ var x=new Date(ms); return x.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); };
     var sit=function(v){ return v.status==='novo'?'Em aberto':v.status==='estornado'?'Estornado':v.status==='marcado'?'Fiado (não pago)':'Pago'; };
