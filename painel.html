@@ -9941,7 +9941,7 @@ function gaPintaCfg(d){
     :'Ligada, o pedido que o garçom lança leva essa porcentagem a mais, numa linha separada na conta (ex.: 10% — produto de '+moeda(10)+' fica '+moeda(11)+'), e esse valor vira a comissão dele. O preço no cardápio não muda.';
   el('ga-regra-txt').innerHTML=(sv.on?'<b style="color:#B45309">Com a taxa do garçom ligada, a regra abaixo só vale para pedidos sem a taxa</b> (lançados antes de ligar). ':'')+'Regra atual da loja: <b>'+esc(gaRegraTxt(rl))+'</b>. Vale para todos os garçons; para um garçom ter regra diferente, toque em <b>Regra</b> na linha dele.'+(rl.tipo==='dia'?' Na diária, conta cada dia em que ele lançou pelo menos um pedido de conta fechada.':'');
 }
-/* EXCEL das vendas dos garçons no período da tela: abas Itens (uma linha por item), Pedidos e Resumo. Usa a rota de vendas do Atendimento (até 62 dias) */
+/* EXCEL das vendas dos garçons no período da tela: abas Resumo (operação: por item, estornados à parte), Itens (uma linha por item), Pedidos e Por garçom. Usa a rota de vendas do Atendimento (até 62 dias) */
 var GA_FPX={pix:'Pix',cartao:'Cartão',credito:'Cartão crédito',debito:'Cartão débito',dinheiro:'Dinheiro',marcar:'Fiado (na conta)',maquina:'Maquininha',racha:'Racha pelo app',caixa:'Caixa',conta:'Conta',cartao_cliente:'Cliente Crédito'};
 function gaXlsLocal(v){ var m=String(v.mesa||''); if(/^BAL\d+$/.test(m)) return 'Balcão'; if(/^SM\d+$/.test(m)) return 'Sem mesa #'+m.slice(2); if(/^TK\d+$/.test(m)) return 'Tickets lote '+m.slice(2); if(m) return 'Mesa '+m; return v.joia?'Cliente '+v.joia:'Sem mesa'; }
 function gaXlsItem(l){ var d=[], n=(l.sab||[]).length; if(l.tam) d.push(l.tam); (l.sab||[]).forEach(function(s){ d.push((n>1?'1/'+n+' ':'')+s); }); if(l.borda) d.push('Borda: '+l.borda); (l.adds||[]).forEach(function(a){ d.push('+ '+a); }); if(l.obs) d.push('Obs: '+l.obs); return l.nome+(d.length?' ('+d.join(' · ')+')':''); }
@@ -9964,11 +9964,17 @@ function gaExcel(uid){
     var sit=function(v){ return v.status==='novo'?'Em aberto':v.status==='estornado'?'Estornado':v.status==='marcado'?'Fiado (não pago)':'Pago'; };
     var ped=function(v){ return v.num+(v.sub>1?'-'+v.sub:''); };
     var itens=[], peds=[], res={}, r2=function(x){ return Math.round(x*100)/100; };
+    /* aba Resumo (a primeira): quantidade e valor por item; pedido estornado fica num bloco separado, fora da soma */
+    var opV={}, opE={}, opT={n:0,tot:0,en:0,et:0}, opSoma=function(m,nome,q,val){ var o=m[nome]||(m[nome]={q:0,v:0}); o.q=r2(o.q+q); o.v=r2(o.v+val); };
     vs.forEach(function(v){
       var forma=v.status==='novo'?'Em aberto':(GA_FPX[v.forma]||v.forma||''), quem=v.atend||'Sem nome', loc=gaXlsLocal(v), cli=v.nome&&!/^(Mesa |Sem mesa|Cliente Balcão|Tickets)/.test(v.nome)?v.nome:'';
       (v.l||[]).forEach(function(l){ itens.push([quem,dt(v.criado),hr(v.criado),ped(v),loc,cli,gaXlsItem(l),Number(l.qty)||1,r2(Number(l.unit)||0),r2((Number(l.unit)||0)*(Number(l.qty)||1)),forma,sit(v)]); });
       if(v.servico>0) itens.push([quem,dt(v.criado),hr(v.criado),ped(v),loc,cli,'Taxa do garçom',1,r2(v.servico),r2(v.servico),forma,sit(v)]);
       peds.push([quem,dt(v.criado),hr(v.criado),v.pago_em?dt(v.pago_em)+' '+hr(v.pago_em):'',ped(v),loc,cli,(v.l||[]).map(function(l){ return (Number(l.qty)||1)+'x '+gaXlsItem(l); }).join('; '),r2((Number(v.total)||0)-(Number(v.servico)||0)),r2(Number(v.servico)||0),r2(Number(v.total)||0),forma,sit(v)]);
+      var estV=v.status==='estornado', mpV=estV?opE:opV;
+      (v.l||[]).forEach(function(l){ opSoma(mpV,String(l.nome||'Item'),Number(l.qty)||1,(Number(l.unit)||0)*(Number(l.qty)||1)); });
+      if(v.servico>0) opSoma(mpV,'Taxa do garçom',1,Number(v.servico)||0);
+      if(estV){ opT.en++; opT.et=r2(opT.et+(Number(v.total)||0)); } else { opT.n++; opT.tot=r2(opT.tot+(Number(v.total)||0)); }
       var s=res[quem]||(res[quem]={n:0,cons:0,tx:0,tot:0,est:0,fm:{}}); if(v.status==='estornado'){ s.est=r2(s.est+(Number(v.total)||0)); return; }
       s.n++; s.tot=r2(s.tot+(Number(v.total)||0)); s.tx=r2(s.tx+(Number(v.servico)||0)); s.cons=r2(s.tot-s.tx); s.fm[forma]=r2((s.fm[forma]||0)+(Number(v.total)||0));
     });
@@ -9977,10 +9983,16 @@ function gaExcel(uid){
     var aba=function(cols,ls,moedas,larg){ var ws=XLSX.utils.aoa_to_sheet([cols].concat(ls)), r, k; ws['!cols']=larg.map(function(w){ return {wch:w}; }); ws['!autofilter']={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:ls.length,c:cols.length-1}})};
       for(r=1;r<=ls.length;r++) for(k=0;k<moedas.length;k++){ var c=ws[XLSX.utils.encode_cell({r:r,c:moedas[k]})]; if(c&&typeof c.v==='number') c.z='"R$" #,##0.00'; } return ws; };
     var wb=XLSX.utils.book_new();
+    var opL=function(m){ return Object.keys(m).map(function(k){ return [k,m[k].q,m[k].v]; }).sort(function(a,b){ return b[2]-a[2]||(a[0]<b[0]?-1:1); }); }, opSum=function(ls,i){ return r2(ls.reduce(function(n,x){ return n+x[i]; },0)); };
+    var lV=opL(opV), lE=opL(opE), brD=function(s){ return s.split('-').reverse().join('/'); };
+    var opA=[['Resumo da operação'+(g?' · '+g.nome:'')],['Período',ini===fim?brD(ini):brD(ini)+' a '+brD(fim)],[],['Pedidos vendidos',opT.n],['Total vendido','',opT.tot],['Pedidos estornados',opT.en],['Total estornado (fora da soma)','',opT.et],[],['VENDAS POR ITEM'],['Item','Quantidade','Valor total']].concat(lV).concat([['Total',opSum(lV,1),opSum(lV,2)]]);
+    if(lE.length) opA=opA.concat([[],['PEDIDOS ESTORNADOS (não entram na soma acima)'],['Item','Quantidade','Valor total']]).concat(lE).concat([['Total estornado',opSum(lE,1),opSum(lE,2)]]);
+    var wsO=XLSX.utils.aoa_to_sheet(opA); wsO['!cols']=[{wch:46},{wch:12},{wch:16}]; for(var rO=0;rO<opA.length;rO++){ var cO=wsO[XLSX.utils.encode_cell({r:rO,c:2})]; if(cO&&typeof cO.v==='number') cO.z='"R$" #,##0.00'; }
+    XLSX.utils.book_append_sheet(wb,wsO,'Resumo');
     XLSX.utils.book_append_sheet(wb,aba(['Garçom','Data','Hora','Pedido','Local','Cliente','Item','Qtd','Valor unitário','Total do item','Forma de pagamento','Situação'],itens,[8,9],[18,11,7,9,14,20,44,6,13,13,18,15]),'Itens');
     XLSX.utils.book_append_sheet(wb,aba(['Garçom','Data','Hora','Pago em','Pedido','Local','Cliente','Itens','Consumo','Taxa do garçom','Total','Forma de pagamento','Situação'],peds,[8,9,10],[18,11,7,16,9,14,20,60,12,13,12,18,15]),'Pedidos');
     var colsR=['Garçom','Pedidos','Consumo','Taxa do garçom','Total'].concat(fms).concat(['Estornado']), mR=[]; for(var q=2;q<colsR.length;q++) mR.push(q);
-    XLSX.utils.book_append_sheet(wb,aba(colsR,resL,mR,colsR.map(function(c,i){ return i===0?20:14; })),'Resumo');
+    XLSX.utils.book_append_sheet(wb,aba(colsR,resL,mR,colsR.map(function(c,i){ return i===0?20:14; })),'Por garçom');
     var nm=(g?g.nome:'garcons').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
     XLSX.writeFile(wb,'vendas-'+nm+'-'+ini+(fim!==ini?'_a_'+fim:'')+'.xlsx');
     aviso('Excel baixado: '+peds.length+(peds.length===1?' pedido':' pedidos')+(d.mais?' (limite de '+(grp?'5.000':'1.500')+' pedidos: escolha um período menor para ver tudo)':''));
