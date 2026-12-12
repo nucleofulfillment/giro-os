@@ -1224,7 +1224,7 @@ html.loja-p .cd-dest{display:none!important}
           <h3><span class="lft">Vendas por garçom</span></h3>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
             <input type="date" class="inp" id="ga-ini" onchange="gaDatas()" style="width:150px"><span style="color:var(--muted);font-size:12px">até</span><input type="date" class="inp" id="ga-fim" onchange="gaDatas()" style="width:150px">
-            <span class="vertodos" onclick="gaPeriodo('hoje')">Hoje</span><span class="vertodos" onclick="gaPeriodo('7')">7 dias</span><span class="vertodos" onclick="gaPeriodo('mes')">Mês</span><span class="vertodos" onclick="gaCarregar()" title="Atualizar">↻</span><button class="btn sec sm" style="margin-left:auto" onclick="gaExcel('')" title="Vendas de todos os garçons no período, com itens, valor, data e hora">⬇ Excel das vendas</button>
+            <span class="vertodos" onclick="gaPeriodo('hoje')">Hoje</span><span class="vertodos" onclick="gaPeriodo('7')">7 dias</span><span class="vertodos" onclick="gaPeriodo('mes')">Mês</span><span class="vertodos" onclick="gaCarregar()" title="Atualizar">↻</span><button class="btn sec sm" id="ga-xls-bt" style="margin-left:auto" onclick="gaExcel('')" title="Vendas dos garçons no período, com itens, valor, data e hora. Com um grupo escolhido, sai só o grupo.">⬇ Excel das vendas</button>
           </div>
           <div class="tb-wrap"><table class="tb" id="ga-tabela">
             <thead><tr><th>Garçom</th><th>Vendas fechadas</th><th>Em aberto</th><th>Regra</th><th>A fechar</th><th></th></tr></thead>
@@ -9949,11 +9949,16 @@ function gaExcel(uid){
   if(typeof XLSX==='undefined'){ aviso('O gerador de Excel não carregou. Confira a internet e recarregue a página.'); return; }
   var ini=GA.ini, fim=GA.fim; if(!ini||!fim){ aviso('Escolha o período primeiro.'); return; }
   if((Date.parse(fim)-Date.parse(ini))/86400000>61){ aviso('Para o Excel, escolha no máximo 62 dias.'); return; }
-  var g=uid?gaG(uid):null; aviso('Gerando o Excel…');
-  mzApi('/painel/atend-vendas?ini='+ini+'&fim='+fim+(uid?'&uid='+encodeURIComponent(uid):'')).then(function(d){
-    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui buscar as vendas.');
+  var g=uid?gaG(uid):null;
+  /* grupo escolhido nos botões (ex.: Salão de Festas): o Excel de todos sai só com os garçons dele, inclusive os que já foram excluídos (o id continua no grupo) */
+  var grp=!uid&&GA.sel?(GA.grupos||[]).filter(function(x){ return x.id===GA.sel; })[0]:null;
+  if(grp) g={nome:grp.nome};
+  aviso('Gerando o Excel'+(grp?' do grupo '+esc(grp.nome):'')+'…');
+  var busca=function(u){ return mzApi('/painel/atend-vendas?ini='+ini+'&fim='+fim+(u?'&uid='+encodeURIComponent(u):'')).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui buscar as vendas.'); return d; }); };
+  var tudo=grp?(function(){ var ids=(grp.uids||[]).slice(), out={ok:true,vendas:[],mais:0}; var roda=function(){ var lote=ids.splice(0,6); if(!lote.length) return Promise.resolve(out); return Promise.all(lote.map(busca)).then(function(rs){ rs.forEach(function(d){ out.vendas=out.vendas.concat(d.vendas||[]); if(d.mais) out.mais=1; }); return roda(); }); }; return roda(); })():busca(uid);
+  tudo.then(function(d){
     var vs=(d.vendas||[]).slice().sort(function(a,b){ return (a.atend||'').localeCompare(b.atend||'','pt-BR')||a.criado-b.criado; });
-    if(!vs.length){ aviso('Nenhuma venda '+(g?'de '+esc(g.nome)+' ':'')+'nesse período.'); return; }
+    if(!vs.length){ aviso('Nenhuma venda '+(g?(grp?'do grupo ':'de ')+esc(g.nome)+' ':'')+'nesse período.'); return; }
     var dt=function(ms){ var x=new Date(ms); return x.toLocaleDateString('pt-BR'); }, hr=function(ms){ var x=new Date(ms); return x.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); };
     var sit=function(v){ return v.status==='estornado'?'Estornado':v.status==='marcado'?'Fiado (não pago)':'Pago'; };
     var ped=function(v){ return v.num+(v.sub>1?'-'+v.sub:''); };
@@ -9975,7 +9980,7 @@ function gaExcel(uid){
     XLSX.utils.book_append_sheet(wb,aba(['Garçom','Data','Hora','Pago em','Pedido','Local','Cliente','Itens','Consumo','Taxa do garçom','Total','Forma de pagamento','Situação'],peds,[8,9,10],[18,11,7,16,9,14,20,60,12,13,12,18,15]),'Pedidos');
     var colsR=['Garçom','Pedidos','Consumo','Taxa do garçom','Total'].concat(fms).concat(['Estornado']), mR=[]; for(var q=2;q<colsR.length;q++) mR.push(q);
     XLSX.utils.book_append_sheet(wb,aba(colsR,resL,mR,colsR.map(function(c,i){ return i===0?20:14; })),'Resumo');
-    var nm=(g?g.nome:'garcons').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    var nm=(g?g.nome:'garcons').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
     XLSX.writeFile(wb,'vendas-'+nm+'-'+ini+(fim!==ini?'_a_'+fim:'')+'.xlsx');
     aviso('Excel baixado: '+peds.length+(peds.length===1?' pedido':' pedidos')+(d.mais?' (limite de 1.500 pedidos: escolha um período menor para ver tudo)':''));
   }).catch(function(e){ aviso(esc(e.message||'Não consegui gerar o Excel.')); });
@@ -10094,6 +10099,8 @@ function gaGrpPinta(){
   gs.forEach(function(g){ h+='<button type="button" class="btn '+(GA.sel===g.id?'pri':'sec')+' sm" onclick="gaGrpSel(\''+esc(g.id)+'\')">'+esc(g.nome)+' · '+gaGrpConta(g)+(g.lanc?' · só lança':(g.livre?' · sem cliente':''))+'</button>'; });
   h+='<button type="button" class="btn sec sm" onclick="gaGrupos(true)" style="border-style:dashed">+ Novo grupo</button>'+(gs.length?'<button type="button" class="btn sec sm" onclick="gaGrupos()">✎ Editar grupos</button>':'');
   el('ga-grp-chips').innerHTML=h;
+  /* o botão do Excel diz de quem é o arquivo: de todos ou só do grupo escolhido */
+  var bx=el('ga-xls-bt'), gx=GA.sel?gs.filter(function(x){ return x.id===GA.sel; })[0]:null; if(bx) bx.textContent=gx?'⬇ Excel das vendas · '+gx.nome:'⬇ Excel das vendas';
 }
 /* mostra os nomes na hora, enquanto as vendas ainda carregam */
 function gaRapida(){ if(GA.d) return; var gs=gaGrpFiltra(GA.gq||[]); if(!gs.length) return; el('ga-corpo').innerHTML=gs.map(function(g){ return '<tr><td><b>'+esc(g.nome)+'</b>'+gaGrpTags(g.id)+'</td><td colspan="5" style="color:var(--muted);font-size:12.5px">Carregando vendas…</td></tr>'; }).join(''); }
