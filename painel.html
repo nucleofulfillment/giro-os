@@ -10097,7 +10097,7 @@ function gaGrpConta(g){ var l=GA.d&&GA.d.garcons; if(!l||!l.length) return (g.ui
 function gaGrpSel(id){ GA.sel=GA.sel===id?'':id; gaGrpPinta(); if(GA.d) gaPintaLista(GA.d); else gaRapida(); }
 function gaGrpPinta(){
   var gs=GA.grupos||[], h='<button type="button" class="btn '+(GA.sel?'sec':'pri')+' sm" onclick="gaGrpSel(\'\')">Todos</button>';
-  gs.forEach(function(g){ h+='<button type="button" class="btn '+(GA.sel===g.id?'pri':'sec')+' sm" onclick="gaGrpSel(\''+esc(g.id)+'\')">'+esc(g.nome)+' · '+gaGrpConta(g)+(g.lanc?' · só lança':(g.livre?' · sem cliente':''))+'</button>'; });
+  gs.forEach(function(g){ h+='<button type="button" class="btn '+(GA.sel===g.id?'pri':'sec')+' sm" onclick="gaGrpSel(\''+esc(g.id)+'\')">'+esc(g.nome)+' · '+gaGrpConta(g)+(g.lanc?' · só lança':(g.livre?' · sem cliente':''))+(g.pago?' · já pago':'')+'</button>'; });
   h+='<button type="button" class="btn sec sm" onclick="gaGrupos(true)" style="border-style:dashed">+ Novo grupo</button>'+(gs.length?'<button type="button" class="btn sec sm" onclick="gaGrupos()">✎ Editar grupos</button>':'');
   el('ga-grp-chips').innerHTML=h;
   /* o botão do Excel diz de quem é o arquivo: de todos ou só do grupo escolhido */
@@ -10117,7 +10117,7 @@ function gaGrupos(novo){
   mzApi('/painel/atend-garcons').then(function(d){
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não abriu.');
     if(d.grupos===undefined) throw new Error('Publique o Worker 475 para usar grupos de garçons.');
-    GRP.gar=d.garcons||[]; GRP.g=(d.grupos||[]).map(function(x){ return {id:x.id,nome:x.nome,uids:(x.uids||[]).slice(),livre:x.livre?1:0,lanc:x.lanc?1:0}; }); if(novo) GRP.g.push({id:Math.random().toString(36).slice(2,10),nome:'',uids:[]}); gaGruposPinta();
+    GRP.gar=d.garcons||[]; GRP.g=(d.grupos||[]).map(function(x){ return {id:x.id,nome:x.nome,uids:(x.uids||[]).slice(),livre:x.livre?1:0,lanc:x.lanc?1:0,pago:x.pago?1:0}; }); if(novo) GRP.g.push({id:Math.random().toString(36).slice(2,10),nome:'',uids:[]}); gaGruposPinta();
   }).catch(function(e){ gaSheet('Grupos de garçons','<div style="color:var(--red);font-weight:700">'+esc(e.message||'Não abriu.')+'</div>'); });
 }
 function gaGruposPinta(){
@@ -10127,11 +10127,22 @@ function gaGruposPinta(){
     h+='<div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px"><div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:4px">1. NOME DO GRUPO</div><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input class="inp" maxlength="30" placeholder="Ex.: Salão, Piscina, Evento" value="'+esc(g.nome)+'" oninput="GRP.g['+i+'].nome=this.value" style="flex:1"><button type="button" class="btn sec sm" onclick="gaGrupoDel('+i+')">Remover</button></div><div style="font-size:12px;font-weight:800;color:var(--muted);margin-bottom:4px">2. TOQUE NOS GARÇONS DESTE GRUPO (laranja = está no grupo) · '+GRP.gar.filter(function(x){ return g.uids.indexOf(x.id)>=0; }).length+' marcado(s)</div><div style="display:flex;flex-wrap:wrap;gap:6px">';
     GRP.gar.forEach(function(x){ var on=g.uids.indexOf(x.id)>=0; h+='<button type="button" class="btn '+(on?'pri':'sec')+' sm" onclick="gaGrupoMarca('+i+',\''+esc(x.id)+'\')">'+(on?'✓ ':'')+esc(x.nome)+'</button>'; });
     /* (488) grupo que lança sem escolher cliente (ex.: Salão de Festas) */
-    h+='</div><label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:13px;line-height:1.45;cursor:pointer"><input type="checkbox" '+(g.livre?'checked':'')+' onchange="GRP.g['+i+'].livre=this.checked?1:0" style="margin-top:2px"><span><b>Garçons deste grupo lançam sem escolher cliente</b><br><span style="color:var(--muted)">No Atendimento, cliente e mesa ficam opcionais para eles e o pedido vai direto. Os outros grupos continuam como estão. Recarregue o Atendimento depois de salvar.</span></span></label><label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px;line-height:1.45;cursor:pointer"><input type="checkbox" '+(g.lanc?'checked':'')+' onchange="GRP.g['+i+'].lanc=this.checked?1:0" style="margin-top:2px"><span><b>Garçons deste grupo só lançam pedidos</b><br><span style="color:var(--muted)">Eles veem só os produtos marcados para lançamento, escolhem o item e mandam para a cozinha. Não escolhem cliente e não cobram: a conta é fechada no caixa.</span></span></label></div>';   /* (490) */
+    h+='</div><label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:13px;line-height:1.45;cursor:pointer"><input type="checkbox" '+(g.livre?'checked':'')+' onchange="GRP.g['+i+'].livre=this.checked?1:0" style="margin-top:2px"><span><b>Garçons deste grupo lançam sem escolher cliente</b><br><span style="color:var(--muted)">No Atendimento, cliente e mesa ficam opcionais para eles e o pedido vai direto. Os outros grupos continuam como estão. Recarregue o Atendimento depois de salvar.</span></span></label><label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px;line-height:1.45;cursor:pointer"><input type="checkbox" '+(g.lanc?'checked':'')+' onchange="GRP.g['+i+'].lanc=this.checked?1:0" style="margin-top:2px"><span><b>Garçons deste grupo só lançam pedidos</b><br><span style="color:var(--muted)">Eles veem só os produtos marcados para lançamento, escolhem o item e mandam para a cozinha. Não escolhem cliente e não cobram: a conta é fechada no caixa.</span></span></label>'
+    /* (Worker 502) pedido de quem só lança já nasce pago, em Outros; e botão para acertar as contas que ficaram abertas */
+    +'<label style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13px;line-height:1.45;cursor:pointer"><input type="checkbox" '+(g.pago?'checked':'')+' onchange="GRP.g['+i+'].pago=this.checked?1:0" style="margin-top:2px"><span><b>Pedidos deste grupo já entram como pagos</b><br><span style="color:var(--muted)">Para quem só lança pedidos: o pedido nasce pago, na forma Outros (sem taxa), e aparece nas vendas, na comissão e no LiveBank sem o caixa fechar a conta. Vale para os pedidos lançados depois de salvar.</span></span></label>'
+    +(g.pago&&g.uids.length?'<button type="button" class="btn sec sm" style="margin-top:10px" onclick="gaGrupoPagar('+i+',this)">Marcar como pagas as contas abertas deste grupo</button><div id="grp-pg-'+i+'" style="font-size:12.5px;color:var(--muted);margin-top:6px;line-height:1.45"></div>':'')+'</div>';   /* (490) */
   });
   h+='<button type="button" class="btn sec wide" onclick="gaGrupoNovo()" style="margin-bottom:10px">+ Novo grupo</button><div id="grp-msg" style="font-size:13px;font-weight:700;color:var(--red);min-height:18px;margin-bottom:6px"></div><button class="btn pri wide" id="grp-bt" type="button" onclick="gaGruposSalvar()">Salvar grupos</button>';
   el('cd-imp-corpo').innerHTML=h;
 }
+/* (Worker 502) contas abertas do grupo (sem mesa e balcão, sem cliente) viram pagas em Outros, na data de cada pedido. Primeiro mostra quantas são; só grava depois do segundo toque */
+function gaGrupoPagar(i,b){ var g=GRP.g[i], m=el('grp-pg-'+i); if(!g||!m) return; var ok=b.getAttribute('data-ok')==='1'; b.disabled=true; m.style.color='var(--muted)'; m.textContent=ok?'Gravando…':'Contando…';
+  mzApi('/painel/atend-grupo-pagar',{grupo:g.id,so_ver:ok?0:1}).then(function(d){ b.disabled=false; if(!d||!d.ok) throw new Error(d&&d.erro==='rota_nao_encontrada'?'Publique o Worker 502 para usar isso.':((d&&d.mensagem)||'Não deu certo.'));
+    if(d.feito){ b.removeAttribute('data-ok'); b.textContent='Marcar como pagas as contas abertas deste grupo'; m.style.color='var(--green,#16A34A)'; m.textContent=d.gravados+(d.gravados===1?' pedido marcado como pago':' pedidos marcados como pagos')+' ('+moeda(d.total)+').'; return; }
+    if(!d.pedidos){ m.textContent='Nenhuma conta aberta deste grupo. Se você acabou de marcar a opção, salve os grupos primeiro.'; return; }
+    var dt=function(ms){ return new Date(ms).toLocaleDateString('pt-BR'); }; b.setAttribute('data-ok','1'); b.textContent='Confirmar: marcar '+d.pedidos+(d.pedidos===1?' pedido':' pedidos')+' como pagos';
+    m.textContent=d.pedidos+(d.pedidos===1?' pedido aberto':' pedidos abertos')+', '+moeda(d.total)+', de '+dt(d.de)+' a '+dt(d.ate)+'. Entram como pagos em Outros, na data de cada pedido. Isso não se desfaz por aqui.';
+  }).catch(function(e){ b.disabled=false; m.style.color='var(--red)'; m.textContent=e.message||'Não deu certo.'; }); }
 function gaGrupoNovo(){ if(GRP.g.length>=30) return; GRP.g.push({id:Math.random().toString(36).slice(2,10),nome:'',uids:[]}); gaGruposPinta(); }
 function gaGrupoDel(i){ GRP.g.splice(i,1); gaGruposPinta(); }
 function gaGrupoMarca(i,u){ var a=GRP.g[i].uids, k=a.indexOf(u); if(k>=0) a.splice(k,1); else a.push(u); gaGruposPinta(); }
@@ -10139,7 +10150,7 @@ function gaGruposSalvar(){
   var m=el('grp-msg'), b=el('grp-bt'); m.textContent='';
   for(var i=0;i<GRP.g.length;i++){ if(!GRP.g[i].nome.trim()){ m.textContent='Dê um nome a cada grupo.'; return; } if(!GRP.g[i].uids.length){ m.textContent='Marque pelo menos um garçom em "'+GRP.g[i].nome.trim()+'".'; return; } }
   b.disabled=true;
-  mzApi('/painel/atend-grupos-gar',{grupos:GRP.g.map(function(g){ return {id:g.id,nome:g.nome.trim(),uids:g.uids,livre:g.livre?1:0,lanc:g.lanc?1:0}; })}).then(function(d){ if(!d||!d.ok) throw new Error(d&&d.erro==='rota_nao_encontrada'?'Publique o Worker 475 para usar grupos de garçons.':((d&&d.mensagem)||'Não salvou.')); fecharTudo(); aviso('Grupos salvos ✅'); gaGrpCarrega(); })
+  mzApi('/painel/atend-grupos-gar',{grupos:GRP.g.map(function(g){ return {id:g.id,nome:g.nome.trim(),uids:g.uids,livre:g.livre?1:0,lanc:g.lanc?1:0,pago:g.pago?1:0}; })}).then(function(d){ if(!d||!d.ok) throw new Error(d&&d.erro==='rota_nao_encontrada'?'Publique o Worker 475 para usar grupos de garçons.':((d&&d.mensagem)||'Não salvou.')); fecharTudo(); aviso('Grupos salvos ✅'); gaGrpCarrega(); })
   .catch(function(e){ b.disabled=false; m.textContent=e.message||'Não salvou.'; });
 }
 /* regra da loja */
