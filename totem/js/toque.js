@@ -21,7 +21,7 @@
   const MESA = M.mesa || '';                 // tablet de mesa: o pedido entra na conta da mesa
   let ENVIA = !!(M.cli && S && C.ativo);     // senão: modo teste
   let EDITANDO = false;                      // dono logado com o painel de configurações aberto ao lado: nada é enviado
-  const FORMAS = ['caixa', 'pix', 'credito', 'debito'];
+  const FORMAS = ['caixa', 'dinheiro', 'pix', 'credito', 'debito'];   // 'dinheiro': o cliente escolhe Dinheiro e paga no caixa (exige Worker 504)
   function arrumaCfg() { C.pg = (Array.isArray(C.pg) ? C.pg : []).filter((p) => FORMAS.includes(p)); if (!C.pg.length) C.pg = ['caixa']; if (!Array.isArray(C.ofs)) C.ofs = []; }
   arrumaCfg();
   const frase = () => C.frase || (M.ehRest === false ? 'Faça seu pedido aqui' : 'Bateu a fome?');
@@ -596,6 +596,7 @@
   }
   const PGS = {
     caixa: ['No caixa', '<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><circle cx="12" cy="12" r="2.8"/><path d="M6 9.5v5M18 9.5v5"/>'],
+    dinheiro: ['Dinheiro', '<rect x="2.5" y="6.5" width="19" height="11" rx="2"/><path d="M12 9.3v5.4M13.7 10.3c-.4-.6-1-.9-1.7-.9-1 0-1.7.5-1.7 1.3 0 1.7 3.4.9 3.4 2.6 0 .8-.7 1.3-1.7 1.3-.8 0-1.4-.4-1.8-1"/><path d="M5.5 9.5v5M18.5 9.5v5"/>'],
     pix: ['Pix', '<path d="M12 2.8 21.2 12 12 21.2 2.8 12Z"/><path d="M7.5 7.5 12 12l4.5-4.5M7.5 16.5 12 12l4.5 4.5"/>'],
     // crédito e débito: pagos na maquininha do totem (ela não é ligada ao sistema; o pedido entra com a forma anotada)
     credito: ['Crédito', '<rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 10h19M6.5 15h4"/>'],
@@ -753,7 +754,7 @@
   // dados do ticket para a impressora da loja (programa de impressão, setor Caixa). Vão como dados; o programa monta as colunas.
   function ticketDados(r, forma, pg) {
     const prepL = E.carrinho.filter((l) => preparoDe(l.pid)), proL = E.carrinho.filter((l) => !preparoDe(l.pid));
-    const pagto = pg ? `${nomeForma(forma)} ${pg.bandeira || ''} ${pg.final4 ? '**** ' + pg.final4 : ''}`.trim() : forma === 'pix' ? 'Pix pago' : 'PAGAR NO CAIXA';
+    const pagto = pg ? `${nomeForma(forma)} ${pg.bandeira || ''} ${pg.final4 ? '**** ' + pg.final4 : ''}`.trim() : forma === 'pix' ? 'Pix pago' : forma === 'dinheiro' ? 'DINHEIRO - PAGAR NO CAIXA' : 'PAGAR NO CAIXA';
     return { lab: r.num, modo: E.modo, nome: E.nome || '', total: R$(r.total || total()), pagto, nsu: (pg && forma !== 'pix' && pg.nsu) || '', aut: (pg && forma !== 'pix' && pg.aut) || '', soPronto: prepL.length ? 0 : 1, misto: prepL.length && proL.length ? 1 : 0, sim: (r.teste || (pg && pg.simulado)) ? 1 : 0,
       itens: E.carrinho.map((l) => ({ qty: l.qtd, nome: PRODS[l.pid].nome, desc: descLinha(l), preco: R$(M.precoLinha(l)), grupo: preparoDe(l.pid) ? 'preparo' : 'pronto' })) };
   }
@@ -843,7 +844,7 @@
       const op = MESA ? { modo: 'mesa', mesa: MESA, pagto: 'conta', obs: 'Pedido feito no tablet da mesa.' }
         : forma === 'pix' ? { modo: 'retirada', pagto: 'pix', obs: 'Totem de toque.' + onde }
         : ehCartao(forma) ? { modo: 'retirada', pagto: 'maquina', maqTipo: forma, obs: 'Totem de toque.' + onde + ' Pagar na maquininha do totem.' }
-        : { modo: 'retirada', pagto: 'dinheiro', obs: 'Totem de toque.' + onde + ' Pagar no caixa.' };
+        : { modo: 'retirada', pagto: 'dinheiro', obs: 'Totem de toque.' + onde + (forma === 'dinheiro' ? ' Pagar em dinheiro no caixa.' : ' Pagar no caixa.') };
       if (E.nome && !MESA) { op.nome = E.nome; op.obs = 'Cliente: ' + E.nome + '. ' + op.obs; } // no nome do pedido e na observação (sai na comanda)
       const r = await M.enviarPedido(E.carrinho.map((l) => ({ id: l.id, qtd: l.qtd, sab: l.sab, adds: l.adds, obs: '' })), op);
       if (!r.ok) throw new Error(r.mensagem || 'Não consegui enviar o pedido.');
@@ -888,7 +889,7 @@
       window.LiveApp.comemorar({
         titulo: r.teste ? (r.sim ? 'Pedido simulado, nada foi enviado. Sua senha seria' : 'Modo teste: este pedido não foi enviado') : forma === 'mesa' ? 'Pedido enviado! Número' : E.nome ? `Pedido confirmado, ${E.nome.split(' ')[0]}! Sua senha é` : 'Pedido confirmado! Sua senha é',
         valor: r.teste && !r.sim ? 'teste' : String(r.num),
-        forma: pg ? `Pago ${noNa(forma)}${pg.bandeira ? ' · ' + pg.bandeira : ''}` : forma === 'mesa' ? 'Mesa ' + MESA : forma === 'pix' ? 'Pix confirmado' : ehCartao(forma) ? `Pague ${valor} no ${forma === 'debito' ? 'débito' : 'crédito'}, na maquininha` : `Pague ${valor} no caixa`,
+        forma: pg ? `Pago ${noNa(forma)}${pg.bandeira ? ' · ' + pg.bandeira : ''}` : forma === 'mesa' ? 'Mesa ' + MESA : forma === 'pix' ? 'Pix confirmado' : ehCartao(forma) ? `Pague ${valor} no ${forma === 'debito' ? 'débito' : 'crédito'}, na maquininha` : forma === 'dinheiro' ? `Pague ${valor} em dinheiro, no caixa` : `Pague ${valor} no caixa`,
         sub: forma === 'mesa' ? 'Já foi para a cozinha e o bar. Levamos até a sua mesa.' : (pg && E.soPronto) ? 'Pedido pronto: entregue o ticket no balcão para retirar.' : E.modo === 'levar' ? 'Retire no balcão quando chamarem a senha.' : 'Aguarde a senha ser chamada e retire no balcão.',
         botao: { texto: 'Fazer outro pedido', acao: recomeca },
       });
@@ -904,7 +905,7 @@
     const passos = forma === 'mesa' ? [iOk + 'Seu pedido já foi para a cozinha e o bar.', iLocal + `Levamos até a mesa ${esc(MESA)}. O valor entra na conta da mesa.`]
       : [pg ? iOk + `Pagamento ${noNa(forma)} aprovado.` : forma === 'pix' ? iOk + 'Pagamento por Pix confirmado.'
         : ehCartao(forma) ? iPag + `Pague ${R$(r.total || total())} no ${forma === 'debito' ? 'débito' : 'crédito'}, na maquininha do totem.`
-        : iPag + `Pague ${R$(r.total || total())} no caixa e informe a sua senha.`,
+        : iPag + `Pague ${R$(r.total || total())} ${forma === 'dinheiro' ? 'em dinheiro, no caixa,' : 'no caixa'} e informe a sua senha.`,
         iLocal + (E.modo === 'levar' ? 'Retire no balcão quando chamarem a senha.' : 'Aguarde a senha ser chamada e retire no balcão.')];
     $('#fim-passos').innerHTML = passos.map((x) => `<div>${x}</div>`).join('');
     abre('#f-fim');
@@ -915,7 +916,7 @@
   function ajudaOps() {
     const pagar = MESA ? 'O valor entra na conta da mesa. Você paga quando fechar a conta.'
       : !cobraNaTela() ? 'O pagamento é feito no caixa, informando a senha do pedido.'
-      : 'Aqui no totem você escolhe: ' + formasPg().map((p) => ({ pix: pixNaMaquina() ? 'Pix na maquininha' : 'Pix, lendo o QR Code na tela', credito: 'crédito na maquininha', debito: 'débito na maquininha', caixa: 'pagar no caixa' }[p])).join(', ').replace(/, ([^,]*)$/, ' ou $1') + '.';
+      : 'Aqui no totem você escolhe: ' + formasPg().map((p) => ({ pix: pixNaMaquina() ? 'Pix na maquininha' : 'Pix, lendo o QR Code na tela', credito: 'crédito na maquininha', debito: 'débito na maquininha', caixa: 'pagar no caixa', dinheiro: 'dinheiro, pago no caixa' }[p])).join(', ').replace(/, ([^,]*)$/, ' ou $1') + '.';
     return [
       ['Como faço meu pedido?', 'Escolha a categoria, toque em Adicionar em cada produto e depois em “Ver pedido”.'],
       ['Como posso pagar?', pagar],

@@ -120,7 +120,7 @@
       + tit('Cobrança')
       + '<div style="margin-top:12px">' + sel('cobrar', [['totem', 'Cobrar no totem: o cliente escolhe a forma de pagamento'], ['direto', 'Enviar direto: sem pagamento na tela, vai para a cozinha e o bar']]) + '</div>'
       + (C.cobrar === 'totem'
-        ? chkPg('caixa', 'Pagar no caixa') + chkPg('pix', 'Pix') + chkPg('credito', 'Cartão de crédito, na maquininha do totem') + chkPg('debito', 'Cartão de débito, na maquininha do totem')
+        ? chkPg('caixa', 'Pagar no caixa') + chkPg('dinheiro', 'Dinheiro, pago no caixa') + chkPg('pix', 'Pix') + chkPg('credito', 'Cartão de crédito, na maquininha do totem') + chkPg('debito', 'Cartão de débito, na maquininha do totem')
           + nota('Com o pagamento do cardápio ativado na loja, o Pix aparece com QR Code na tela do totem. Sem ele, o Pix é cobrado na maquininha (PinPDV). Com a Payer ligada para a loja (Admin), o cartão é cobrado na maquininha do totem e o pedido só entra depois de aprovado. Sem ela, no crédito e no débito o pedido entra na cozinha com a forma anotada e a equipe confere o pagamento.')
         : '')
       + nota('No tablet de mesa o pedido sempre entra na conta da mesa, sem cobrança na tela.')
@@ -238,6 +238,7 @@
       const g = d.cfg && d.cfg.toque;
       if (!g) throw new Error('O servidor ainda não grava o Totem de toque. Publique o Worker 296 e salve de novo.');
       if (c.pg.some((x) => (x === 'credito' || x === 'debito') && g.pg.indexOf(x) < 0)) throw new Error('Salvei, mas o servidor ainda não aceita cartão no totem. Publique o Worker 296 e salve de novo.');
+      if (c.pg.indexOf('dinheiro') >= 0 && g.pg.indexOf('dinheiro') < 0) throw new Error('Salvei, mas o servidor ainda não aceita Dinheiro no totem. Publique o Worker 504 e salve de novo.');
       if (c.chBipe && !g.chBipe) throw new Error('Salvei, mas o servidor ainda não guarda as opções da tela de chamada. Publique o Worker 301 e salve de novo.');
       if (c.tktVia === 'loja' && g.tktVia !== 'loja') throw new Error('Salvei, mas o servidor ainda não guarda onde imprimir o ticket. Publique o Worker 309 e salve de novo.');
       if (c.pedeNome && !g.pedeNome) throw new Error('Salvei, mas o servidor ainda não guarda a opção de pedir o nome. Publique o Worker 300 e salve de novo.');
