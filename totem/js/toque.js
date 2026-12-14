@@ -330,7 +330,7 @@
       <div class="corpo"><h2>CPF ou CNPJ na nota?</h2><p class="nm-dica">Digite o número, ou siga sem ele.</p>
         <div id="doc-visor" aria-live="polite"></div><p id="doc-erro" role="alert"></p>
         <div id="doc-teclas">${['1', '2', '3', '4', '5', '6', '7', '8', '9', 'limpa', '0', 'apaga'].map((t) => `<button type="button" data-doc="${t}"${t === 'apaga' ? ' aria-label="Apagar"' : ''}>${t === 'apaga' ? '⌫' : t === 'limpa' ? 'Limpar' : t}</button>`).join('')}</div></div>
-      <div class="pe-folha"><button type="button" id="doc-sem">Continuar sem CPF na nota</button><button class="acao" type="button" id="doc-ok" disabled><span>Colocar na nota</span><span></span></button></div>`;
+      <div class="pe-folha"><button class="acao" type="button" id="doc-ok" disabled><span>Colocar na nota</span><span></span></button><button type="button" id="doc-sem">Continuar sem CPF na nota</button></div>`;
     $('#f-ped').after(f);
     const st = document.createElement('style');
     st.textContent = `
@@ -344,9 +344,9 @@
       #doc-teclas button[data-doc="limpa"] { font-size: 28px; color: var(--mu2); }
       #doc-teclas button:active { background: var(--tx); color: #fff; }
       #f-doc .pe-folha { flex-direction: column; align-items: stretch; gap: 16px; }
-      #f-doc .acao { flex: none; justify-content: center; }
-      #doc-sem { flex: none; height: 104px; border-radius: 30px; border: 3px solid var(--b2); background: #fff; font-size: 34px; font-weight: 800; }
-      .horiz #doc-teclas button { height: 70px; font-size: 32px; border-radius: 16px; } .horiz #doc-teclas { gap: 8px; max-width: 520px; } .horiz #doc-visor { height: 80px; font-size: 40px; margin-top: 14px; } .horiz #doc-sem { height: 72px; font-size: 26px; }`;
+      #f-doc .acao { flex: none; justify-content: center; height: 96px; border-radius: 30px; font-size: 32px; }
+      #doc-sem { flex: none; height: 144px; border-radius: 38px; border: 7px solid var(--pri); background: #fff; color: var(--pri); font-size: 46px; font-weight: 900; line-height: 1.1; }
+      .horiz #doc-teclas button { height: 70px; font-size: 32px; border-radius: 16px; } .horiz #doc-teclas { gap: 8px; max-width: 520px; } .horiz #doc-visor { height: 80px; font-size: 40px; margin-top: 14px; } .horiz #doc-sem { height: 92px; font-size: 32px; border-width: 5px; border-radius: 24px; } .horiz #f-doc .acao { height: 64px; font-size: 24px; }`;
     document.head.appendChild(st);
   })();
   function docValido(d) {
