@@ -1132,7 +1132,8 @@ function balBxPinta(){ var s=!!(D&&D.cfg&&D.cfg.balanca)&&!lanca(), mapa=!!(D&&D
 var BALB=0;
 function balNum(){ var e=$('iBal'); return D&&D.cfg&&D.cfg.balanca&&e?parseInt(String(e.value||'').replace(/\D/g,''),10)||0:0; }
 /* a comanda impressa de um número: a da balança com esse número; senão, a conta que tem um pedido com ele */
-function balAcha(n){ var l=COMS.filter(function(c){ return !c.pago&&ehBalM(c.mesa); }); return l.filter(function(c){ return c.mesa==='BAL0'+n; })[0]||l.filter(function(c){ return c.mesa==='BAL'+n; })[0]||l.filter(function(c){ return c.pedidos.some(function(p){ return Number(p.num)===n; }); })[0]||null; }
+function balAcha(n){ var l=COMS.filter(function(c){ return !c.pago&&ehBalM(c.mesa); }); if(cmdGar()) return l.filter(function(c){ return c.mesa==='BAL0'+n; })[0]||null;   /* (ATEND-160) o garçom digita o número do CARTÃO: não vale venda do caixa nem pedido com o mesmo número */
+  return l.filter(function(c){ return c.mesa==='BAL0'+n; })[0]||l.filter(function(c){ return c.mesa==='BAL'+n; })[0]||l.filter(function(c){ return c.pedidos.some(function(p){ return Number(p.num)===n; }); })[0]||null; }
 /* mesa onde o cliente da comanda do buffet está sentado: o garçom informa ao lançar e fica anotado no pedido */
 function comMesaEnt(c){ var m=''; if(ehBalM(c.mesa)) c.pedidos.forEach(function(p){ var x=/Entregar na mesa ([A-Z0-9]+)/.exec(String(p.obs||'')); if(x) m=x[1]; }); return m; }
 /* (ATEND-60) o garçom digita a comanda do buffet (e a mesa, para a entrega): os itens entram nessa comanda */
@@ -1805,7 +1806,7 @@ function rapAbre(tp){
     if(d&&d._h===401){ mostraLogin('Entre de novo.'); return; }
     if(!d||!d.ok){ er.textContent=(d&&d.mensagem)||'Sem conexão. Tente de novo.'; return; }
     comPinta(d); var l;
-    if(tp==='c'){ var c=balAcha(n)||COMS.filter(function(x){ return !x.pago&&x.pedidos.some(function(p){ return Number(p.num)===n; }); })[0]; l=c?[c]:[]; }
+    if(tp==='c'){ var c=balAcha(n)||!cmdGar()&&COMS.filter(function(x){ return !x.pago&&x.pedidos.some(function(p){ return Number(p.num)===n; }); })[0]; l=c?[c]:[]; }
     else l=COMS.filter(function(x){ return !x.pago&&(ehBalM(x.mesa)?comMesaEnt(x)===v:String(x.mesa).toUpperCase()===v); });
     if(!l.length&&tp==='c'&&cmdGar()){ e.value=''; e.blur(); return cmdLivre(n,0); }
     if(!l.length){ er.textContent=tp==='c'?'A comanda '+n+' não está aberta. Confira o número (ela pode já ter sido paga).':'A mesa '+v+' não tem conta aberta.'; return; }
