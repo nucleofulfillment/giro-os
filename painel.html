@@ -10517,12 +10517,14 @@ function cmdBarLib(cb){ if(window.JsBarcode) return cb(); var sc=document.create
 function cmdBarra(t){ var c=document.createElement('canvas'); JsBarcode(c,t,{format:'CODE128',width:3,height:60,margin:0,displayValue:false}); return c.toDataURL('image/png'); }
 /* (510) o QR abre o cardápio do celular já na comanda; o código de barras continua só o código, para a balança e o caixa */
 function cmdLink(c){ return cdLinkUrl()+(CD.slug?'/comanda/':'&comanda=')+c; }
-function cmdImg(u,cb){ var i=new Image(); i.crossOrigin='anonymous'; i.onload=function(){ try{ var k=document.createElement('canvas'); k.width=i.naturalWidth; k.height=i.naturalHeight; k.getContext('2d').drawImage(i,0,0); cb(k.toDataURL('image/png')); }catch(e){ cb(u); } }; i.onerror=function(){ cb(''); }; i.src=u; }
+/* logo branca (ou quase) some no cartão branco: quando quase nada dela apareceria no papel, o desenho sai em preto */
+function cmdEscurece(k){ var g=k.getContext('2d'), d=g.getImageData(0,0,k.width,k.height), p=d.data, i, ve=0, tem=0; for(i=0;i<p.length;i+=4){ if(p[i+3]<40) continue; tem++; if(0.299*p[i]+0.587*p[i+1]+0.114*p[i+2]<215) ve++; } if(!tem||ve/tem>0.04) return; for(i=0;i<p.length;i+=4){ p[i]=p[i+1]=p[i+2]=17; } g.putImageData(d,0,0); }
+function cmdImg(u,cb){ var i=new Image(); i.crossOrigin='anonymous'; i.onload=function(){ try{ var k=document.createElement('canvas'); k.width=i.naturalWidth; k.height=i.naturalHeight; k.getContext('2d').drawImage(i,0,0); cmdEscurece(k); cb(k.toDataURL('image/png')); }catch(e){ cb(u); } }; i.onerror=function(){ cb(''); }; i.src=u; }
 /* a logo da loja e o Live são montados uma vez só e repetidos em todos os cartões */
 function cmdArte(cb){
   var logo='', live='', falta=2, fim=function(){ if(--falta===0) cb({logo:logo,live:live}); };
   fetch(DELTADIS_API+'/painel/cardapio-config',{headers:cdHdr()}).then(function(r){ return r.json(); }).then(function(d){
-    if(!d||!d.ok||!d.logo) return fim(); cmdImg(DELTADIS_API+'/food/foto/'+encodeURIComponent(CD.cli||d.cli)+'/_logo?v='+Date.now(),function(x){ logo=x; fim(); });
+    if(!d||!d.ok||!(d.logoPainel||d.logo)) return fim(); cmdImg(DELTADIS_API+'/food/foto/'+encodeURIComponent(CD.cli||d.cli)+'/_logop?v='+Date.now(),function(x){ logo=x; fim(); });   /* _logop = a colorida do painel; a do app costuma ser branca */
   }).catch(fim);
   var vai=function(){
     var box=document.createElement('div'); box.style.cssText='position:fixed;left:-9999px;top:0;width:220px'; document.body.appendChild(box);
