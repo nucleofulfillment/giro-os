@@ -24,7 +24,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         // o autoatendimento é uma tela em pé
         run {
-            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR   /* em pé ou deitado, conforme o aparelho */
         }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
