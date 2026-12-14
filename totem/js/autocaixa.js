@@ -210,8 +210,20 @@
   }
 
   // ----- toques e leitor -----
+  /* há leitor que manda cada letra pelo número dela (Alt + teclado numérico): "LFC0001" chega como 76706748484849 */
+  function traduz(cod) {
+    const d = String(cod || '');
+    if (!/^\d{14,}$/.test(d)) return d;
+    let i = 0, txt = '';
+    while (i < d.length) {
+      const n = d[i] === '1' ? 3 : d[i] === '0' ? (d[i + 1] === '0' ? 4 : 3) : 2, c = Number(d.slice(i, i + n));
+      i += n;
+      if (c >= 32 && c <= 126) txt += String.fromCharCode(c);   // o Enter (13) e o Tab (9) no fim ficam de fora
+    }
+    return /LFC\d{4}|autocaixa\.html/i.test(txt) ? txt : d;   // número comum continua número
+  }
   function bipou(cod) {
-    const txt = String(cod || '').trim(), m = CARTAO.exec(txt);
+    const txt = traduz(String(cod || '').trim()), m = CARTAO.exec(txt);
     if (m) { cartao(parseInt(m[1], 10)); return; }
     const lk = /autocaixa\.html/i.test(txt) && doLink(txt);
     if (lk) { liga(lk); return; }
@@ -248,11 +260,12 @@
     if (ev.target.tagName === 'INPUT') { if (ev.key === 'Enter') { ev.preventDefault(); ligaDe(ev.target.value); } return; }
     if (ev.ctrlKey && ev.key.toLowerCase() === 'j') { ev.preventDefault(); return; }   // fim de linha de alguns leitores abriria os downloads
     const t = Date.now();
+    if (ev.key === 'Alt') { ev.preventDefault(); return; }   // senão o Alt do leitor abriria o menu do navegador
     if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); if (buf.length >= 5 && t - ultima < 600) leu(); else buf = ''; return; }
     if (ev.key.length === 1) {
       if (t - ultima > 500) buf = '';
       buf += ev.key; ultima = t;
-      clearTimeout(pausa); pausa = setTimeout(() => { if (/LFC\d{4}/i.test(buf)) leu(); }, 400);
+      clearTimeout(pausa); pausa = setTimeout(() => { if (/LFC\d{4}/i.test(traduz(buf))) leu(); }, 400);
     }
   }, true);
   // 5 toques no nome da loja: ligar a outra loja
