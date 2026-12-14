@@ -6,7 +6,7 @@
   'use strict';
   const API = 'https://giro-os-api.nucleofull.workers.dev';
   const Q = new URLSearchParams(location.search), TESTE = Q.get('teste') === '1';
-  const CARTAO = /LFC0*(\d{1,4})$/i;
+  const CARTAO = /LFC0*(\d{1,4})(?!\d)/i;   // em qualquer parte: o QR do cartão é um link que leva o código
   const $ = (s) => document.querySelector(s);
   const real = (v) => 'R$ ' + (Number(v) || 0).toFixed(2).replace('.', ',');
   const r2 = (v) => Math.round(v * 100) / 100;
@@ -30,10 +30,32 @@
 
   function tela(t) {
     E.tela = t; E.mexeu = Date.now();
+    document.body.classList.toggle('ini', t === 'inicio');
+    if (t !== 'fim') { const festa = document.querySelector('.lfc'); if (festa) festa.click(); }
+    tocaFundo();
     document.querySelectorAll('.tela').forEach((s) => s.classList.toggle('on', s.id === 't-' + t));
     fecha();
   }
   function fecha() { document.querySelectorAll('.janela').forEach((j) => { j.hidden = true; }); }
+  // vídeo de fundo da tela inicial (o mesmo armazenamento dos vídeos do totem); só roda quando ela está na frente
+  function tocaFundo() {
+    const v = $('#fundo'); if (!v.getAttribute('src')) return;
+    if (E.tela === 'inicio') { const p = v.play(); if (p && p.catch) p.catch(() => {}); } else v.pause();
+  }
+  function fundo(cli, vid) {
+    const v = $('#fundo'), url = vid ? API + '/food/video/' + encodeURIComponent(cli) + '/' + encodeURIComponent(vid) : '';
+    if ((v.getAttribute('src') || '') === url) return;
+    const sem = () => { v.hidden = true; $('#t-inicio').classList.remove('com-video'); };
+    if (!url) { v.removeAttribute('src'); v.load(); sem(); return; }
+    v.onerror = sem; v.muted = true; v.src = url; v.hidden = false; $('#t-inicio').classList.add('com-video'); tocaFundo();
+  }
+  // logo colorida do painel; sem logo, o nome da loja
+  function logo(el, d) {
+    if (el.querySelector('img')) return;
+    el.textContent = d.nome || 'LiveFood';
+    const im = new Image(); im.alt = d.nome || ''; im.onload = () => { el.textContent = ''; el.appendChild(im); };
+    im.src = API + '/food/foto/' + encodeURIComponent(d.cli) + '/_logop';
+  }
   const aberta = () => Array.from(document.querySelectorAll('.janela')).find((j) => !j.hidden);
   let toastT = 0;
   function aviso(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 5000); }
@@ -169,7 +191,12 @@
       : quais + ' · ' + real(p.total) + '. Precisamos conferir o pagamento. Não pague de novo antes de falar com o atendente.';
     zera(); tela('fim');
     // o aviso para chamar o atendente não some sozinho
-    if (ok) setTimeout(() => { if (E.tela === 'fim' && !E.comandas.length && Date.now() - E.mexeu > 7500) inicio(); }, 8000);
+    if (!ok) return;
+    // aprovado: o Live comemora com confete (a mesma do totem) e a tela volta sozinha
+    if (window.LiveApp && window.LiveMascote) {
+      window.LiveApp.comemorar({ titulo: 'Pagamento aprovado!', valor: real(p.total), sub: quais + (p.cartoes.length > 1 ? ' pagas' : ' paga') + '. Entregue o cartão na saída e bom apetite!', ms: 9000 })
+        .then(() => { if (E.tela === 'fim') inicio(); });
+    } else setTimeout(() => { if (E.tela === 'fim' && !E.comandas.length && Date.now() - E.mexeu > 7500) inicio(); }, 8000);
   }
   async function cancelaPg() {
     if (!E.pg) return;
@@ -187,7 +214,8 @@
     const txt = String(cod || '').trim(), m = CARTAO.exec(txt);
     if (m) { cartao(parseInt(m[1], 10)); return; }
     const lk = /autocaixa\.html/i.test(txt) && doLink(txt);
-    if (lk) liga(lk);
+    if (lk) { liga(lk); return; }
+    if (INFO) { bip(220); aviso('Li um código que não é de comanda: ' + txt.slice(-32)); }
   }
   function liga(lk) { gravar('lf-autocaixa', lk); location.replace(location.pathname + (TESTE ? '?teste=1' : '')); }
   function ligaDe(v) { const lk = doLink(v); if (lk) liga(lk); else aviso('Esse link não serve. Copie de novo no painel.'); }
@@ -213,19 +241,26 @@
     else if (id === 'ligar-ok') ligaDe($('#ligar-link').value);
     if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();   // o Enter do leitor não pode "apertar" o último botão
   });
-  let buf = '', ultima = 0;
+  // leitor de mão = teclado rápido. Há leitor que não manda Enter no fim: com o código já completo, a pausa basta.
+  let buf = '', ultima = 0, pausa = 0;
+  const leu = () => { clearTimeout(pausa); const c = buf; buf = ''; bipou(c); };
   document.addEventListener('keydown', (ev) => {
     if (ev.target.tagName === 'INPUT') { if (ev.key === 'Enter') { ev.preventDefault(); ligaDe(ev.target.value); } return; }
+    if (ev.ctrlKey && ev.key.toLowerCase() === 'j') { ev.preventDefault(); return; }   // fim de linha de alguns leitores abriria os downloads
     const t = Date.now();
-    if (ev.key === 'Enter') { if (buf.length >= 5 && t - ultima < 300) { ev.preventDefault(); bipou(buf); } buf = ''; return; }
-    if (ev.key.length === 1) { if (t - ultima > 200) buf = ''; buf += ev.key; ultima = t; }
+    if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); if (buf.length >= 5 && t - ultima < 600) leu(); else buf = ''; return; }
+    if (ev.key.length === 1) {
+      if (t - ultima > 500) buf = '';
+      buf += ev.key; ultima = t;
+      clearTimeout(pausa); pausa = setTimeout(() => { if (/LFC\d{4}/i.test(buf)) leu(); }, 400);
+    }
   }, true);
   // 5 toques no nome da loja: ligar a outra loja
   let toques = [];
-  $('#marca').addEventListener('click', () => {
+  ['#marca', '#ini-logo'].forEach((q) => $(q).addEventListener('click', () => {
     const t = Date.now(); toques = toques.filter((x) => t - x < 3000).concat(t);
     if (toques.length >= 5 && E.tela === 'inicio') { toques = []; $('#ligar-link').value = ''; tela('ligar'); }
-  });
+  }));
   // cliente foi embora no meio: a tela volta para o início
   setInterval(() => { if ((E.tela === 'conta' || E.tela === 'juntar' || (E.tela === 'inicio' && E.comandas.length)) && Date.now() - E.mexeu > 90000) inicio(); }, 5000);
 
@@ -233,7 +268,7 @@
     const d = await api('/live/caixa-info');
     if (!d || !d.ok) { const er = new Error((d && d.mensagem) || 'Não consegui carregar a loja.'); er.link = d && d.erro === 'chave'; throw er; }
     INFO = d;
-    const marca = $('#marca'); if (!marca.querySelector('img')) { marca.textContent = d.nome || 'LiveFood'; const im = new Image(); im.alt = d.nome || ''; im.onload = () => { marca.textContent = ''; marca.appendChild(im); }; im.src = API + '/food/foto/' + encodeURIComponent(d.cli) + '/_logo'; }
+    logo($('#marca'), d); logo($('#ini-logo'), d); fundo(d.cli, d.video);
     $('#teste').hidden = !(TESTE || d.simulado);
   }
   (async function comeca() {
