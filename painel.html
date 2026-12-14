@@ -11100,6 +11100,7 @@ function impEscolha(){
     +op('impressora','🖨️','Impressora','Para um computador que só vai imprimir: os pedidos do garçom, cardápio, WhatsApp e totem saem sozinhos na cozinha, no bar e no caixa.')
     +op('atendimento','🖥️','Caixa','Para o computador do balcão: um ícone só. Lança e imprime os pedidos mesmo se a internet cair, e as impressoras são configuradas dentro dele.')
     +op('balanca','⚖️','Balança','Para o computador ao lado da balança do buffet por quilo: mostra o peso e o valor na tela e imprime a comanda do cliente.')
+    +op('garcom','🧾','Garçom (balança com comanda)','Para o garçom que pesa o prato e lança a bebida, em Windows ou Android: bipa a comanda, toca nas bebidas e pronto.')
     +op('totem','📱','Totem','App do autoatendimento por toque, para Windows ou Android: guarda a tela e as fotos no aparelho e abre mesmo com a internet ruim.')
     +op('pinpad','💳','Pinpad (cartão no totem/caixa)','Para o computador onde o pinpad da Multiplus está ligado: baixa o agente já com os dados da sua loja, para o totem e o caixa cobrarem no cartão.')
     +op('suporte','📞','Suporte remoto','Para a equipe do LiveFood ajudar à distância: acessamos a tela deste computador para resolver um problema, sempre com um aviso na tela.');
@@ -11278,7 +11279,40 @@ function impBalRapida(){
   var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([txt],{type:'application/octet-stream'})); a.download='instalar-balanca-livefood.bat'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },30000);
 }
 function impBalCopiar(){ var i=el('imp-bal-link'); i.select(); var ok=function(){ aviso('Link copiado'); }; if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(i.value).then(ok,function(){ document.execCommand('copy'); ok(); }); else { document.execCommand('copy'); ok(); } }
+/* (GARCOM) app do garçom da balança: a tela é totem/garcom.html. No Windows usa o mesmo programa que lê a balança; no Android é um app próprio. */
+var GARCOM_APK='https://github.com/nucleofulfillment/giro-os/releases/download/maquininha-teste/livefood-garcom.apk';
+function impGarcomLink(){ return 'https://livefood.tec.br/totem/garcom.html?loja='+encodeURIComponent(BAL_D.cli)+'&k='+encodeURIComponent(BAL_D.chave); }
+function impGarcom(){
+  var volta='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button>';
+  el('cd-imp-corpo').innerHTML=volta+'<div style="font-size:13px;color:var(--muted)">Carregando…</div>';
+  mzApi('/painel/balanca-config').then(function(d){
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui abrir a Balança desta loja.');
+    BAL_D=d; impGarcomVer(/Android/i.test(navigator.userAgent)?'and':'win');
+  }).catch(function(e){ el('cd-imp-corpo').innerHTML=volta+'<div style="color:var(--red);font-size:13px">'+esc(e.message||'Não carregou')+'</div>'; });
+}
+function impGarcomVer(so){
+  var win=so==='win', link=impGarcomLink();
+  var aba=function(q,t){ return '<button type="button" class="btn '+(so===q?'pri':'sec')+'" onclick="impGarcomVer(\''+q+'\')" style="flex:1">'+t+'</button>'; };
+  var passos=win?['Abra este painel <b>no computador da balança</b> (Windows 10 ou 11, com Google Chrome ou Edge), com a balança e o leitor de cartão ligados nele.','Clique em <b>Baixar Garçom</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>.','Aparece o ícone <b>LiveFood Garçom</b> na área de trabalho: abre em tela cheia e liga junto com o computador. Se o navegador perguntar sobre acessar a rede local, toque em <b>Permitir</b>.']
+    :['Neste aparelho Android, toque em <b>Baixar o app</b> e instale. Se o Android pedir, permita <b>instalar apps desta fonte</b>.','Abra o <b>LiveFood Garçom</b> e ligue à loja: passe o leitor no QR abaixo ou copie o link e cole no app.','No Android o app <b>lança só as bebidas</b>: a balança é lida pelo computador com Windows.'];
+  el('cd-imp-corpo').innerHTML='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button>'
+    +'<div style="font-size:16px;font-weight:800;margin-bottom:10px">LiveFood Garçom</div>'
+    +'<div style="display:flex;gap:8px;margin-bottom:14px">'+aba('win','Windows')+aba('and','Android')+'</div>'
+    +'<ol style="margin:0 0 14px 18px;padding:0;font-size:13px;line-height:1.6;color:var(--muted2)">'+passos.map(function(x){ return '<li>'+x+'</li>'; }).join('')+'</ol>'
+    +(win?'<button type="button" class="btn pri wide" id="imp-gar-baixar" onclick="impGarcomInstalar()">Baixar Garçom</button>'
+      :'<a class="btn pri wide" id="imp-gar-apk" href="'+GARCOM_APK+'" style="text-decoration:none;display:block;text-align:center">Baixar o app</a>'
+      +'<div id="imp-gar-qr" style="text-align:center;margin:14px 0 8px;min-height:40px"></div>'
+      +'<div style="display:flex;gap:8px"><input class="inp" id="imp-gar-link" readonly value="'+esc(link)+'" style="flex:1;min-width:0;margin:0" onclick="this.select()"><button type="button" class="btn sec" onclick="impTotemCopiar(\'imp-gar-link\')">Copiar</button></div>')
+    +'<p style="font-size:12.5px;line-height:1.5;color:var(--muted2);margin:12px 0 0">As bebidas que aparecem são as das categorias marcadas no menu <b>Balança</b>. Os cartões são gerados em <b>Mesas → Comandas (cartões)</b>.</p>'
+    +'<p style="font-size:11.5px;line-height:1.5;color:var(--muted);margin:12px 0 0">O link e o instalador levam a chave da loja: não envie para outras pessoas.</p>';
+  if(!win) mzQrLib(function(){ var q=el('imp-gar-qr'); if(q) q.innerHTML='<img alt="QR para ligar o app à loja" src="'+mzQrData(impGarcomLink())+'" style="width:190px;height:190px;background:#fff;padding:8px;border-radius:10px">'; });
+}
+function impGarcomInstalar(){
+  var ir=function(){ if(IMP_D&&BAL_D) impBaixar(IMP_D.cli,IMP_D.chave,'garcom',BAL_D.chave); };
+  if(IMP_D) ir(); else if(IMP_P) IMP_P.then(ir,function(){ aviso('Não consegui montar o instalador. Tente de novo.'); });
+}
 function impVer(q){
+  if(q==='garcom'){ impGarcom(); return; }
   if(q==='balanca'){ impBalanca(); return; }
   if(q==='totem'){ impTotem(); return; }
   if(q==='suporte'){ impSuporte(); return; }
@@ -11302,7 +11336,7 @@ function impVer(q){
 }
 /* o .bat não pede login nem administrador nem pergunta nada: baixa o programa e um Node próprio na pasta do usuário; o programa cria o ícone, liga junto com o Windows e abre a tela */
 function impBat(cli,chave,app,chaveTela){
-  var at=app==='atendimento', bl=app==='balanca', nome=bl?'LiveFood Balanca':(at?'LiveFood Caixa':'LiveFood Impressora');
+  var at=app==='atendimento', gr=app==='garcom', bl=app==='balanca'||gr, nome=gr?'LiveFood Garcom':bl?'LiveFood Balanca':(at?'LiveFood Caixa':'LiveFood Impressora');
   var ps='powershell -NoProfile -ExecutionPolicy Bypass -Command "$ErrorActionPreference=\'Stop\';$ProgressPreference=\'SilentlyContinue\';[Net.ServicePointManager]::SecurityProtocol=\'Tls12\';';
   /* o primeiro texto sai antes de qualquer comando demorado: em computador lento a janela não fica preta e vazia */
   return ['@echo off','title '+nome+' - instalando','echo.','echo   '+nome.toUpperCase(),'echo   Instalando... NAO FECHE esta janela.','echo   Em computador lento pode levar alguns minutos.','echo.',
@@ -11311,11 +11345,11 @@ function impBat(cli,chave,app,chaveTela){
     'if exist "%P%\\node\\node.exe" goto instala','echo   [2 de 3] Baixando os componentes (so na primeira vez)...',
     'set "NODE_URL='+IMP_NODE+'"','if /i "%PROCESSOR_ARCHITECTURE%"=="x86" if not defined PROCESSOR_ARCHITEW6432 set "NODE_URL='+IMP_NODE32+'"',
     ps+'if (Test-Path \'%P%\\node-tmp\') { Remove-Item -Recurse -Force \'%P%\\node-tmp\' }; if (Test-Path \'%P%\\node\') { Remove-Item -Recurse -Force \'%P%\\node\' }; Invoke-WebRequest \'%NODE_URL%\' -OutFile \'%P%\\node.zip\' -UseBasicParsing; Expand-Archive -Force \'%P%\\node.zip\' \'%P%\\node-tmp\'; Move-Item (Get-ChildItem \'%P%\\node-tmp\')[0].FullName \'%P%\\node\'; Remove-Item -Recurse -Force \'%P%\\node-tmp\',\'%P%\\node.zip\'"','if errorlevel 1 goto erro',':instala',
-    'echo   [3 de 3] Instalando...','"%P%\\node\\node.exe" "%P%\\giro-impressao.baixado.js" --instalar '+cli+' '+chave+(at?' atendimento':'')+(bl?' balanca '+chaveTela:''),'if errorlevel 1 goto fim',
+    'echo   [3 de 3] Instalando...','"%P%\\node\\node.exe" "%P%\\giro-impressao.baixado.js" --instalar '+cli+' '+chave+(at?' atendimento':'')+(bl?(gr?' garcom ':' balanca ')+chaveTela:''),'if errorlevel 1 goto fim',
     'echo.','echo   Esta janela fecha sozinha.','ping -n 9 127.0.0.1 >nul','exit',
     ':erro','echo.','echo   Nao consegui baixar. Confira a internet deste computador e abra o instalador de novo.',':fim','echo.','pause',''].join('\r\n');
 }
-function impBaixar(cli,chave,app,chaveTela){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([impBat(cli,chave,app,chaveTela)],{type:'application/octet-stream'})); a.download=app==='balanca'?'instalar-balanca-livefood.bat':(app==='atendimento'?'instalar-caixa-livefood.bat':'instalar-impressoras-livefood.bat'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },30000); }
+function impBaixar(cli,chave,app,chaveTela){ var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([impBat(cli,chave,app,chaveTela)],{type:'application/octet-stream'})); a.download=app==='garcom'?'instalar-garcom-livefood.bat':app==='balanca'?'instalar-balanca-livefood.bat':(app==='atendimento'?'instalar-caixa-livefood.bat':'instalar-impressoras-livefood.bat'); document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },30000); }
 function impTeste(){
   var m=el('imp-m'), l=[{nome:'Teste de impressão',qty:1}]; m.style.color='var(--muted2)'; m.textContent='Enviando…';
   mzApi('/painel/atend-imprimir',{lab:'TESTE',mesa:'TESTE',modo:'mesa',atend:'Teste do painel',criado:Date.now(),empresa:'Teste de impressão',fila:[{setor:'cozinha',l:l},{setor:'bar',l:l},{setor:'caixa',l:l}]}).then(function(d){

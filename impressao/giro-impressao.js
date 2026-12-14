@@ -1826,7 +1826,7 @@ const BAL_PAGINA = String.raw`<!doctype html><html lang="pt-BR"><head><meta char
 <body><div><b>livefood</b><i></i><h1>Abrindo a balança…</h1><p id="m">Aguarde um instante.</p></div>
 <script>var U=__URL__,n=0;function tenta(){fetch(U,{mode:'no-cors',cache:'no-store'}).then(function(){location.replace(U)},function(){if(++n>2)document.getElementById('m').textContent='Sem internet. Estou tentando de novo sozinho.';setTimeout(tenta,3000)})}tenta();</script></body></html>`;
 const BAL_ABRINDO = () => path.join(__dirname, 'balanca-abrindo.html');
-const balUrl = c => SITE_BAL + '?loja=' + encodeURIComponent(c.cli) + '&k=' + encodeURIComponent(balPcCfg(c).k) + '&pc=1';
+const balUrl = c => (balPcCfg(c).garcom ? SITE_BAL.replace('buffet.html', 'garcom.html') : SITE_BAL) + '?loja=' + encodeURIComponent(c.cli) + '&k=' + encodeURIComponent(balPcCfg(c).k) + '&pc=1';
 const balArgs = () => ['--user-data-dir=' + path.join(__dirname, 'balanca-janela'), '--app=' + require('url').pathToFileURL(BAL_ABRINDO()).href, '--start-fullscreen', '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required'];
 function gravarPaginaBal() { fs.writeFileSync(BAL_ABRINDO(), BAL_PAGINA.replace('__URL__', () => JSON.stringify(balUrl(lerCfg())).replace(/</g, '\\u003c'))); }
 function linhasAbrirBal() {
@@ -1843,7 +1843,7 @@ async function atalhoBalanca() {
     else if (fs.existsSync(noInicio)) fs.unlinkSync(noInicio);
   } catch (e) { return { ok: false, erro: 'Não consegui preparar a Balança: ' + e.message }; }
   const tmp = path.join(__dirname, 'atalho-bal.vbs');
-  const cab = ['Set s = CreateObject("WScript.Shell")', 'pasta = ' + (process.env.LF_DESKTOP ? vb(process.env.LF_DESKTOP) : 's.SpecialFolders("Desktop")'), 'alvo = pasta & "\\LiveFood Balança.lnk"'];
+  const cab = ['Set s = CreateObject("WScript.Shell")', 'pasta = ' + (process.env.LF_DESKTOP ? vb(process.env.LF_DESKTOP) : 's.SpecialFolders("Desktop")'), 'alvo = pasta & "\\' + (a.garcom ? 'LiveFood Garçom' : 'LiveFood Balança') + '.lnk"', 'outro = pasta & "\\' + (a.garcom ? 'LiveFood Balança' : 'LiveFood Garçom') + '.lnk"', 'Set fo = CreateObject("Scripting.FileSystemObject")', 'If fo.FileExists(outro) Then fo.DeleteFile outro'];
   gravarVbs(tmp, cab.concat(a.on ? ['Set a = s.CreateShortcut(alvo)', 'a.TargetPath = ' + vb(WSCRIPT()), 'a.Arguments = ' + vb('//B //Nologo "' + abre + '"'), 'a.WorkingDirectory = ' + vb(__dirname), 'a.IconLocation = ' + vb(ico + ',0'), 'a.Description = "Balança do LiveFood"', 'a.Save']
     : ['Set f = CreateObject("Scripting.FileSystemObject")', 'If f.FileExists(alvo) Then f.DeleteFile alvo']));
   const r = await comando(path.join(sysDir(), 'cscript.exe'), ['//B', '//Nologo', tmp], 60000);
@@ -1873,7 +1873,8 @@ async function pararAntigos() {
 }
 async function instalar(cli, chave, app, chaveTela) {
   const old = lerCfg(), doInstalador = !!(cli && chave);
-  if (app === 'balanca' && !/^[A-Za-z0-9]{8,64}$/.test(String(chaveTela || ''))) { console.log('\n  Instalador incompleto. Baixe de novo no painel.'); process.exit(1); }
+  const daBalanca = app === 'balanca' || app === 'garcom';   /* garcom: a tela do garçom no lugar da tela da balança, mesmo programa */
+  if (daBalanca && !/^[A-Za-z0-9]{8,64}$/.test(String(chaveTela || ''))) { console.log('\n  Instalador incompleto. Baixe de novo no painel.'); process.exit(1); }
   if (!cli || !chave) { cli = old && old.cli; chave = old && old.chave; }
   if (!cli || !chave) { console.log('\n  Instalador incompleto. Baixe de novo no painel.'); process.exit(1); }
   console.log('  Desligando o programa anterior...');
@@ -1886,9 +1887,9 @@ async function instalar(cli, chave, app, chaveTela) {
   if (app === 'atendimento') cfg.atendimento = Object.assign(atendCfgPc(cfg), { on: true });
   /* Aplicativos > Balança: ganha a tela da balança. Só vira "computador da balança" (sem buscar os pedidos da loja) se ele não
      imprimia pedidos nem era o Caixa. Instalar Impressora ou Caixa depois volta a buscar os pedidos. */
-  if (app === 'balanca') {
+  if (daBalanca) {
     const imprimia = !!(old && ((old.impressoras && old.impressoras.cozinha && !old.soBalanca) || atendCfgPc(old).on));
-    cfg.telaBalanca = { on: true, iniciar: true, k: String(chaveTela) }; cfg.soBalanca = !imprimia;
+    cfg.telaBalanca = { on: true, iniciar: true, k: String(chaveTela), garcom: app === 'garcom' }; cfg.soBalanca = !imprimia;
   } else if (doInstalador) delete cfg.soBalanca;
   gravarCfg(cfg);
   [PEND_FILE, RECUSADA_FILE].forEach(f => { try { fs.unlinkSync(f); } catch (e) {} });

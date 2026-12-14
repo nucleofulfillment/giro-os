@@ -1,0 +1,256 @@
+/* Tela do garçom da balança (garcom.html): bipa o cartão da comanda, pesa o prato, toca nas bebidas, lança e volta para o início.
+   - Peso: programa do LiveFood neste computador (Windows), GET http://127.0.0.1:17865/balanca/peso. No app do Android não há
+     balança: a tela lança só as bebidas.
+   - Loja e preços: GET /live/balanca e /food/cardapio. Lançamento: POST /live/balanca-pedido com garcom:1 (Worker 507).
+   Demonstração sem balança: ...&teste=1 (tecla P põe um prato de mentira, R retira). */
+(function () {
+  'use strict';
+  const API = 'https://giro-os-api.nucleofull.workers.dev', BAL = 'http://127.0.0.1:17865';
+  const Q = new URLSearchParams(location.search), TESTE = Q.get('teste') === '1';
+  const NO_ANDROID_APP = /LiveFoodGarcom/.test(navigator.userAgent);
+  const CARTAO = /^LFC0*(\d{1,4})$/i;
+  const NA_BALANCA = 0.03;
+  const $ = (s) => document.querySelector(s);
+  const real = (v) => 'R$ ' + (Number(v) || 0).toFixed(2).replace('.', ',');
+  const kgTxt = (v) => (Number(v) || 0).toFixed(3).replace('.', ',');
+  const r2 = (v) => Math.round(v * 100) / 100, r3 = (v) => Math.round(v * 1000) / 1000;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const ler = (k) => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const gravar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* sem armazenamento */ } };
+
+  // ----- ligação com a loja: o link do painel vale mais que o guardado neste aparelho -----
+  function doLink(txt) {
+    try {
+      const u = new URL(String(txt || '').trim(), location.href);
+      const loja = String(u.searchParams.get('loja') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40), k = String(u.searchParams.get('k') || '').replace(/[^a-f0-9]/g, '').slice(0, 64);
+      return loja && k ? { loja, k } : null;
+    } catch (e) { return null; }
+  }
+  let LIGA = doLink(location.href);
+  if (LIGA) gravar('lf-garcom', LIGA); else LIGA = ler('lf-garcom');
+
+  let BALCFG = null, AGORA = { preco: 0 }, MODOS = [], CLI = '', NOME = '', BEBIDAS = [], BARRAS = {};
+  const E = { tela: 'carga', card: 0, beb: {}, ja: null, env: '', modo: '', enviando: false, mexeu: 0,
+    kg: 0, online: false, falhas: 0, msgBal: '', kgAnt: 0, fixo: 0, travado: false, simKg: null };
+
+  function tela(t) {
+    E.tela = t; E.mexeu = Date.now();
+    document.querySelectorAll('.tela').forEach((s) => s.classList.toggle('on', s.id === 't-' + t));
+    $('#teclado').hidden = true;
+  }
+  let toastT = 0;
+  function aviso(m) { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 4500); }
+  let actx = null;
+  function bip(f) { try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.resume) actx.resume(); const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = f; g.gain.value = .08; o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + .12); } catch (e) { /* sem som */ } }
+
+  async function buscar(url, opc, ms) {
+    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), ms || 12000);
+    try { const r = await fetch(url, Object.assign({ cache: 'no-store', signal: ctrl.signal }, opc || {})); return await r.json(); }
+    finally { clearTimeout(t); }
+  }
+  const comPromo = (v, pm) => (pm && pm.valor && v > 0 ? Math.max(0, r2(pm.tipo === 'pct' ? v * (1 - pm.valor / 100) : v - pm.valor)) : v);
+
+  // ----- loja, preços e bebidas -----
+  async function carrega() {
+    const q = 'loja=' + encodeURIComponent(LIGA.loja) + '&k=' + encodeURIComponent(LIGA.k);
+    const d = await buscar(API + '/live/balanca?' + q);
+    if (!d || !d.ok) { const er = new Error((d && d.mensagem) || 'Não consegui carregar a loja.'); er.link = d && d.erro === 'chave'; throw er; }
+    BALCFG = d.bal; AGORA = d.agora || { preco: d.bal.precoKg }; MODOS = d.modos || []; BARRAS = d.barras || {}; CLI = d.cli || LIGA.loja; NOME = d.nome || '';
+    const m = await buscar(API + '/food/cardapio/' + encodeURIComponent(CLI));
+    if (!m || !m.ok) throw new Error('Não consegui carregar as bebidas.');
+    const cats = BALCFG.bebCats || [], ordemCat = (m.cats || []).map((c) => c.id);
+    BEBIDAS = Object.values(m.produtos || {}).map((p, i) => Object.assign({ _i: i }, p))
+      .filter((p) => cats.indexOf(p.cat) >= 0 && p.preco > 0 && !(p.tamanhos && p.tamanhos.length) && !(p.sabores && p.sabores.length))
+      .sort((a, b) => (ordemCat.indexOf(a.cat) - ordemCat.indexOf(b.cat)) || ((a.ordem == null ? a._i : a.ordem) - (b.ordem == null ? b._i : b.ordem)))
+      .map((p) => ({ id: p.id, nome: p.nome, preco: comPromo(Number(p.preco), p.promo), foto: p.foto ? API + '/food/foto/' + encodeURIComponent(CLI) + '/' + encodeURIComponent(p.id) + '?v=' + (Number(p.v) || 0) : '' }));
+    pintaGrade();
+    const logo = m.cfg && m.cfg.logo, marca = $('#marca');
+    marca.textContent = NOME || 'LiveFood Garçom';
+    if (logo) { const im = new Image(); im.alt = NOME; im.onload = () => { marca.textContent = ''; marca.appendChild(im); }; im.src = API + '/food/foto/' + encodeURIComponent(CLI) + '/_logo?v=' + (m.cfg.v || 0); }
+  }
+  function pintaGrade() {
+    $('#grade').innerHTML = BEBIDAS.map((p) => '<button type="button" class="beb" data-add="' + esc(p.id) + '">' + (p.foto ? '<img alt="" loading="lazy" src="' + esc(p.foto) + '">' : '<div class="sem">🥤</div>') + '<b>' + esc(p.nome) + '</b><span>' + real(p.preco) + '</span><i>+ Adicionar</i><em hidden></em></button>').join('');
+    const v = $('#vazio'); v.hidden = BEBIDAS.length > 0;
+    v.textContent = 'Nenhuma bebida para mostrar. No painel, menu Balança, marque as categorias de bebida.';
+  }
+
+  // ----- preço do prato (a mesma conta do servidor) -----
+  const prato = () => ((BALCFG && BALCFG.pratos) || []).find((p) => p.n === BALCFG.prato) || { g: 0, nome: '' };
+  const livre = () => (AGORA.livre > 0 ? AGORA.livre : (BALCFG && BALCFG.max > 0 ? BALCFG.max : 0));
+  const modos = () => (MODOS.length ? MODOS : [{ id: '', nome: 'Buffet por quilo', tipo: livre() > 0 ? 'teto' : 'kg', preco: AGORA.preco, valor: livre(), acimaG: 0, g: prato().g, principal: 1 }]);
+  const modo = () => { const l = modos(); return l.find((m) => m.id === E.modo) || l.find((m) => m.principal) || l[0]; };
+  const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
+  const fixou = (liq) => { const m = modo(); return m.tipo === 'fixo' || (m.tipo === 'teto' && m.valor > 0 && r2(liq * m.preco) > m.valor) || (m.tipo === 'acima' && Math.round(liq * 1000) > m.acimaG); };
+  const valorDe = (liq) => (fixou(liq) ? modo().valor : r2(liq * modo().preco));
+  const totalBeb = () => Object.keys(E.beb).reduce((s, id) => { const p = BEBIDAS.find((b) => b.id === id); return s + (p ? p.preco * E.beb[id] : 0); }, 0);
+  // tem comida na balança que ainda não entrou na conta (peso parado não saiu)
+  const pesando = () => !E.travado && !E.fixo && E.online && E.kg >= NA_BALANCA && liquido(E.kg) * 1000 >= (BALCFG.minG || 0);
+
+  // ----- desenho do pedido -----
+  let marcaPrato = '';
+  function pinta() {
+    if (E.tela === 'inicio') $('#ini-m').textContent = E.travado && E.kg >= NA_BALANCA ? 'Retire o prato anterior da balança e passe o próximo cartão.' : 'Passe o cartão no leitor para começar.';
+    if (E.tela !== 'pedido') return;
+    const liq = E.fixo ? liquido(E.fixo) : 0, v = E.fixo ? valorDe(liq) : 0, bloco = $('#prato');
+    const marca = JSON.stringify([E.fixo, v, E.modo, pesando(), E.online, E.kg >= NA_BALANCA, E.travado, NO_ANDROID_APP]);
+    if (marca !== marcaPrato) {
+      marcaPrato = marca;
+      bloco.hidden = NO_ANDROID_APP; bloco.classList.toggle('tem', !!E.fixo);
+      const chips = MODOS.length > 1 ? '<div id="modos">' + modos().map((m) => '<button type="button" data-modo="' + esc(m.id) + '"' + (m.id === modo().id ? ' class="on"' : '') + '>' + esc(m.nome) + '</button>').join('') + '</div>' : '';
+      bloco.innerHTML = (E.fixo
+        ? '<div class="l1"><b>' + kgTxt(liq) + ' kg</b><strong>' + real(v) + '</strong><button type="button" id="prato-x" aria-label="Tirar o prato da conta">✕</button></div><small>' + (fixou(liq) ? esc(modo().nome) + ': valor fixo' : real(modo().preco) + ' o quilo') + '</small>'
+        : E.travado && E.kg >= NA_BALANCA ? '<small>Este prato não entra na conta. Retire da balança para pesar de novo.</small>'
+        : E.online && E.kg >= NA_BALANCA ? '<small>Pesando…</small>'
+        : '<small>' + (E.online ? 'Coloque o prato na balança (ou lance só as bebidas).' : 'Sem balança: dá para lançar só as bebidas.') + '</small>') + chips;
+    }
+    const ids = Object.keys(E.beb);
+    $('#itens').innerHTML = ids.map((id) => { const p = BEBIDAS.find((b) => b.id === id); return '<div class="lin"><div class="n">' + esc(p.nome) + '<small>' + real(p.preco * E.beb[id]) + '</small></div><button type="button" class="menos" data-menos="' + esc(id) + '" aria-label="Tirar um">−</button><u>' + E.beb[id] + '</u><button type="button" class="mais" data-add="' + esc(id) + '" aria-label="Mais um">+</button></div>'; }).join('');
+    document.querySelectorAll('.beb').forEach((b) => { const q = E.beb[b.dataset.add] || 0, em = b.querySelector('em'); b.classList.toggle('tem', q > 0); em.hidden = !q; em.textContent = q; });
+    $('#tot-v').textContent = real(v + totalBeb());
+    const bt = $('#lancar');
+    bt.disabled = E.enviando || pesando() || (!E.fixo && !ids.length);
+    bt.textContent = E.enviando ? 'Lançando…' : pesando() ? 'Aguarde o peso…' : 'Lançar na comanda ' + E.card;
+  }
+
+  // ----- ações -----
+  async function mostraJa(n) {
+    const el = $('#ja'); el.textContent = '';
+    try {
+      const d = await buscar(API + '/live/balanca-comanda?loja=' + encodeURIComponent(LIGA.loja) + '&k=' + encodeURIComponent(LIGA.k) + '&cartao=' + n, null, 8000);
+      if (d && d.ok && E.card === n) el.textContent = d.total > 0 ? 'Já tem na comanda: ' + real(d.total) : 'Comanda vazia';
+    } catch (e) { /* sem a informação, segue */ }
+  }
+  function zera() { E.beb = {}; E.fixo = 0; E.env = ''; E.modo = ''; E.card = 0; marcaPrato = ''; }
+  function cartao(n) {
+    if (!n || !BALCFG || E.enviando) return;
+    if (E.tela === 'pedido') {
+      if (n === E.card) return;
+      if (Object.keys(E.beb).length || E.fixo) { bip(220); aviso('Lance ou cancele a comanda ' + E.card + ' antes de passar outro cartão.'); return; }
+    }
+    bip(880); zera(); E.card = n; tela('pedido');
+    $('#com-n').textContent = 'Comanda ' + n; $('#esq').scrollTop = 0;
+    mostraJa(n); pinta();
+  }
+  function cancela() { if (E.enviando) return; if (E.fixo) E.travado = true; zera(); tela('inicio'); pinta(); }
+  function soma(id, n) {
+    if (E.enviando || E.tela !== 'pedido' || !BEBIDAS.some((b) => b.id === id)) return false;
+    const q = Math.max(0, Math.min(20, (E.beb[id] || 0) + n));
+    if (q && !E.beb[id] && Object.keys(E.beb).length >= 20) { aviso('São muitas bebidas de uma vez. Lance esta parte e passe o cartão de novo.'); return false; }
+    if (q) E.beb[id] = q; else delete E.beb[id];
+    E.mexeu = Date.now(); E.env = ''; pinta(); return true;
+  }
+  async function lanca() {
+    if (E.enviando || E.tela !== 'pedido' || pesando()) return;
+    const bebidas = Object.keys(E.beb).map((id) => ({ p: id, qty: E.beb[id] }));
+    if (!E.fixo && !bebidas.length) return;
+    E.env = E.env || 'gc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);   // repetir o envio não duplica
+    E.enviando = true; pinta();
+    const n = E.card, comPrato = !!E.fixo;
+    try {
+      const d = await buscar(API + '/live/balanca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ loja: LIGA.loja, k: LIGA.k, garcom: 1, cartao: n, kg: comPrato ? E.fixo : 0, soBebida: comPrato ? undefined : 1, modo: comPrato && MODOS.length ? modo().id : undefined, bebidas, env: E.env }) }, 25000);
+      if (!d || !d.ok) throw new Error((d && d.mensagem) || 'Não consegui lançar.');
+      if (!d.cartao) throw new Error('O servidor ainda não aceita a tela do garçom. Publique o Worker 507.');
+      E.enviando = false; if (comPrato) E.travado = true;
+      $('#fim-t').textContent = 'Lançado na comanda ' + n;
+      $('#fim-m').textContent = d.totalComanda != null ? 'Total na comanda: ' + real(d.totalComanda) : '';
+      zera(); tela('fim'); bip(1175);
+    } catch (e) {
+      E.enviando = false; bip(220);
+      aviso(e && e.name !== 'AbortError' && e.name !== 'TypeError' && e.message ? e.message : 'Sem internet. Toque em Lançar de novo.');
+      pinta();
+    }
+  }
+  function bipou(cod) {
+    const txt = String(cod || '').trim(), m = CARTAO.exec(txt);
+    if (m) { cartao(parseInt(m[1], 10)); return; }
+    const lk = /garcom\.html/i.test(txt) && doLink(txt);
+    if (lk) { liga(lk); return; }
+    if (E.tela !== 'pedido') return;
+    const norm = (c) => String(c || '').replace(/[^0-9A-Za-z]/g, '').replace(/^0+/, '').toUpperCase();
+    const id = Object.keys(BARRAS).find((k) => norm(BARRAS[k]) === norm(txt) && BEBIDAS.some((b) => b.id === k));
+    if (id) { if (soma(id, 1)) bip(880); } else { bip(220); aviso('Não achei esse código entre as bebidas.'); }
+  }
+  function liga(lk) { gravar('lf-garcom', lk); location.replace(location.pathname + (TESTE ? '?teste=1' : '')); }
+
+  // ----- balança -----
+  async function lePeso() {
+    if (E.simKg !== null) { E.online = true; E.kg = E.simKg; E.kgAnt = E.kg; return true; }
+    if (NO_ANDROID_APP) return false;
+    try {
+      const d = await buscar(BAL + '/balanca/peso', null, 1500);
+      E.falhas = 0; E.online = !!d.ok; const kg = d.ok ? Number(d.kg) || 0 : 0;
+      const parado = !!d.estavel || (d.ok && kg === E.kgAnt); E.kgAnt = kg; E.kg = kg;
+      E.msgBal = d.ok ? '' : (d.mensagem || 'A balança não respondeu.');
+      // balança que voltou sem preço, com a tara gravada nela: não dá para confiar no peso
+      if (d.ok && d.preco === 0 && kg >= NA_BALANCA && BALCFG && modo().g === 0) { E.online = false; E.msgBal = 'Digite o preço do quilo na balança e aperte F e 7.'; return false; }
+      return parado;
+    } catch (e) {
+      if (E.online && ++E.falhas < 8) return false;
+      E.online = false; E.kg = 0; E.msgBal = TESTE ? '' : 'Balança não encontrada neste computador.'; return false;
+    }
+  }
+  async function ciclo() {
+    const parado = await lePeso();
+    if (BALCFG) {
+      if (E.online && E.kg < NA_BALANCA) E.travado = false;
+      if (E.tela === 'pedido' && !E.enviando && !E.travado && E.online && parado && E.kg >= NA_BALANCA && liquido(E.kg) * 1000 >= (BALCFG.minG || 0) && (!E.fixo || Math.abs(E.kg - E.fixo) >= 0.005)) { E.fixo = E.kg; E.env = ''; E.mexeu = Date.now(); bip(660); }
+      // comanda aberta e esquecida, sem nada escolhido: volta para o início
+      if (E.tela === 'pedido' && !E.enviando && !E.fixo && !Object.keys(E.beb).length && E.kg < NA_BALANCA && Date.now() - E.mexeu > 60000) cancela();
+      if (E.tela === 'fim' && Date.now() - E.mexeu > 2500) tela('inicio');
+    }
+    const s = $('#bal-sit'); s.hidden = NO_ANDROID_APP || !BALCFG; s.className = E.online ? 'ok' : E.msgBal ? 'erro' : '';
+    s.querySelector('span').textContent = E.online ? 'Balança: ' + kgTxt(E.kg) + ' kg' : E.msgBal || 'Sem balança';
+    pinta();
+    setTimeout(ciclo, 300);
+  }
+
+  // ----- toques e leitor -----
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.add) { if (soma(b.dataset.add, 1)) bip(880); }
+    else if (b.dataset.menos) soma(b.dataset.menos, -1);
+    else if (b.dataset.modo !== undefined) { E.modo = b.dataset.modo; E.env = ''; pinta(); }
+    else if (b.id === 'prato-x') { E.fixo = 0; E.travado = true; E.env = ''; pinta(); }
+    else if (b.id === 'lancar') lanca();
+    else if (b.id === 'cancelar') cancela();
+    else if (b.id === 'digitar') { dig = ''; $('#tc-visor').textContent = ''; $('#teclado').hidden = false; }
+    else if (b.dataset.t) tecla(b.dataset.t);
+    else if (b.id === 'ligar-ok') { const lk = doLink($('#ligar-link').value); if (lk) liga(lk); else aviso('Esse link não serve. Copie de novo no painel.'); }
+    if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();   // o Enter do leitor não pode "apertar" o último botão
+  });
+  let dig = '';
+  $('#tc-teclas').innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Fechar', '0', 'OK'].map((t) => '<button type="button" data-t="' + t + '"' + (t === 'OK' ? ' class="ok"' : '') + (t === 'Fechar' ? ' style="font-size:18px"' : '') + '>' + t + '</button>').join('');
+  function tecla(t) {
+    if (t === 'Fechar') { $('#teclado').hidden = true; return; }
+    if (t === 'OK') { const n = parseInt(dig, 10) || 0; if (n) { $('#teclado').hidden = true; cartao(n); } return; }
+    dig = (dig + t).slice(-4); $('#tc-visor').textContent = dig;
+  }
+  // leitor (teclado muito rápido que termina com Enter)
+  let buf = '', ultima = 0;
+  document.addEventListener('keydown', (ev) => {
+    if (ev.target.tagName === 'INPUT') { if (ev.key === 'Enter') { ev.preventDefault(); const lk = doLink(ev.target.value); if (lk) liga(lk); else aviso('Esse link não serve. Copie de novo no painel.'); } return; }
+    const t = Date.now();
+    if (ev.key === 'Enter') { if (buf.length >= 5 && t - ultima < 300) { ev.preventDefault(); bipou(buf); } buf = ''; return; }
+    if (ev.key.length === 1) { if (t - ultima > 200) buf = ''; buf += ev.key; ultima = t; }
+    if (TESTE) { if (ev.key === 'p' || ev.key === 'P') E.simKg = r3(0.3 + Math.random() * 0.6 + prato().g / 1000); if (ev.key === 'r' || ev.key === 'R') E.simKg = 0; }
+  }, true);
+  // 5 toques no nome da loja (canto de cima): ligar a outra loja
+  let toques = [];
+  $('#marca').addEventListener('click', () => {
+    const t = Date.now(); toques = toques.filter((x) => t - x < 3000).concat(t);
+    if (toques.length >= 5 && E.tela === 'inicio') { toques = []; tela('ligar'); $('#ligar-link').value = ''; }
+  });
+
+  (async function comeca() {
+    if (!LIGA) { tela('ligar'); return; }
+    try { await carrega(); } catch (e) {
+      if (e && e.link) { tela('ligar'); aviso(e.message); return; }
+      $('#carga-m').textContent = (e && e.name === 'Error' && e.message) || 'Sem internet. Vou tentar de novo.'; setTimeout(comeca, 8000); return;
+    }
+    if (!BALCFG.ativo) { $('#carga-m').textContent = 'A balança está desligada. Ligue no painel, no menu Balança.'; setTimeout(comeca, 20000); return; }
+    tela('inicio'); ciclo();
+    // preço do quilo muda com o horário, bebida nova no cardápio: confere a cada 2 minutos, com a tela parada
+    setInterval(async () => { if (E.tela !== 'inicio') return; try { await carrega(); } catch (e) { /* tenta depois */ } }, 120000);
+  })();
+})();

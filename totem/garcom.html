@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>LiveFood Garçom</title>
+<!-- Tela do garçom da balança: bipa o cartão da comanda, pesa o prato, toca nas bebidas e lança.
+     Abre pelo link do painel (Configurações > Aplicativos > Garçom): garcom.html?loja=<código>&k=<chave> -->
+<meta name="theme-color" content="#FF5A00">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --bg: #F4F4F5; --s3: #F3F3F5; --s4: #E8E8EB; --b2: #DFDFE4; --tx: #1C1C1E; --mu: #8E8E93; --mu2: #5E5E66; --pri: #FF5A00; --ok: #16A34A; --f: 'Manrope', system-ui, sans-serif; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--tx); font-family: var(--f); user-select: none; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; padding: 0; touch-action: manipulation; }
+  button:disabled { cursor: default; }
+  [hidden] { display: none !important; }
+
+  #app { display: flex; flex-direction: column; height: 100%; }
+  header { flex: none; height: 68px; background: #fff; border-bottom: 1px solid var(--b2); display: flex; align-items: center; gap: 14px; padding: 0 18px; }
+  #marca { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 20px; min-width: 0; }
+  #marca img { max-height: 46px; max-width: 200px; }
+  #bal-sit { margin-left: auto; font-weight: 700; font-size: 15px; color: var(--mu2); display: flex; align-items: center; gap: 8px; text-align: right; }
+  #bal-sit i { width: 11px; height: 11px; border-radius: 50%; background: var(--mu); flex: none; }
+  #bal-sit.ok i { background: var(--ok); } #bal-sit.erro i { background: #DC2626; }
+  main { flex: 1; min-height: 0; position: relative; }
+  .tela { position: absolute; inset: 0; display: none; }
+  .tela.on { display: flex; }
+
+  /* início e fim */
+  .meio { flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px; overflow: auto; }
+  .meio h1 { font-size: clamp(30px, 5.4vw, 58px); margin: 22px 0 6px; font-weight: 800; letter-spacing: -.5px; }
+  .meio p { font-size: clamp(16px, 2vw, 22px); color: var(--mu2); font-weight: 600; margin: 0; max-width: 720px; }
+  .cartao-ico { width: clamp(150px, 20vw, 230px); height: clamp(96px, 13vw, 148px); border-radius: 22px; border: 6px solid var(--pri); background: #fff; display: grid; place-items: center; animation: pulsa 1.8s ease-in-out infinite; }
+  .cartao-ico svg { width: 62%; height: 62%; }
+  @keyframes pulsa { 50% { transform: scale(1.05); } }
+  .sec { margin-top: 30px; height: 62px; padding: 0 30px; border-radius: 20px; background: #fff; border: 2px solid var(--b2); font-weight: 800; font-size: 19px; }
+  #fim-ok { width: 130px; height: 130px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 74px; display: grid; place-items: center; }
+
+  /* pedido */
+  #t-pedido { gap: 0; }
+  #esq { flex: 1; min-width: 0; overflow-y: auto; padding: 16px; }
+  #esq h2 { margin: 0 0 12px; font-size: 24px; }
+  #grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+  .beb { position: relative; background: #fff; border: 2px solid #ECECEF; border-radius: 22px; padding: 10px 10px 12px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
+  .beb:active { transform: scale(.97); }
+  .beb.tem { border-color: var(--pri); box-shadow: 0 0 0 2px var(--pri) inset; }
+  .beb img, .beb .sem { width: 100%; height: 108px; object-fit: contain; }
+  .beb .sem { display: grid; place-items: center; font-size: 54px; }
+  .beb b { font-size: 16px; line-height: 1.25; min-height: 40px; display: flex; align-items: center; }
+  .beb span { font-weight: 800; font-size: 17px; }
+  .beb i { font-style: normal; width: 100%; height: 42px; border-radius: 14px; background: var(--pri); color: #fff; font-weight: 800; display: grid; place-items: center; font-size: 17px; }
+  .beb em { position: absolute; top: 8px; right: 8px; min-width: 36px; height: 36px; border-radius: 18px; background: var(--tx); color: #fff; font-style: normal; font-weight: 800; font-size: 18px; display: grid; place-items: center; }
+  #vazio { font-size: 18px; font-weight: 700; color: var(--mu2); padding: 30px 0; }
+
+  #dir { flex: none; width: clamp(320px, 31vw, 440px); background: #fff; border-left: 1px solid var(--b2); display: flex; flex-direction: column; min-height: 0; }
+  #com-topo { flex: none; padding: 14px 18px 10px; border-bottom: 1px solid var(--s4); }
+  #com-topo h3 { margin: 0; font-size: 30px; }
+  #ja { font-size: 14px; font-weight: 700; color: var(--mu2); margin-top: 2px; }
+  #corpo { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 18px; }
+  #prato { border: 2px dashed var(--b2); border-radius: 20px; padding: 14px; margin-bottom: 12px; }
+  #prato.tem { border: 3px solid var(--pri); }
+  #prato .l1 { display: flex; align-items: center; gap: 10px; }
+  #prato .l1 b { font-size: 34px; font-variant-numeric: tabular-nums; }
+  #prato .l1 strong { margin-left: auto; font-size: 28px; }
+  #prato small { display: block; font-size: 14px; font-weight: 700; color: var(--mu2); margin-top: 4px; }
+  #prato-x, .menos, .mais { width: 46px; height: 46px; border-radius: 14px; background: var(--s3); font-size: 24px; font-weight: 800; flex: none; }
+  #modos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  #modos button { height: 44px; padding: 0 14px; border-radius: 14px; border: 2px solid var(--b2); font-weight: 800; font-size: 14px; }
+  #modos button.on { border-color: var(--pri); background: var(--pri); color: #fff; }
+  .lin { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--s4); }
+  .lin .n { flex: 1; min-width: 0; font-weight: 700; font-size: 16px; line-height: 1.25; }
+  .lin .n small { display: block; color: var(--mu2); font-size: 14px; }
+  .lin u { text-decoration: none; min-width: 26px; text-align: center; font-weight: 800; font-size: 19px; }
+  #pe { flex: none; padding: 12px 18px 16px; border-top: 1px solid var(--b2); }
+  #tot { display: flex; justify-content: space-between; align-items: baseline; font-weight: 800; font-size: 18px; margin-bottom: 10px; }
+  #tot b { font-size: 34px; }
+  #lancar { width: 100%; min-height: 78px; border-radius: 24px; background: var(--pri); color: #fff; font-size: 26px; font-weight: 800; }
+  #lancar:disabled { background: var(--s4); color: var(--mu); }
+  #cancelar { width: 100%; height: 50px; margin-top: 8px; border-radius: 16px; border: 2px solid var(--b2); font-weight: 800; font-size: 17px; }
+
+  /* aviso, teclado e ligação com a loja */
+  #toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); max-width: min(92vw, 640px); background: var(--tx); color: #fff; font-weight: 700; font-size: 18px; padding: 14px 22px; border-radius: 18px; z-index: 9; text-align: center; }
+  .janela { position: fixed; inset: 0; background: rgba(0, 0, 0, .5); display: grid; place-items: center; z-index: 8; padding: 14px; }
+  .caixa { background: #fff; border-radius: 28px; padding: 22px; width: min(92vw, 380px); text-align: center; max-height: 96vh; overflow: auto; }
+  .caixa h3 { margin: 0 0 10px; font-size: 22px; }
+  #tc-visor { height: 64px; border-radius: 18px; background: var(--s3); font-size: 34px; font-weight: 800; display: grid; place-items: center; margin-bottom: 12px; }
+  #tc-teclas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  #tc-teclas button { height: 62px; border-radius: 18px; background: var(--s3); font-size: 26px; font-weight: 800; }
+  #tc-teclas button.ok { background: var(--pri); color: #fff; }
+  #t-ligar input { width: min(90vw, 620px); height: 62px; border-radius: 18px; border: 3px solid var(--b2); padding: 0 18px; font-size: 18px; margin-top: 22px; user-select: text; }
+  #t-ligar input:focus { border-color: var(--pri); outline: none; }
+
+  /* aparelho em pé: bebidas em cima, comanda embaixo */
+  @media (orientation: portrait) {
+    #t-pedido { flex-direction: column; }
+    #dir { width: auto; height: 48%; border-left: 0; border-top: 2px solid var(--b2); }
+  }
+  /* celular em pé: comanda mais compacta, para a lista do que foi escolhido aparecer */
+  @media (orientation: portrait) and (max-width: 600px) {
+    header { height: 52px; padding: 0 12px; } #marca { font-size: 16px; }
+    #dir { height: 55%; }
+    #esq { padding: 10px; } #esq h2 { font-size: 19px; margin-bottom: 8px; }
+    #grade { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+    .beb { padding: 8px 6px; gap: 3px; border-radius: 16px; } .beb img, .beb .sem { height: 56px; } .beb .sem { font-size: 34px; }
+    .beb b { font-size: 13px; min-height: 33px; } .beb span { font-size: 14px; } .beb i { height: 34px; font-size: 13px; border-radius: 11px; }
+    #com-topo { display: flex; align-items: baseline; gap: 10px; padding: 8px 14px; } #com-topo h3 { font-size: 21px; }
+    #corpo { padding: 8px 14px; } #prato { padding: 8px 10px; margin-bottom: 6px; border-radius: 14px; } #prato .l1 b { font-size: 22px; } #prato .l1 strong { font-size: 20px; }
+    #prato-x, .menos, .mais { width: 40px; height: 40px; border-radius: 12px; font-size: 21px; }
+    #pe { padding: 8px 14px 10px; display: grid; grid-template-columns: auto 1fr; gap: 8px; }
+    #tot { grid-column: 1 / -1; margin: 0; font-size: 15px; } #tot b { font-size: 24px; }
+    #lancar { grid-column: 2; grid-row: 2; min-height: 56px; font-size: 18px; border-radius: 16px; }
+    #cancelar { grid-column: 1; grid-row: 2; width: auto; height: auto; margin: 0; padding: 0 16px; font-size: 15px; }
+  }
+  @media (max-height: 620px) {
+    header { height: 54px; } #marca img { max-height: 36px; }
+    #com-topo { padding: 8px 14px 6px; } #com-topo h3 { font-size: 22px; }
+    #corpo { padding: 8px 14px; } #pe { padding: 8px 14px 10px; }
+    #tot b { font-size: 26px; } #lancar { min-height: 56px; font-size: 21px; } #cancelar { height: 40px; }
+    .beb img, .beb .sem { height: 74px; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div id="marca">LiveFood Garçom</div>
+    <div id="bal-sit" hidden><i></i><span></span></div>
+  </header>
+  <main>
+    <section class="tela meio on" id="t-carga"><h1>Abrindo…</h1><p id="carga-m">Aguarde um instante.</p></section>
+
+    <section class="tela meio" id="t-ligar">
+      <h1>Ligar à sua loja</h1>
+      <p>No painel, abra Configurações, Aplicativos, Garçom. Passe o leitor no QR da tela ou copie o link e cole aqui.</p>
+      <input id="ligar-link" type="text" placeholder="Cole o link do garçom" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button type="button" class="sec" id="ligar-ok">Ligar</button>
+    </section>
+
+    <section class="tela meio" id="t-inicio">
+      <div class="cartao-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="#1C1C1E"><path d="M2 5h2v14H2zM5 5h1v14H5zM7 5h3v14H7zM11 5h1v14h-1zM13 5h2v14h-2zM16 5h1v14h-1zM18 5h1v14h-1zM20 5h2v14h-2z"/></svg></div>
+      <h1>Bipe a comanda</h1>
+      <p id="ini-m">Passe o cartão no leitor para começar.</p>
+      <button type="button" class="sec" id="digitar">Digitar o número</button>
+    </section>
+
+    <section class="tela" id="t-pedido">
+      <div id="esq"><h2>Bebidas</h2><div id="grade"></div><p id="vazio" hidden></p></div>
+      <aside id="dir">
+        <div id="com-topo"><h3 id="com-n">Comanda</h3><div id="ja"></div></div>
+        <div id="corpo">
+          <div id="prato" hidden></div>
+          <div id="itens"></div>
+        </div>
+        <div id="pe">
+          <div id="tot"><span>Total agora</span><b id="tot-v">R$ 0,00</b></div>
+          <button type="button" id="lancar" disabled>Lançar na comanda</button>
+          <button type="button" id="cancelar">Cancelar</button>
+        </div>
+      </aside>
+    </section>
+
+    <section class="tela meio" id="t-fim">
+      <div id="fim-ok">✓</div>
+      <h1 id="fim-t">Lançado</h1>
+      <p id="fim-m"></p>
+    </section>
+  </main>
+</div>
+
+<div class="janela" id="teclado" hidden><div class="caixa">
+  <h3>Número do cartão</h3><div id="tc-visor"></div>
+  <div id="tc-teclas"></div>
+</div></div>
+<div id="toast" role="alert" hidden></div>
+
+<script src="js/garcom.js"></script>
+</body>
+</html>
