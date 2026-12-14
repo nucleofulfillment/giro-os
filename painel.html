@@ -11101,6 +11101,7 @@ function impEscolha(){
     +op('atendimento','🖥️','Caixa','Para o computador do balcão: um ícone só. Lança e imprime os pedidos mesmo se a internet cair, e as impressoras são configuradas dentro dele.')
     +op('balanca','⚖️','Balança','Para o computador ao lado da balança do buffet por quilo: mostra o peso e o valor na tela e imprime a comanda do cliente.')
     +op('garcom','🧾','Garçom (balança com comanda)','Para o garçom que pesa o prato e lança a bebida, em Windows ou Android: bipa a comanda, toca nas bebidas e pronto.')
+    +op('autocaixa','💰','Autoatendimento (comandas)','Tela em pé para o cliente pagar sozinho, em Windows ou Android: bipa uma ou várias comandas, escolhe a forma e paga na maquininha ou no Pix.')
     +op('totem','📱','Totem','App do autoatendimento por toque, para Windows ou Android: guarda a tela e as fotos no aparelho e abre mesmo com a internet ruim.')
     +op('pinpad','💳','Pinpad (cartão no totem/caixa)','Para o computador onde o pinpad da Multiplus está ligado: baixa o agente já com os dados da sua loja, para o totem e o caixa cobrarem no cartão.')
     +op('suporte','📞','Suporte remoto','Para a equipe do LiveFood ajudar à distância: acessamos a tela deste computador para resolver um problema, sempre com um aviso na tela.');
@@ -11311,7 +11312,40 @@ function impGarcomInstalar(){
   var ir=function(){ if(IMP_D&&BAL_D) impBaixar(IMP_D.cli,IMP_D.chave,'garcom',BAL_D.chave); };
   if(IMP_D) ir(); else if(IMP_P) IMP_P.then(ir,function(){ aviso('Não consegui montar o instalador. Tente de novo.'); });
 }
+/* (AUTOCAIXA) autoatendimento das comandas de cartão: totem/autocaixa.html, mesma chave do totem. */
+var AC_APK='https://github.com/nucleofulfillment/giro-os/releases/download/maquininha-teste/livefood-autoatendimento.apk', AC_D=null;
+function impAutoLink(){ return 'https://livefood.tec.br/totem/autocaixa.html?loja='+encodeURIComponent(AC_D.cli)+'&k='+encodeURIComponent(AC_D.chave); }
+function impAuto(){
+  var volta='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button>';
+  el('cd-imp-corpo').innerHTML=volta+'<div style="font-size:13px;color:var(--muted)">Carregando…</div>';
+  fetch(DELTADIS_API+'/painel/live-config',{headers:cdHdr()}).then(function(r){return r.json();}).then(function(d){
+    if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Só o dono da loja pode baixar o autoatendimento.');
+    AC_D=d; impAutoVer(/Android/i.test(navigator.userAgent)?'and':'win');
+  }).catch(function(e){ el('cd-imp-corpo').innerHTML=volta+'<div style="color:var(--red);font-size:13px">'+esc(e.message||'Não carregou')+'</div>'; });
+}
+function impAutoVer(so){
+  var win=so==='win', link=impAutoLink();
+  var aba=function(q,t){ return '<button type="button" class="btn '+(so===q?'pri':'sec')+'" onclick="impAutoVer(\''+q+'\')" style="flex:1">'+t+'</button>'; };
+  var passos=win?['Abra este painel <b>no computador do autoatendimento</b> (Windows 10 ou 11, com Google Chrome ou Edge), com a tela <b>em pé</b> e o leitor de cartão ligado.','Clique em <b>Baixar Autoatendimento</b> e abra o arquivo <b>uma vez</b>. Se o Windows avisar, clique em <b>Mais informações → Executar assim mesmo</b>.','Aparece o ícone <b>Autoatendimento LiveFood</b> na área de trabalho: abre em tela cheia e liga junto com o computador. Para sair, <b>Alt + F4</b>.']
+    :['Neste aparelho Android, toque em <b>Baixar o app</b> e instale. Se o Android pedir, permita <b>instalar apps desta fonte</b>.','Abra o <b>LiveFood Autoatendimento</b> e ligue à loja: passe o leitor no QR abaixo ou copie o link e cole no app.','Para o cliente não sair da tela, ligue a <b>fixação de tela</b> nas configurações de segurança do Android.'];
+  el('cd-imp-corpo').innerHTML='<button type="button" class="btn sec" onclick="impEscolha()" style="margin-bottom:14px">‹ Voltar</button>'
+    +'<div style="font-size:16px;font-weight:800;margin-bottom:10px">LiveFood Autoatendimento</div>'
+    +'<div style="display:flex;gap:8px;margin-bottom:14px">'+aba('win','Windows')+aba('and','Android')+'</div>'
+    +'<ol style="margin:0 0 14px 18px;padding:0;font-size:13px;line-height:1.6;color:var(--muted2)">'+passos.map(function(x){ return '<li>'+x+'</li>'; }).join('')+'</ol>'
+    +(win?'<button type="button" class="btn pri wide" id="imp-ac-baixar" onclick="impAutoInstalar()">Baixar Autoatendimento</button>'
+      :'<a class="btn pri wide" id="imp-ac-apk" href="'+AC_APK+'" style="text-decoration:none;display:block;text-align:center">Baixar o app</a>'
+      +'<div id="imp-ac-qr" style="text-align:center;margin:14px 0 8px;min-height:40px"></div>'
+      +'<div style="display:flex;gap:8px"><input class="inp" id="imp-ac-link" readonly value="'+esc(link)+'" style="flex:1;min-width:0;margin:0" onclick="this.select()"><button type="button" class="btn sec" onclick="impTotemCopiar(\'imp-ac-link\')">Copiar</button></div>')
+    +'<p style="font-size:12.5px;line-height:1.5;color:var(--muted2);margin:12px 0 0">O cartão é cobrado na maquininha ligada ao LiveFood (PinPDV ou Payer): vale a cadastrada como <b>totem</b>, ou a primeira. O Pix sai na própria tela quando a loja tem o Pix do cardápio. Os cartões de comanda são gerados em <b>Mesas → Comandas (cartões)</b>.</p>'
+    +'<p style="font-size:11.5px;line-height:1.5;color:var(--muted);margin:12px 0 0">O link e o instalador levam a chave da loja: não envie para outras pessoas.</p>';
+  if(!win) mzQrLib(function(){ var q=el('imp-ac-qr'); if(q) q.innerHTML='<img alt="QR para ligar o app à loja" src="'+mzQrData(impAutoLink())+'" style="width:190px;height:190px;background:#fff;padding:8px;border-radius:10px">'; });
+}
+function impAutoInstalar(){
+  var txt=impTotemBat(impAutoLink()).split('C:\\LiveFoodTotem').join('C:\\LiveFoodAutocaixa').split('Totem LiveFood.lnk').join('Autoatendimento LiveFood.lnk').split('LiveFood Totem - instalando').join('LiveFood Autoatendimento - instalando').split('LIVEFOOD TOTEM').join('LIVEFOOD AUTOATENDIMENTO').split('O totem vai abrir').join('O autoatendimento vai abrir');
+  var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([txt],{type:'application/octet-stream'})); a.download='instalar-autoatendimento-livefood.bat'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },30000);
+}
 function impVer(q){
+  if(q==='autocaixa'){ impAuto(); return; }
   if(q==='garcom'){ impGarcom(); return; }
   if(q==='balanca'){ impBalanca(); return; }
   if(q==='totem'){ impTotem(); return; }

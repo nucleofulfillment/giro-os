@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>LiveFood Autoatendimento</title>
+<!-- Autoatendimento das comandas de cartão, em tela em pé: o cliente bipa, paga e a comanda fecha.
+     Abre pelo link do painel (Configurações > Aplicativos > Autoatendimento): autocaixa.html?loja=<código>&k=<chave> -->
+<meta name="theme-color" content="#FF5A00">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /* --u vale 1/100 da largura numa tela 9:16; em outra proporção, o que couber */
+  :root { --u: min(1vw, .5625vh); --bg: #F4F4F5; --s3: #F3F3F5; --s4: #E8E8EB; --b2: #DFDFE4; --tx: #1C1C1E; --mu: #8E8E93; --mu2: #5E5E66; --pri: #FF5A00; --ok: #16A34A; --f: 'Manrope', system-ui, sans-serif; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--tx); font-family: var(--f); user-select: none; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; padding: 0; touch-action: manipulation; }
+  button:disabled { cursor: default; opacity: .45; }
+  [hidden] { display: none !important; }
+
+  #app { display: flex; flex-direction: column; height: 100%; max-width: calc(var(--u) * 100); margin: 0 auto; background: var(--bg); }
+  header { flex: none; height: calc(var(--u) * 14); background: #fff; border-bottom: 1px solid var(--b2); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: calc(var(--u) * 4.2); position: relative; }
+  header img { max-height: calc(var(--u) * 10); max-width: 60%; }
+  #teste { position: absolute; right: calc(var(--u) * 3); background: #FEF3C7; color: #92400E; border-radius: 99px; padding: calc(var(--u) * .8) calc(var(--u) * 2); font-size: calc(var(--u) * 2.2); }
+  main { flex: 1; min-height: 0; position: relative; }
+  .tela { position: absolute; inset: 0; display: none; flex-direction: column; }
+  .tela.on { display: flex; }
+  .meio { align-items: center; justify-content: center; text-align: center; padding: calc(var(--u) * 6); overflow: auto; }
+  h1 { margin: 0; font-size: calc(var(--u) * 8); line-height: 1.12; font-weight: 800; letter-spacing: -.5px; }
+  p.sub { margin: calc(var(--u) * 2.4) 0 0; font-size: calc(var(--u) * 3.6); color: var(--mu2); font-weight: 600; line-height: 1.4; }
+  .cartao-ico { width: calc(var(--u) * 46); height: calc(var(--u) * 30); border-radius: calc(var(--u) * 4); border: calc(var(--u) * 1.2) solid var(--pri); background: #fff; display: grid; place-items: center; margin-bottom: calc(var(--u) * 7); animation: pulsa 1.8s ease-in-out infinite; }
+  .cartao-ico svg { width: 62%; height: 62%; }
+  @keyframes pulsa { 50% { transform: scale(1.06); } }
+
+  .grande { width: 100%; min-height: calc(var(--u) * 15); border-radius: calc(var(--u) * 4); background: var(--pri); color: #fff; font-size: calc(var(--u) * 4.6); font-weight: 800; padding: calc(var(--u) * 2) calc(var(--u) * 4); }
+  .contorno { width: 100%; min-height: calc(var(--u) * 13); border-radius: calc(var(--u) * 4); border: calc(var(--u) * .35) solid var(--b2); background: #fff; font-size: calc(var(--u) * 3.8); font-weight: 800; padding: calc(var(--u) * 2); }
+  .laranja { border: calc(var(--u) * .7) solid var(--pri); color: var(--pri); }
+  .pilha { width: 100%; display: flex; flex-direction: column; gap: calc(var(--u) * 2.4); }
+
+  .rola { flex: 1; min-height: 0; overflow-y: auto; padding: calc(var(--u) * 4) calc(var(--u) * 5); }
+  .pe { flex: none; background: #fff; border-top: 1px solid var(--b2); padding: calc(var(--u) * 3) calc(var(--u) * 5) calc(var(--u) * 4); }
+  h2 { margin: 0 0 calc(var(--u) * 3); font-size: calc(var(--u) * 5.6); font-weight: 800; }
+  .com { background: #fff; border-radius: calc(var(--u) * 3.6); padding: calc(var(--u) * 2.6) calc(var(--u) * 3.6); margin-bottom: calc(var(--u) * 2.4); }
+  .com .topo { display: flex; align-items: center; gap: calc(var(--u) * 2); font-weight: 800; font-size: calc(var(--u) * 4.2); }
+  .com .topo b { margin-left: auto; }
+  .com .x { width: calc(var(--u) * 9); height: calc(var(--u) * 9); border-radius: 50%; background: var(--s3); font-size: calc(var(--u) * 3.6); font-weight: 800; }
+  .lin { display: flex; gap: calc(var(--u) * 2); padding: calc(var(--u) * 1.4) 0; border-top: 1px solid var(--s4); font-size: calc(var(--u) * 3.2); font-weight: 600; margin-top: calc(var(--u) * 1.4); }
+  .lin span:first-child { flex: none; font-weight: 800; } .lin span:nth-child(2) { flex: 1; min-width: 0; } .lin span:last-child { flex: none; }
+  .total { display: flex; justify-content: space-between; align-items: baseline; font-weight: 800; font-size: calc(var(--u) * 4.4); margin-bottom: calc(var(--u) * 3); }
+  .total b { font-size: calc(var(--u) * 9); }
+
+  /* formas de pagamento: grandes, no centro */
+  #formas { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--u) * 24), 1fr)); gap: calc(var(--u) * 2.4); }
+  #formas button { height: calc(var(--u) * 24); border-radius: calc(var(--u) * 4); background: #fff; border: calc(var(--u) * .5) solid var(--b2); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: calc(var(--u) * 1.6); font-weight: 800; font-size: calc(var(--u) * 4); }
+  #formas button svg { width: calc(var(--u) * 9); height: calc(var(--u) * 9); color: var(--pri); }
+  #formas button:active { border-color: var(--pri); background: #FFF4EE; }
+  .baixo { display: flex; gap: calc(var(--u) * 2.4); margin-top: calc(var(--u) * 2.4); }
+  .baixo button { flex: 1; min-height: calc(var(--u) * 10); font-size: calc(var(--u) * 3.2); }
+
+  #pix-qr { width: calc(var(--u) * 62); height: calc(var(--u) * 62); background: #fff; border-radius: calc(var(--u) * 3); padding: calc(var(--u) * 2); margin-top: calc(var(--u) * 4); }
+  .roda { width: calc(var(--u) * 16); height: calc(var(--u) * 16); border: calc(var(--u) * 1.6) solid var(--s4); border-top-color: var(--pri); border-radius: 50%; animation: gira 1s linear infinite; margin-bottom: calc(var(--u) * 6); }
+  @keyframes gira { to { transform: rotate(360deg); } }
+  .selo { width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: 50%; background: var(--ok); color: #fff; font-size: calc(var(--u) * 15); display: grid; place-items: center; margin-bottom: calc(var(--u) * 6); }
+  .selo.alerta { background: #F59E0B; }
+
+  /* janelas: pergunta, CPF e número do cartão */
+  .janela { position: fixed; inset: 0; background: rgba(0, 0, 0, .5); display: flex; align-items: flex-end; justify-content: center; z-index: 8; }
+  .folha { background: #fff; width: calc(var(--u) * 100); max-height: 96%; overflow: auto; border-radius: calc(var(--u) * 6) calc(var(--u) * 6) 0 0; padding: calc(var(--u) * 6) calc(var(--u) * 6) calc(var(--u) * 5); position: relative; text-align: center; }
+  .fecha { position: absolute; top: calc(var(--u) * 3); right: calc(var(--u) * 3); width: calc(var(--u) * 10); height: calc(var(--u) * 10); border-radius: 50%; background: var(--s3); font-size: calc(var(--u) * 4); }
+  .visor { margin: calc(var(--u) * 3) 0; height: calc(var(--u) * 12); border-radius: calc(var(--u) * 3); background: var(--s3); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: calc(var(--u) * 5.6); white-space: nowrap; }
+  .visor:empty::before { content: 'Toque nos números'; color: var(--mu); font-size: calc(var(--u) * 4); }
+  .teclas { display: grid; grid-template-columns: repeat(3, 1fr); gap: calc(var(--u) * 1.6); max-width: calc(var(--u) * 66); margin: 0 auto calc(var(--u) * 3); }
+  .teclas button { height: calc(var(--u) * 11); border-radius: calc(var(--u) * 2.6); background: var(--s3); font-size: calc(var(--u) * 4.8); font-weight: 800; }
+  .teclas button.menor { font-size: calc(var(--u) * 3); color: var(--mu2); }
+
+  #toast { position: fixed; left: 50%; top: calc(var(--u) * 17); transform: translateX(-50%); width: max-content; max-width: 92%; background: var(--tx); color: #fff; font-weight: 700; font-size: calc(var(--u) * 3.4); padding: calc(var(--u) * 2.4) calc(var(--u) * 4); border-radius: calc(var(--u) * 3); z-index: 9; text-align: center; }
+  #t-ligar input { width: 100%; height: calc(var(--u) * 13); border-radius: calc(var(--u) * 3); border: 3px solid var(--b2); padding: 0 calc(var(--u) * 3); font-size: calc(var(--u) * 3.4); margin: calc(var(--u) * 5) 0 calc(var(--u) * 3); user-select: text; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header><div id="marca">LiveFood</div><span id="teste" hidden>TESTE</span></header>
+  <main>
+    <section class="tela meio on" id="t-carga"><h1>Abrindo…</h1><p class="sub" id="carga-m">Aguarde um instante.</p></section>
+
+    <section class="tela meio" id="t-ligar">
+      <h1>Ligar à sua loja</h1>
+      <p class="sub">No painel, abra Configurações, Aplicativos, Autoatendimento. Passe o leitor no QR da tela ou copie o link e cole aqui.</p>
+      <input id="ligar-link" type="text" placeholder="Cole o link" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button type="button" class="grande" id="ligar-ok">Ligar</button>
+    </section>
+
+    <section class="tela meio" id="t-inicio">
+      <div class="cartao-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="#1C1C1E"><path d="M2 5h2v14H2zM5 5h1v14H5zM7 5h3v14H7zM11 5h1v14h-1zM13 5h2v14h-2zM16 5h1v14h-1zM18 5h1v14h-1zM20 5h2v14h-2z"/></svg></div>
+      <h1>Bipe sua comanda</h1>
+      <p class="sub">Passe o cartão no leitor para pagar.</p>
+      <div style="margin-top:calc(var(--u) * 8);width:70%"><button type="button" class="contorno" id="digitar">Digitar o número</button></div>
+    </section>
+
+    <section class="tela" id="t-juntar">
+      <div class="rola"><h2>Passe a próxima comanda</h2><div id="juntar-lista"></div></div>
+      <div class="pe">
+        <div class="total"><span>Total</span><b id="juntar-total"></b></div>
+        <div class="pilha">
+          <button type="button" class="grande" id="juntar-ok">Pronto, são essas</button>
+          <div class="baixo" style="margin:0"><button type="button" class="contorno" id="juntar-digitar">Digitar o número</button><button type="button" class="contorno" id="juntar-sair">Cancelar</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="tela" id="t-conta">
+      <div class="rola"><h2 id="conta-t">Sua conta</h2><div id="conta-lista"></div></div>
+      <div class="pe">
+        <div class="total"><span>Total</span><b id="conta-total"></b></div>
+        <div id="formas"></div>
+        <p class="sub" id="sem-forma" hidden>Pague no caixa: esta loja ainda não ligou o pagamento aqui.</p>
+        <div class="baixo"><button type="button" class="contorno" id="conta-mais">+ Outra comanda</button><button type="button" class="contorno" id="conta-sair">Cancelar</button></div>
+      </div>
+    </section>
+
+    <section class="tela meio" id="t-pagando">
+      <div class="roda" id="pg-roda"></div>
+      <h1 id="pg-t">Pague na maquininha</h1>
+      <p class="sub" id="pg-m"></p>
+      <img id="pix-qr" alt="QR Code do Pix" hidden>
+      <div style="margin-top:calc(var(--u) * 7);width:80%"><button type="button" class="contorno" id="pg-cancelar">Cancelar pagamento</button></div>
+    </section>
+
+    <section class="tela meio" id="t-fim">
+      <div class="selo" id="fim-selo">✓</div>
+      <h1 id="fim-t"></h1>
+      <p class="sub" id="fim-m"></p>
+      <div style="margin-top:calc(var(--u) * 8);width:80%"><button type="button" class="grande" id="fim-ok">Concluir</button></div>
+    </section>
+  </main>
+</div>
+
+<div class="janela" id="j-mais" hidden><div class="folha">
+  <h1>Tem mais de uma comanda?</h1>
+  <p class="sub" id="mais-m"></p>
+  <div class="pilha" style="margin-top:calc(var(--u) * 6)">
+    <button type="button" class="grande" id="mais-nao">Não, só esta</button>
+    <button type="button" class="contorno laranja" id="mais-sim">Sim, vou passar as outras</button>
+  </div>
+</div></div>
+
+<div class="janela" id="j-doc" hidden><div class="folha">
+  <button type="button" class="fecha" id="doc-x" aria-label="Voltar">✕</button>
+  <h2 style="margin-bottom:0">CPF ou CNPJ na nota?</h2>
+  <p class="sub">Digite o número, ou siga sem ele.</p>
+  <div class="visor" id="doc-visor" aria-live="polite"></div>
+  <div class="teclas" id="doc-teclas"></div>
+  <div class="pilha">
+    <button type="button" class="contorno" id="doc-ok" disabled>Colocar na nota</button>
+    <button type="button" class="contorno laranja" id="doc-sem" style="min-height:calc(var(--u) * 15);font-size:calc(var(--u) * 4.6)">Continuar sem CPF na nota</button>
+  </div>
+</div></div>
+
+<div class="janela" id="j-num" hidden><div class="folha">
+  <h2>Número do cartão</h2>
+  <div class="visor" id="num-visor"></div>
+  <div class="teclas" id="num-teclas"></div>
+</div></div>
+
+<div id="toast" role="alert" hidden></div>
+<script src="js/autocaixa.js"></script>
+</body>
+</html>

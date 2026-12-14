@@ -43,3 +43,4 @@ dependencyResolutionManagement {
 rootProject.name = "LiveFoodPOS"
 include(":app")
 include(":garcom")
+include(":autocaixa")
