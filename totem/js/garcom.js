@@ -140,7 +140,8 @@
     const escreve = (t) => document.querySelectorAll('.ja').forEach((el) => { el.textContent = t; }); escreve('');
     try {
       const d = await buscar(API + '/live/balanca-comanda?loja=' + encodeURIComponent(LIGA.loja) + '&k=' + encodeURIComponent(LIGA.k) + '&cartao=' + n, null, 8000);
-      if (d && d.ok && E.card === n) escreve(d.total > 0 ? 'Já tem na comanda: ' + real(d.total) : 'Comanda vazia');
+      const tem = d && d.ok ? r2(d.total + pendente(n)) : 0;
+      if (d && d.ok && E.card === n) escreve(tem > 0 ? 'Já tem na comanda: ' + real(tem) : 'Comanda vazia');
     } catch (e) { /* sem a informação, segue */ }
   }
   function zera() { E.beb = {}; E.fixo = 0; E.env = ''; E.modo = ''; E.card = 0; marcaPrato = ''; marcaPeso = ''; }
@@ -162,27 +163,55 @@
     if (q) E.beb[id] = q; else delete E.beb[id];
     E.mexeu = Date.now(); E.env = ''; pinta(); return true;
   }
-  async function lanca() {
-    if (E.enviando || (E.tela !== 'pedido' && E.tela !== 'peso') || pesando()) return;
+  // ----- lançamento instantâneo: a tela libera na hora e o envio segue por trás -----
+  // O que ainda não chegou ao servidor fica guardado no aparelho (sobrevive a fechar o app). O "env" impede lançar duas vezes.
+  const ESPERA_MAX = 5 * 60000;   // passou disso sem enviar, para e pergunta: o cartão já pode estar com outro cliente
+  let FILA = ler('lf-garcom-fila') || [], mandando = false, filaT = 0;
+  const guardaFila = () => gravar('lf-garcom-fila', FILA);
+  const falhou = () => FILA.find((x) => x.erro);
+  const pendente = (n) => FILA.reduce((t, x) => t + (x.n === n && !x.erro ? x.valor : 0), 0);
+  function pintaFila() {
+    const esperando = FILA.filter((x) => !x.erro), lentos = esperando.filter((x) => x.tentou), el = $('#fila');
+    el.hidden = !lentos.length;
+    el.textContent = lentos.length ? 'Sem internet: ' + (lentos.length > 1 ? lentos.length + ' lançamentos ainda não entraram' : 'a comanda ' + lentos[0].n + ' ainda não entrou') + ' no caixa' : '';
+    const f = falhou(); $('#falha').hidden = !f;
+    if (f) { $('#falha-t').textContent = 'A comanda ' + f.n + ' NÃO foi lançada'; $('#falha-m').textContent = f.erro + ' Valor: ' + real(f.valor) + (f.resumo ? ' (' + f.resumo + ')' : '') + '.'; $('#falha-de').hidden = !f.repete; }
+  }
+  async function envia() {
+    if (mandando) return;
+    mandando = true; clearTimeout(filaT);
+    let x;
+    while ((x = FILA.find((y) => !y.erro))) {
+      if (Date.now() - x.desde > ESPERA_MAX) { x.erro = 'Ficou sem internet por muito tempo.'; x.repete = true; guardaFila(); bip(220); continue; }
+      pintaFila();
+      let d = null, http = 0;
+      const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 20000);
+      try {
+        const r = await fetch(API + '/live/balanca-pedido', { method: 'POST', cache: 'no-store', signal: ctrl.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(x.corpo) });
+        http = r.status; d = await r.json();
+      } catch (e) { /* sem internet */ } finally { clearTimeout(t); }
+      if (d && d.ok && d.cartao) FILA = FILA.filter((y) => y !== x);
+      else if (d && ((http >= 400 && http < 500) || d.ok)) { x.erro = d.ok ? 'O servidor não aceita a tela do garçom.' : (d.mensagem || 'O servidor recusou.'); x.repete = false; bip(220); }
+      else { if (!x.tentou) bip(220); x.tentou = true; guardaFila(); break; }   // sem internet ou servidor fora: tenta de novo já já
+      guardaFila();
+    }
+    mandando = false; pintaFila();
+    if (FILA.some((y) => !y.erro)) filaT = setTimeout(envia, 3000);
+  }
+  function lanca() {
+    if ((E.tela !== 'pedido' && E.tela !== 'peso') || pesando()) return;
     const bebidas = Object.keys(E.beb).map((id) => ({ p: id, qty: E.beb[id] }));
     if (!E.fixo && !bebidas.length) return;
-    E.env = E.env || 'gc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);   // repetir o envio não duplica
-    E.enviando = true; pinta();
-    const n = E.card, comPrato = !!E.fixo;
-    try {
-      const d = await buscar(API + '/live/balanca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ loja: LIGA.loja, k: LIGA.k, garcom: 1, cartao: n, kg: comPrato ? E.fixo : 0, soBebida: comPrato ? undefined : 1, modo: comPrato && MODOS.length ? modo().id : undefined, bebidas, env: E.env }) }, 25000);
-      if (!d || !d.ok) throw new Error((d && d.mensagem) || 'Não consegui lançar.');
-      if (!d.cartao) throw new Error('O servidor ainda não aceita a tela do garçom. Publique o Worker 507.');
-      E.enviando = false; if (comPrato) E.travado = true;
-      $('#fim-t').textContent = 'Lançado na comanda ' + n;
-      $('#fim-m').textContent = d.totalComanda != null ? 'Total na comanda: ' + real(d.totalComanda) : '';
-      zera(); tela('fim'); bip(1175);
-    } catch (e) {
-      E.enviando = false; bip(220);
-      aviso(e && e.name !== 'AbortError' && e.name !== 'TypeError' && e.message ? e.message : 'Sem internet. Toque em Lançar de novo.');
-      pinta();
-    }
+    const n = E.card, comPrato = !!E.fixo, valor = r2((comPrato ? valorDe(liquido(E.fixo)) : 0) + totalBeb());
+    const env = 'gc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const resumo = [comPrato ? kgTxt(liquido(E.fixo)) + ' kg' : ''].concat(Object.keys(E.beb).map((id) => { const p = BEBIDAS.find((b) => b.id === id); return E.beb[id] + 'x ' + (p ? p.nome : 'bebida'); })).filter(Boolean).join(', ');
+    FILA.push({ n, valor, resumo, desde: Date.now(), corpo: { loja: LIGA.loja, k: LIGA.k, garcom: 1, cartao: n, kg: comPrato ? E.fixo : 0, soBebida: comPrato ? undefined : 1, modo: comPrato && MODOS.length ? modo().id : undefined, bebidas, env } });
+    guardaFila();
+    if (comPrato) E.travado = true;
+    $('#fim-t').textContent = 'Lançado na comanda ' + n;
+    $('#fim-m').textContent = real(valor);
+    zera(); tela('fim'); bip(1175);
+    envia();
   }
   function bipou(cod) {
     const txt = String(cod || '').trim(), m = CARTAO.exec(txt);
@@ -221,7 +250,7 @@
       if (atendendo && !E.enviando && !E.travado && E.online && parado && E.kg >= NA_BALANCA && liquido(E.kg) * 1000 >= (BALCFG.minG || 0) && (!E.fixo || Math.abs(E.kg - E.fixo) >= 0.005)) { E.fixo = E.kg; E.env = ''; E.mexeu = Date.now(); bip(660); }
       // comanda aberta e esquecida, sem nada escolhido: volta para o início
       if (atendendo && !E.enviando && !E.fixo && !Object.keys(E.beb).length && E.kg < NA_BALANCA && Date.now() - E.mexeu > 60000) cancela();
-      if (E.tela === 'fim' && Date.now() - E.mexeu > 2500) tela('inicio');
+      if (E.tela === 'fim' && Date.now() - E.mexeu > 1500) tela('inicio');
     }
     const s = $('#bal-sit'); s.hidden = NO_ANDROID_APP || !BALCFG; s.className = E.online ? 'ok' : E.msgBal ? 'erro' : '';
     s.querySelector('span').textContent = E.online ? 'Balança: ' + kgTxt(E.kg) + ' kg' : E.msgBal || 'Sem balança';
@@ -237,6 +266,8 @@
     else if (b.dataset.modo !== undefined) { E.modo = b.dataset.modo; E.env = ''; pinta(); }
     else if (b.id === 'prato-x') { E.fixo = 0; E.travado = true; E.env = ''; pinta(); }
     else if (b.id === 'lancar' || b.id === 'ps-nao') lanca();
+    else if (b.id === 'falha-ok') { FILA = FILA.filter((x) => x !== falhou()); guardaFila(); pintaFila(); }
+    else if (b.id === 'falha-de') { const f = falhou(); if (f) { delete f.erro; delete f.tentou; f.desde = Date.now(); guardaFila(); pintaFila(); envia(); } }
     else if (b.id === 'ps-sim' || b.id === 'ps-sobeb') bebidas();
     else if (b.id === 'cancelar' || b.id === 'ps-cancelar') cancela();
     else if (b.id === 'digitar') { dig = ''; $('#tc-visor').textContent = ''; $('#teclado').hidden = false; }
@@ -274,7 +305,7 @@
       $('#carga-m').textContent = (e && e.name === 'Error' && e.message) || 'Sem internet. Vou tentar de novo.'; setTimeout(comeca, 8000); return;
     }
     if (!BALCFG.ativo) { $('#carga-m').textContent = 'A balança está desligada. Ligue no painel, no menu Balança.'; setTimeout(comeca, 20000); return; }
-    tela('inicio'); ciclo();
+    tela('inicio'); ciclo(); pintaFila(); envia();
     // preço do quilo muda com o horário, bebida nova no cardápio: confere a cada 2 minutos, com a tela parada
     setInterval(async () => { if (E.tela !== 'inicio') return; try { await carrega(); } catch (e) { /* tenta depois */ } }, 120000);
   })();
