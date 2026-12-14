@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 13;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 14;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -897,7 +897,7 @@ const BAL_AJUDANTE_TXT = [
   '  return $txt',
   '}',
   'function Test-Pai { if ($Pai -gt 0 -and -not (Get-Process -Id $Pai -ErrorAction SilentlyContinue)) { exit 0 } }',
-  '$n = 0',
+  '$n = 0; $mudo = 0',
   'while ($true) {',
   '  $p = $null',
   '  try {',
@@ -906,13 +906,14 @@ const BAL_AJUDANTE_TXT = [
   '    while ($true) {',
   '      $t = Get-Peso $p',
   '      if (-not $t) { $t = Get-Peso $p }',
+  "      if (-not $t) { $mudo++; if (-not $Uma -and $mudo -ge 8) { $mudo = 0; try { $p.Close() } catch {}; Start-Sleep -Milliseconds 500; $p.Open() } } else { $mudo = 0 }",
   "      if ($t -and $t -match '(-?)\\s*(\\d+[,.]\\d{3})\\s*kg') {",
   "        $sinal = $Matches[1]; $peso = $Matches[2].Replace(',', '.')",
   "        # com a tara gravada na balanca e o prato fora, o peso e negativo: o USE-P2 manda o preco e o total 0,00",
   "        if ($t -match 'kg[^\\d]*(\\d+[,.]\\d{2})[^\\d]*N1[^\\d]*(\\d+[,.]\\d{2})' -and [double]$Matches[1].Replace(',', '.') -gt 0 -and [double]$Matches[2].Replace(',', '.') -eq 0) { $sinal = '-' }",
   "        $preco = ''; if ($t -match 'kg[^\\d]*(\\d+[,.]\\d{2})') { $preco = $Matches[1].Replace(',', '.') }",
   "        [Console]::Out.WriteLine('P ' + $sinal + $peso + ' ' + $preco)",
-  "      } else { [Console]::Out.WriteLine('S') }",
+  "      } elseif ($t) { [Console]::Out.WriteLine('N ' + ($t -replace '\\s+', ' ').Trim()) } else { [Console]::Out.WriteLine('S') }",
   '      [Console]::Out.Flush()',
   '      if ($Uma) { $p.Close(); exit 0 }',
   '      $n++; if (($n % 8) -eq 0) { Test-Pai }',
@@ -939,6 +940,8 @@ function balIniciar(porta) {
     bal.proc = pr;
     readline.createInterface({ input: pr.stdout }).on('line', l => {
       if (l[0] === 'P') { const pt = l.slice(2).split(' '), v = parseFloat(pt[0]); if (isFinite(v)) { bal.kg = v; bal.preco = pt[1] ? parseFloat(pt[1]) : null; bal.quando = Date.now(); bal.hist.push(v); if (bal.hist.length > 4) bal.hist.shift(); bal.erro = ''; if (bal.mudoDesde) { const s = Math.round((Date.now() - bal.mudoDesde) / 1000); if (s >= 3) log('Balan\u00e7a em ' + bal.porta + ': voltou a responder depois de ' + s + ' s sem leitura'); bal.mudoDesde = 0; } } }
+      /* (ATEND-155) respondeu, mas sem peso legivel (com a tara gravada e o prato fora o visor fica negativo): a balanca esta viva e vazia */
+      else if (l[0] === 'N') { bal.kg = 0; bal.preco = null; bal.quando = Date.now(); bal.hist.push(0); if (bal.hist.length > 4) bal.hist.shift(); bal.erro = ''; bal.mudoDesde = 0; const bruto = l.slice(2, 82); if (bruto !== bal.bruto) { bal.bruto = bruto; if ((bal.brutos = (bal.brutos || 0) + 1) <= 20) log('Balan\u00e7a em ' + bal.porta + ': resposta sem peso: [' + bruto + ']'); } }
       else if (l[0] === 'S') { if (!bal.mudoDesde) bal.mudoDesde = Date.now(); }   /* (484) sem resposta nesta rodada: so conta como queda se durar */
       else if (l[0] === 'E') { const m = l.slice(2); if (m !== bal.erro) log('Balança em ' + bal.porta + ': ' + m); bal.erro = m; }
     });
@@ -957,6 +960,9 @@ function balEstado() {
   if (idade <= 5000) return { ok: true, kg: bal.kg, estavel: false, porta: bal.porta, preco: bal.preco, atrasado: 1 };
   if (/denied|negado|does not exist|n.o existe/i.test(bal.erro)) return { ok: false, erro: 'sem-resposta', porta: bal.porta, mensagem: 'A porta ' + bal.porta + ' n\u00e3o abriu (cabo solto ou outro programa usando).' };
   if (!bal.quando) return Date.now() - bal.inicio < 20000 ? { ok: false, erro: 'conectando', porta: bal.porta, mensagem: 'Conectando \u00e0 balan\u00e7a em ' + bal.porta + '\u2026' } : { ok: false, erro: 'sem-resposta', porta: bal.porta, mensagem: 'A balan\u00e7a n\u00e3o respondeu em ' + bal.porta + ' desde que o programa abriu. Confira se est\u00e1 ligada e o cabo USB encaixado.' };
+  /* (ATEND-155) porta aberta e balanca calada depois de ja ter pesado: e o prato fora com o visor negativo. Nao e defeito:
+     fica esperando o proximo prato (peso zero nao registra nada). So avisa se passar de 30 minutos ou se a porta der erro. */
+  if (!bal.erro && bal.proc && idade <= 30 * 60000) return { ok: true, kg: 0, estavel: false, porta: bal.porta, preco: null, mudo: 1 };
   const seg = Math.round(idade / 1000);
   return { ok: false, erro: 'sem-resposta', porta: bal.porta, mensagem: 'A balan\u00e7a parou de responder em ' + bal.porta + ' h\u00e1 ' + seg + ' s. Se ela est\u00e1 ligada e mostra o peso, aguarde alguns segundos ou tire e encaixe de novo o cabo USB.' };
 }
