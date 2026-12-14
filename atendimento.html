@@ -200,6 +200,7 @@ h2{margin:6px 0 10px;font-size:19px;font-weight:800}
 /* (250) copos e pagamento dividido */
 .cps{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}.cpb{min-width:46px;height:46px;padding:0 12px;border-radius:12px;border:1.5px solid var(--b2);background:var(--s1);font:inherit;font-weight:800;font-size:16px;color:inherit;cursor:pointer}.cpb.on{background:var(--pri);border-color:var(--pri);color:#fff}
 #cpsL.falta{color:var(--er)}#cpsL.falta+.cps .cpb{border-color:var(--er)}
+.cpr{justify-content:space-between;flex-wrap:nowrap;gap:6px}.cpr .cpb{flex:0 1 48px;min-width:0;height:48px;padding:0;border-radius:50%}
 .dvp{border:1.5px solid var(--b2);border-radius:14px;padding:10px;margin-top:10px;background:var(--s1)}.dvh{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:800;color:var(--mu2);margin-bottom:6px}.dvh button{border:0;background:var(--s3);border-radius:8px;width:30px;height:30px;font-weight:800;cursor:pointer}
 .dvf{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.dvf button{flex:1;min-width:70px;height:40px;border-radius:10px;border:1.5px solid var(--b2);background:#fff;font:inherit;font-weight:700;font-size:13.5px;color:inherit;cursor:pointer}.dvf button.on{background:var(--pri);border-color:var(--pri);color:#fff}
 .dvv{display:flex;gap:8px;align-items:center}.dvv .inp{margin:0;font-size:20px;font-weight:800}.dvtr{font-size:13px;color:var(--mu2);margin-top:6px}.dvtr .inp{font-size:15px;font-weight:700;padding:8px 10px;width:120px;display:inline-block;margin:0 6px}
@@ -2291,7 +2292,7 @@ function promoAtiva(p){ var d=p.desconto; if(!d||!(d.valor>0)) return null; var 
 function itemSheet(id){
   var p=(D.prods||[]).filter(function(x){ return x.id===id; })[0]; if(!p) return;
   if(ehBuffet(p)){ bfAbrir(null); return; }   /* (ATEND-75) o produto do buffet sempre abre a tela do valor */
-  IT={p:p,tam:(p.tamanhos&&p.tamanhos.length===1)?p.tamanhos[0].nome:'',sab:[],borda:'',adds:{},obs:'',qty:1,busca:'',borOk:1,opcOk:0,sabAck:0,pop:0,vtxt:'',livre:0,cop:p.pcopos?1:0,copMan:0}; itemPinta();
+  IT={p:p,tam:(p.tamanhos&&p.tamanhos.length===1)?p.tamanhos[0].nome:'',sab:[],borda:'',adds:{},obs:'',qty:1,busca:'',borOk:1,opcOk:0,sabAck:0,pop:0,vtxt:'',livre:0,cop:0}; itemPinta();
   if(semPreco(p)&&!temLivre(p)&&!(p.sabores||[]).length&&(p.tamanhos||[]).length<2) setTimeout(function(){ var v=$('itVal'); if(v){ try{ v.focus(); }catch(e){} } },80);
   else if(!stepsIt().length) foco('#itAddBtn');
 }
@@ -2330,8 +2331,8 @@ function itemPinta(){
   if(bordas.length){ h+=secHd('bor','Borda',''); if(liberado('bor')){ h+='<div class="opt'+(IT.borOk&&IT.borda===''?' on':'')+'" onclick="setBorda(\'\')"><span class="d">'+(IT.borOk&&IT.borda===''?'✓':'')+'</span><span class="n"><b>Sem borda recheada</b></span></div>'; bordas.forEach(function(a,i){ h+='<div class="opt'+(IT.borda===a.nome?' on':'')+'" onclick="setBorda('+i+',1)"><span class="d">'+(IT.borda===a.nome?'✓':'')+'</span><span class="n"><b>'+esc(a.nome)+'</b></span><span class="p">+ '+brl(a.preco)+'</span></div>'; }); } }
   if(outros.length){ h+=secHd('opc','Adicionais',''); if(liberado('opc')){ outros.forEach(function(a,i){ var on=IT.adds[a.nome]; h+='<div class="opt sq'+(on?' on':'')+'" onclick="setAdd('+i+')"><span class="d">'+(on?'✓':'')+'</span><span class="n"><b>'+esc(a.nome)+'</b></span><span class="p">+ '+brl(a.preco)+'</span></div>'; }); } }
   h+='<div id="sec-fim"'+(liberado('fim')?'':' class="lock"')+'>';
-  /* (ATEND-157) produto marcado no painel: a quantidade de copos é escolhida junto dos adicionais (acompanha a quantidade até o garçom mexer) */
-  if(p.pcopos) h+='<label class="l">🥤 Copos</label><div class="qt" style="margin-top:0"><button type="button" onclick="setCopos(-1)" aria-label="Menos um copo">−</button><span class="qn" id="itCop" style="display:flex;align-items:center;justify-content:center">'+IT.cop+'</span><button type="button" onclick="setCopos(1)" aria-label="Mais um copo">+</button></div>';
+  /* (ATEND-157) produto marcado no painel: os copos são escolhidos junto dos adicionais; começa sem nenhum, para não sair copo em todo pedido */
+  if(p.pcopos) h+='<label class="l">🥤 Copos <small style="font-weight:600;color:var(--mu2)">só se precisar</small></label><div class="cps cpr" id="itCop">'+itCopHtml()+'</div>';
   if(semBase()) h+=(temLivre(p)?lvBotao(p.livre,IT.livre,'itLivre()'):'')+'<label class="l" for="itVal">Valor deste item (R$)</label><input class="inp" id="itVal" inputmode="decimal" autocomplete="off" maxlength="10" placeholder="0,00" value="'+esc(IT.vtxt||'')+'" style="font-size:26px;font-weight:800;text-align:center" oninput="IT.vtxt=this.value;IT.livre=0;lvSolta();$(\'itErr\').textContent=\'\';itemTot()" onkeydown="if(event.key===\'Enter\'){ event.preventDefault(); itemAdd(); }"><p style="color:var(--mu2);font-size:12.5px;margin:6px 0 0">'+(temLivre(p)?'Valor de cada unidade.':'Este produto está sem preço no cadastro: digite o valor de cada unidade.')+'</p>';
   h+='<label class="l">Observação</label><input class="inp" value="'+esc(IT.obs)+'" maxlength="200" placeholder="Ex.: sem cebola" oninput="IT.obs=this.value">';
   if(p.pcopos) h+='<label class="l">Quantidade do item</label>';
@@ -2361,10 +2362,12 @@ function setAdd(i){ var os=itemOutros(); var n=os[i].nome; if(IT.adds[n]) delete
 /* (ATEND-83) quantidade livre (evento, encomenda): − e +, ou digitando o número. QMAX só segura erro de digitação */
 var QMAX=9999;
 function qtdLe(el){ var s=String(el.value||'').replace(/\D/g,'').slice(0,4), n=parseInt(s,10)||0; el.value=n?String(n):''; return Math.min(QMAX,n); }
-function setQtd(d){ IT.qty=Math.max(1,Math.min(QMAX,IT.qty+d)); $('qtv').value=IT.qty; coposSegue(); itemTot(); }
-function digQtd(el){ IT.qty=qtdLe(el); coposSegue(); itemTot(); }
-function coposSegue(){ if(!IT.p.pcopos||IT.copMan||!IT.qty) return; IT.cop=Math.min(99,IT.qty); var e=$('itCop'); if(e) e.textContent=IT.cop; }
-function setCopos(d){ IT.cop=Math.max(0,Math.min(99,IT.cop+d)); IT.copMan=1; $('itCop').textContent=IT.cop; }
+function setQtd(d){ IT.qty=Math.max(1,Math.min(QMAX,IT.qty+d)); $('qtv').value=IT.qty; itemTot(); }
+function digQtd(el){ IT.qty=qtdLe(el); itemTot(); }
+function itCopHtml(){ var h='', n; for(n=1;n<=5;n++) h+='<button type="button" class="cpb'+(IT.cop===n?' on':'')+'" onclick="setCopos('+n+')">'+n+'</button>'; return h+'<button type="button" class="cpb'+(IT.cop>5?' on':'')+'" onclick="maisCopos()" aria-label="Mais copos">'+(IT.cop>5?IT.cop:'+')+'</button>'; }
+/* tocar no número já marcado desmarca (sem copo) */
+function setCopos(n){ IT.cop=IT.cop===n?0:n; $('itCop').innerHTML=itCopHtml(); }
+function maisCopos(){ IT.cop=Math.min(99,Math.max(5,IT.cop)+1); $('itCop').innerHTML=itCopHtml(); }
 /* vai na observação do item: sai em destaque na comanda, em qualquer versão do programa de impressão */
 function itemObs(){ var o=IT.obs.trim(), c=IT.p.pcopos&&IT.cop>0?IT.cop+(IT.cop>1?' copos':' copo'):''; return [c,o].filter(Boolean).join(' - ').slice(0,200); }
 function pintaSab(){
