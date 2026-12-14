@@ -1272,7 +1272,7 @@ function comDet(i){ JTX=null; BD.trava=0;
   $('sh').className='cheia duo';
   if(TIRA){ $('shEx').style.display='block'; $('shEx').onclick=function(){ excAbre(k); }; }
   $('cdM').onclick=function(){ $('shB').scrollTop+=$('shB').clientHeight-80; };
-  $('shB').onscroll=cdMais; $('shB').scrollTop=y; setTimeout(cdMais,60); bdPinta();
+  $('shB').onscroll=cdMais; $('shB').scrollTop=y; setTimeout(cdMais,60); bdTela(c);
 }
 /* (ATEND-88; ATEND-107: também com um pedido só) conta inteira num papel só, itens iguais somados, valor de cada linha e total (exige Worker 439) */
 function ctBotao(c,q,extra){ return c&&c.pedidos&&c.pedidos.length?'<button class="bt s" type="button"'+(extra||'')+' onclick="ctImprimir('+q+',this)">🖨 Impressão Unificada</button>':''; }
@@ -2384,28 +2384,32 @@ function comCartaoFecha(n){
 }
 /* ══ (ATEND-146) LEITOR NA CONTA ABERTA: com a comanda (ou o fechamento dela) na tela, bipar um produto lança 1 unidade direto nela,
    sem abrir o cardápio e sem imprimir (é o produto do caixa, entregue na mão). Produto que pede escolha (tamanho, sabor, valor) abre o item para escolher. */
-var BD={fila:[],indo:false,trava:0,vis:[],espera:0,depois:''};
+var BD={fila:[],indo:false,trava:0,vis:[],espera:0,depois:'',tela:null};
 /* (ATEND-147/148) a quantidade soma na própria linha na hora do bipe; os bipes seguidos vão juntos num só envio, por trás.
    vis: o que já está na tela e ainda não voltou do servidor · fila: envios a fazer · depois: conta que o caixa mandou fechar enquanto salvava */
 function bdAlvo(){ if($('sh').style.display!=='flex'||BD.trava) return ''; var m=$('detMk')||$('fechaMk'); return m?m.getAttribute('data-k'):''; }
 function bdPend(){ var k=bdAlvo(); return !!k&&BD.vis.some(function(v){ return v.k===k; }); }
 function bdPreco(p){ var a=IT; IT={p:p,tam:'',sab:[],borda:'',adds:{},obs:'',qty:1,busca:'',borOk:1,opcOk:0,sabAck:0,pop:0}; var u=itemPreco(); IT=a; return u; }
-/* tira da lista provisória o que o servidor já devolveu dentro da conta (ou a conta que saiu) */
-function bdLimpa(){
-  BD.vis=BD.vis.filter(function(v){ if(!v.num) return true; var i=comIdx(v.k); if(i===-1) return false; return !(comAt(i).pedidos||[]).some(function(p){ return Number(p.num)===v.num; }); });
+/* (ATEND-152) o que está desenhado na tela: total e lançamentos (número + sequência). O item bipado só deixa de ser "nosso" quando a conta
+   redesenhada já traz o MESMO lançamento. Conferir só o número apagava o item na hora, porque o lançamento novo usa o número do pedido aberto. */
+function bdCod(num,sub){ return Number(num)+'.'+Math.max(1,Number(sub)||1); }
+function bdTela(c){
+  var t=BD.tela={k:comChave(c),total:c.total,tem:{}}; (c.pedidos||[]).forEach(function(p){ t.tem[bdCod(p.num,p.sub)]=1; });
+  BD.vis=BD.vis.filter(function(v){ return !(v.k===t.k&&v.num&&t.tem[v.num]); });
+  bdPinta();
 }
 function bdPinta(mexeu){
-  var k=bdAlvo(); if(!k) return; bdLimpa(); var i=comIdx(k); if(i===-1) return; var c=comAt(i), sh=$('sh');
+  var k=bdAlvo(); if(!k||!BD.tela||BD.tela.k!==k) return; var sh=$('sh');
   [].forEach.call(sh.querySelectorAll('.bdp'),function(e){ e.remove(); });
   var linha={}; [].forEach.call(sh.querySelectorAll('.cdi[data-s]'),function(e){ var u=Number(e.getAttribute('data-s').split('|').pop()), q=Number(e.getAttribute('data-q')); linha[e.getAttribute('data-s')]={e:e,u:u,q:q}; e.querySelector('.q').textContent=String(q).replace('.',',')+'×'; var v=e.querySelector('.v'); if(v) v.textContent=brl(u*q); });
   var soma=0, novas={}, ordem=[];
   BD.vis.forEach(function(v){ if(v.k!==k) return; soma+=v.unit*v.qty; var ch=v.nome+'|'+Number(v.unit).toFixed(2), l=linha[ch];
     if(l){ l.q=Math.round((l.q+v.qty)*1000)/1000; l.e.querySelector('.q').textContent=String(l.q).replace('.',',')+'×'; var b=l.e.querySelector('.v'); if(b) b.textContent=brl(l.u*l.q); if(mexeu===v.p) bdAcende(l.e); return; }
     if(!novas[ch]){ novas[ch]={v:v,q:0}; ordem.push(ch); } novas[ch].q+=v.qty; });
-  var tot=Math.round((c.total+soma)*100)/100;
+  var tot=Math.round((BD.tela.total+soma)*100)/100;
   var html=ordem.map(function(ch){ var n=novas[ch]; return '<div class="cdi bdp" data-p="'+esc(n.v.p)+'"><div class="tq"><b class="q">'+n.q+'×</b><div class="n"><b>'+esc(n.v.nome)+'</b></div><b class="v">'+brl(n.v.unit*n.q)+'</b></div></div>'; }).join('');
   if($('detMk')){
-    var cx=sh.querySelector('.cdl'); if(cx&&html){ cx.insertAdjacentHTML('beforeend',html); [].forEach.call(cx.querySelectorAll('.bdp'),function(e){ if(e.getAttribute('data-p')===mexeu) bdAcende(e); }); }
+    var cx=sh.querySelector('.cdl'); if(cx&&html){ var molde=cx.querySelector('.cdi[data-s]'); cx.insertAdjacentHTML('beforeend',html); [].forEach.call(cx.querySelectorAll('.bdp'),function(e){ if(molde) [].forEach.call(molde.querySelectorAll(':scope>.ri,:scope>.x'),function(bt){ var g=bt.cloneNode(true); g.removeAttribute('onclick'); g.disabled=true; g.style.visibility='hidden'; e.appendChild(g); }); if(e.getAttribute('data-p')===mexeu) bdAcende(e); }); }
     [].forEach.call(sh.querySelectorAll('.cdtot b,.cdf .tt b'),function(e){ e.textContent=brl(tot); });
     [].forEach.call(sh.querySelectorAll('.cdfc,.cdf .fc'),function(e){ if(/^(Fechar conta|Salvando)/.test(e.textContent)) e.textContent=BD.depois===k?'Salvando… já vai fechar':'Fechar conta · '+brl(tot); });
   } else {
@@ -2431,7 +2435,7 @@ function bdLe(cod){
   if(it){ it.qty+=1; it.v.qty+=1; }
   else { var v={k:k,p:p.id,nome:p.nome,qty:1,unit:bdPreco(p),num:0}; BD.vis.push(v); lote.itens.push({p:p.id,nome:p.nome,qty:1,v:v}); }
   bpSom(true); bdPinta(p.id); toast('+1 '+p.nome);
-  clearTimeout(BD.espera); BD.espera=setTimeout(bdEnvia,600);   /* junta os bipes seguidos num envio só */
+  clearTimeout(BD.espera); BD.espera=setTimeout(bdEnvia,400);   /* junta os bipes seguidos num envio só */
   return true;
 }
 function bdEnvia(){
@@ -2441,7 +2445,7 @@ function bdEnvia(){
     /* sem rede: tenta mais uma vez com o mesmo número de envio (o servidor não lança em dobro) */
     if(r&&!r.ok&&r._h===0&&!x.vez){ x.vez=1; setTimeout(function(){ BD.indo=false; BD.fila.unshift(x); bdEnvia(); },1500); return; }
     BD.indo=false; var meus=x.itens.map(function(i){ return i.v; });
-    if(r&&r.ok&&Number(r.num)){ meus.forEach(function(v){ v.num=Number(r.num); }); }
+    if(r&&r.ok&&Number(r.num)){ var cod=bdCod(r.num,r.sub); meus.forEach(function(v){ v.num=cod; }); }
     else { BD.vis=BD.vis.filter(function(v){ return meus.indexOf(v)<0; }); if(!(r&&r.ok)){ BD.depois=''; bpSom(false); bdErro(r&&r._h===0?'Sem rede: confira na conta se '+nomes+' entrou antes de bipar de novo.':nomes+' NÃO foi lançado. '+((r&&r.mensagem)||'')); } }
     bdPinta();
     if(BD.fila.length) bdEnvia(); else bdAtualiza(x.k,0);
@@ -2450,15 +2454,13 @@ function bdEnvia(){
 /* traz a conta de verdade; enquanto o item não vier nela, a soma provisória fica e nada é cobrado com o total antigo */
 function bdAtualiza(k,vez){
   comBusca().then(function(d){
-    if(d&&d.ok&&!d.velho) comPinta(d);
+    if(d&&d.ok&&!d.velho){ comPinta(d); var j=bdAlvo()===k?comIdx(k):-1; if(j!==-1){ var y=$('shB').scrollTop; if($('detMk')) comDet(j); else fechaForm(j); $('shB').scrollTop=y; } }
     if(BD.indo||BD.fila.length) return;
-    bdLimpa();
     var falta=BD.vis.some(function(v){ return v.k===k; });
     if(falta&&vez<4){ setTimeout(function(){ bdAtualiza(k,vez+1); },1200); return; }
     if(falta){ BD.vis=BD.vis.filter(function(v){ return v.k!==k; }); BD.depois=''; if(bdAlvo()===k) fecha(); toast('Item lançado. Abra a conta de novo para conferir o total.'); return; }
     if(bdAlvo()!==k){ if(BD.depois===k) BD.depois=''; return; }
-    var i=comIdx(k); if(i===-1) return;
-    if($('detMk')){ comDet(i); if(BD.depois===k){ BD.depois=''; comAcao(k,'fechar'); } } else fechaForm(i);
+    if(BD.depois===k&&$('detMk')){ BD.depois=''; comAcao(k,'fechar'); }
   });
 }
 /* enquanto salva: Fechar conta é aceito e abre sozinho assim que terminar; os outros botões pedem um instante (não usar o total antigo) */
@@ -2472,7 +2474,7 @@ document.addEventListener('click',function(e){
 function leitorTeste(){
   var o=document.createElement('div'), L=[], ult=0;
   o.style.cssText='position:fixed;inset:0;z-index:10000;background:#fff;color:#111;overflow:auto;padding:20px';
-  o.innerHTML='<b style="font-size:21px">Teste do leitor</b><p style="margin:6px 0 12px">Bipe um produto e mande uma foto desta tela. Versão ATEND-151'+(/[?&]pc=1\b/.test(location.search)?' · app do computador':' · navegador')+'.</p><div id="ltCod" style="font-size:24px;font-weight:900;word-break:break-all;margin-bottom:8px">Nada recebido ainda.</div><div id="ltProd" style="font-weight:800;margin-bottom:10px"></div><pre id="ltLog" style="white-space:pre-wrap;font-size:12.5px"></pre><button type="button" class="bt" style="max-width:260px">Fechar o teste</button>';
+  o.innerHTML='<b style="font-size:21px">Teste do leitor</b><p style="margin:6px 0 12px">Bipe um produto e mande uma foto desta tela. Versão ATEND-152'+(/[?&]pc=1\b/.test(location.search)?' · app do computador':' · navegador')+'.</p><div id="ltCod" style="font-size:24px;font-weight:900;word-break:break-all;margin-bottom:8px">Nada recebido ainda.</div><div id="ltProd" style="font-weight:800;margin-bottom:10px"></div><pre id="ltLog" style="white-space:pre-wrap;font-size:12.5px"></pre><button type="button" class="bt" style="max-width:260px">Fechar o teste</button>';
   document.body.appendChild(o); if(document.activeElement) document.activeElement.blur();
   var cod='';
   function anota(ev){
@@ -3721,6 +3723,7 @@ var COMBUSCOU=0;
 function comPoll(){ if(document.hidden||Date.now()-COMBUSCOU<4000) return; COMBUSCOU=Date.now(); carregaCom(); }
 function comRefresca(d){
   if($('sh').style.display!=='flex'){ comPinta(d); return; }
+  if(BD.indo||BD.fila.length) return;
   var mk=$('detMk'); if(!mk) return;
   var k=mk.getAttribute('data-k'), y=$('shB').scrollTop; comPinta(d); var i=comIdx(k);
   if(i<0){ fecha(); toast('Essa conta foi fechada.'); return; }
@@ -4111,7 +4114,7 @@ function fechaForm(i){
   if((!c.joia||c.juntas)&&marcarOk()) h+='<button type="button" class="pgop" onclick="fechaMarcar('+i+')"><span class="ic">📒</span><span class="n"><b>Marcar na conta</b><small>'+(c.juntas?'Escolha o cliente e as contas juntas ficam na conta dele':'Escolha o cliente e a comanda fica na conta dele')+'</small></span><span class="ch">›</span></button>';   /* (ATEND-135) (ATEND-136) contas juntas também, exige Worker 496 */
   if(c.joia&&!c.juntas&&marcarOk()) h+=fechaOpc(i,'marcar','📒','Marcar (pendurar)','Fica na conta do cliente para cobrar no fechamento');
   if(ccpLigado()) h+='<button type="button" class="pgop" onclick="ccpAbrir(function(k){ fechaForm('+i+'); fechaFazer('+i+',\'cartao_cliente\',null,k.uid); },function(){ fechaForm('+i+'); },comAt('+i+').total)"><span class="ic">💳</span><span class="n"><b>Cliente Crédito</b><small>Aproxime o cartão do cliente</small></span><span class="ch">›</span></button>';   /* (276) */
-  h+='<div class="er" id="fcErr"></div>'; folha('Fechar conta',h,c.avulso?'<button class="bt s" style="margin:0" onclick="fecha()">Cobrar depois (fica em Comandas)</button>':c.juntas?'<button class="bt s" style="margin:0" onclick="jtLancar()">➕ Lançar mais itens nestas contas</button>':ehBalM(c.mesa)?'<button class="bt s" style="margin:0" onclick="fecha();ativaComanda(COMS['+i+'])">➕ Lançar mais itens nesta comanda</button>':''); bdPinta();
+  h+='<div class="er" id="fcErr"></div>'; folha('Fechar conta',h,c.avulso?'<button class="bt s" style="margin:0" onclick="fecha()">Cobrar depois (fica em Comandas)</button>':c.juntas?'<button class="bt s" style="margin:0" onclick="jtLancar()">➕ Lançar mais itens nestas contas</button>':ehBalM(c.mesa)?'<button class="bt s" style="margin:0" onclick="fecha();ativaComanda(COMS['+i+'])">➕ Lançar mais itens nesta comanda</button>':''); bdTela(c);
 }
 /* (ATEND-138) DESCONTO NO FECHAMENTO: o caixa dá um desconto em R$ ou em % na conta aberta (ou nas contas juntas). O desconto fica gravado na conta
    (Worker 497), então vale para qualquer forma de pagamento, maquininha, dividir e rachar. Mandar de novo troca; zero tira. */
