@@ -162,7 +162,7 @@
     $('#pg-roda').hidden = pix; $('#pix-qr').hidden = !pix; if (pix) $('#pix-qr').src = 'data:image/png;base64,' + p.pix_qr;
     $('#pg-t').textContent = pix ? 'Pague com Pix' : 'Pague na maquininha';
     $('#pg-m').textContent = real(p.total) + (pix ? ' · abra o app do seu banco e leia o QR Code' : p.forma === 'pix' ? ' · leia o QR Code na maquininha' : ' · ' + (p.forma === 'credito' ? 'crédito' : 'débito') + ': aproxime, insira ou passe o cartão');
-    $('#pg-cancelar').hidden = false; $('#pg-cancelar').disabled = false; $('#pg-cancelar').textContent = 'Cancelar pagamento';
+    $('#pg-cancelar').hidden = false; $('#pg-cancelar').disabled = false; $('#pg-cancelar').textContent = 'Cancelar pagamento'; delete $('#pg-cancelar').dataset.forca;
   }
   let ciclo = 0;
   function acompanha() {
@@ -200,13 +200,15 @@
   }
   async function cancelaPg() {
     if (!E.pg) return;
-    const b = $('#pg-cancelar'); b.disabled = true; b.textContent = 'Cancelando…';
+    const b = $('#pg-cancelar'), forca = b.dataset.forca === '1'; b.disabled = true; b.textContent = 'Cancelando…';
     try {
-      const d = await api('/live/caixa-cancelar', { id: E.pg.id }, 25000);
+      const d = await api('/live/caixa-cancelar', { id: E.pg.id, forca: forca ? 1 : undefined }, 30000);
       if (d && d.ok && d.status !== 'cobrando') return termina(d.status);
-      aviso('A maquininha ainda está com a cobrança. Cancele nela ou aguarde.');
+      // a maquininha diz que está processando e pode ter travado: o segundo toque cancela mesmo assim
+      b.dataset.forca = '1'; b.disabled = false; b.textContent = 'Cancelar mesmo assim';
+      aviso('Olhe a maquininha: se ela não estiver cobrando, toque em Cancelar mesmo assim.'); return;
     } catch (e) { aviso('Sem internet. Tente cancelar de novo.'); }
-    b.disabled = false; b.textContent = 'Cancelar pagamento';
+    b.disabled = false; b.textContent = forca ? 'Cancelar mesmo assim' : 'Cancelar pagamento';
   }
 
   // ----- toques e leitor -----
