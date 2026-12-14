@@ -784,6 +784,35 @@ var APM=!MESA&&!!(ROTA.ap||Q.get('ap')==='1'), AP_T=null, AP_V='', AP_TR='';
 function apOn(){ return APM&&!!(D&&D.cfg&&D.cfg.apOn); }
 function apTorre(){ return apOn()&&!!(D.cfg&&D.cfg.apTorre); }
 function apFalta(){ var c=CT.conta||{}; return !c.ap||(apTorre()&&!c.torre); }
+/* (510) cartão de comanda no celular: livefood.tec.br/<loja>/comanda/LFC0012. Primeiro a mesa, depois o cardápio da mesa; o pedido vai para a comanda */
+var CARTAO=(function(){ var m=/LFC0*(\d{1,4})$/i.exec(String(ROTA.comanda||Q.get('comanda')||'')); return m?Number(m[1]):0; })();
+function cmdIr(n){
+  var c='LFC'+('000'+CARTAO).slice(-4);
+  location.replace(window.LF_ROTA?'/'+encodeURIComponent(ROTA.c||CLI)+'/mesa/'+n+'?comanda='+c:location.pathname+'?c='+encodeURIComponent(CLI)+'&mesa='+n+'&comanda='+c);
+}
+function cmdTela(html){
+  var o=document.getElementById('cmd-ov');
+  if(!o){ o=document.createElement('div'); o.id='cmd-ov'; o.style.cssText='position:fixed;inset:0;z-index:100000;background:#fff;color:#1C1C1E;display:flex;align-items:center;justify-content:center;padding:28px;text-align:center;font-family:-apple-system,system-ui,sans-serif'; document.body.appendChild(o); }
+  o.innerHTML='<div style="width:100%;max-width:340px"><div style="font-size:13px;letter-spacing:4px;color:#8A8A93">COMANDA</div><div style="font-size:64px;font-weight:900;line-height:1.1;margin-bottom:14px">'+CARTAO+'</div>'+html+'</div>';
+  return o;
+}
+function cmdAviso(t){ cmdTela('<p style="font-size:17px;line-height:1.45;margin:0 0 18px">'+t+'</p><button type="button" onclick="location.reload()" style="width:100%;border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:800;background:#FF5A00;color:#fff">Tentar de novo</button>'); }
+function cmdEntrar(){
+  cmdTela('<p style="font-size:17px">Abrindo sua comanda…</p>');
+  fetch(API+'/food/comanda-info?cli='+encodeURIComponent(CLI)+'&c='+CARTAO,{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(d){
+    if(!d||!d.ok) return cmdAviso('Não consegui abrir sua comanda. Chame o atendente.');
+    if(!d.aberta) return cmdAviso('Sua comanda ainda não foi aberta. Pese o prato ou peça no balcão primeiro.');
+    var m=String(d.mesa||'').replace(/\D/g,'').slice(0,3);
+    if(d.mesa) return cmdIr(m||'0');   /* já tem mesa anotada: não pergunta */
+    if(!d.pedirMesa) return cmdIr('0');
+    cmdTela('<label for="cmd-mesa" style="display:block;font-size:18px;font-weight:800;margin-bottom:10px">Qual é o número da sua mesa?</label><input id="cmd-mesa" type="tel" inputmode="numeric" maxlength="3" autocomplete="off" style="width:100%;box-sizing:border-box;border:2px solid #D4D4D8;border-radius:14px;padding:14px;font-size:30px;font-weight:800;text-align:center"><div id="cmd-er" style="color:#B91C1C;font-weight:700;min-height:22px;margin:6px 0"></div><button type="button" id="cmd-ok" style="width:100%;border:0;border-radius:14px;padding:15px;font-size:17px;font-weight:800;background:#FF5A00;color:#fff">Ver o cardápio</button>');
+    var vai=function(){ var v=parseInt(String(document.getElementById('cmd-mesa').value).replace(/\D/g,''),10); if(!(v>=1&&v<=999)){ document.getElementById('cmd-er').textContent='Digite o número que está na mesa.'; return; }
+      var bt=document.getElementById('cmd-ok'), er=document.getElementById('cmd-er'); if(bt.disabled) return; bt.disabled=true; er.textContent='';
+      fetch(API+'/food/comanda-mesa',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cli:CLI,c:CARTAO,mesa:v})}).then(function(r){ return r.json(); }).then(function(x){ if(x&&x.ok) return cmdIr(String(x.mesa).replace(/\D/g,'')||String(v)); bt.disabled=false; er.textContent=(x&&x.mensagem)||'Não consegui gravar a mesa.'; }).catch(function(){ bt.disabled=false; er.textContent='Sem conexão. Tente de novo.'; }); };
+    document.getElementById('cmd-ok').onclick=vai; document.getElementById('cmd-mesa').onkeydown=function(e){ if(e.key==='Enter') vai(); };
+  }).catch(function(){ cmdAviso('Sem conexão. Confira a internet e tente de novo.'); });
+}
+function cmdConta(){ if(!CARTAO) return false; toast('Seu pedido fica na comanda '+CARTAO+'. Pague no caixa com o cartão.'); return true; }
 function lfLink(mesa){ var s=(D&&D.slug)||CLI; return location.origin+'/'+encodeURIComponent(s)+(mesa?'/mesa/'+mesa:(WA?'/whats':'')); }
 function noLocal(){ return !!(D&&D.cfg&&D.cfg.noLocal); }   /* (328) pedido no local: sem entrega nem retirada; o /whats também pede e paga no cardápio */
 function waOn(){ return WA&&!!(D&&D.cfg&&D.cfg.wa)&&!noLocal(); }
@@ -815,7 +844,8 @@ function manifesto(){
 }
 
 function carregar(primeira){
-  if(!CLI){ vazio('Bem-vindo ao LiveFood','Escaneie o QR Code da sua mesa ou abra o link do restaurante para ver o cardápio.'); try{ var vz=$('vazio'); if(vz&&!$('vz-lg')){ var g=document.createElement('img'); g.id='vz-lg'; g.src='livefood-logo.png'; g.alt='LiveFood'; g.style.cssText='height:46px;margin-bottom:18px'; vz.insertBefore(g,vz.firstChild); } }catch(e){} return Promise.resolve(); }
+  if(CARTAO&&!MESA&&CLI) cmdEntrar();
+if(!CLI){ vazio('Bem-vindo ao LiveFood','Escaneie o QR Code da sua mesa ou abra o link do restaurante para ver o cardápio.'); try{ var vz=$('vazio'); if(vz&&!$('vz-lg')){ var g=document.createElement('img'); g.id='vz-lg'; g.src='livefood-logo.png'; g.alt='LiveFood'; g.style.cssText='height:46px;margin-bottom:18px'; vz.insertBefore(g,vz.firstChild); } }catch(e){} return Promise.resolve(); }
   return fetch(API+'/food/cardapio/'+encodeURIComponent(CLI)).then(function(r){return r.json();}).then(function(d){
     if(!d||!d.ok){ if(primeira) vazio('Cardápio não encontrado',(d&&d.mensagem)||'Confira o link.'); return; }
     /* (316) produto marcado "fora do delivery" só aparece com mesa (QR da mesa); entrega, retirada e WhatsApp não mostram */
@@ -1589,7 +1619,7 @@ function ckTaxaBusca(k,id){
 function ckPg(m){ CK.pg=m; ckKeep(); }
 /* (136) formas de pagamento da loja (painel → Formas de pagamento); sem configuração, vale o de antes: Pix, dinheiro e cartão à vista */
 function pgCfg(){ return (D&&D.cfg&&D.cfg.pagto)||{salvo:0,pix:{on:1,desc:0},dinheiro:{on:1},cartao:{on:1,parcelas:1,semJuros:1,acresc:0},maquina:{on:1,descDebito:0}}; }
-function pagaApp(){ return noLocal(); }   /* (333) pedido no local = o cliente pede e paga na hora, só Pix ou cartão pelo celular (link da loja, mesa e whats) */
+function pagaApp(){ return !CARTAO&&noLocal(); }   /* (333) pedido no local = o cliente pede e paga na hora, só Pix ou cartão pelo celular (link da loja, mesa e whats) */
 function ckPgOk(m){ var g=pgCfg(); if(pagaApp()&&m!=='pix'&&m!=='cartao') return false; return m==='pix'?!!g.pix.on:m==='dinheiro'?!!g.dinheiro.on:m==='cartao'?!!g.cartao.on:m==='maquina'?!!(g.maquina.on&&g.salvo):false; }
 function ckPgPrimeiro(){ var l=['pix','cartao','maquina','dinheiro'].filter(ckPgOk); return l[0]||'pix'; }
 function ckPct(v){ return String(v).replace('.',',')+'%'; }
@@ -1612,7 +1642,7 @@ function mesaInit(force){
 }
 function mesaVer(){ if(!LFEok){ setTimeout(mesaVer,200); return; } if(!LOGM()){ mesaSplashFecha(); return; } CT.ctx='ini'; ctLer(); if(CT.tok){ mesaSplashFecha(); return; } ctLogin(); }
 function mesaSplashFecha(){ $('msp').style.display='none'; try{ sessionStorage.setItem('lf_splash_'+(D.cli||CLI)+'_'+MESA,'1'); }catch(e){} }
-function garcomChama(){
+function garcomChama(){ if(CARTAO&&MESA==='0'){ toast('Chame o atendente no balcão.'); return; }
   if(!MESA) return; if(Date.now()-GAR.ult<30000){ toast('O garçom já foi avisado. Já vamos até você!'); return; }
   GAR.ult=Date.now();
   fetch(API+'/food/garcom',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cli:D.cli||CLI,mesa:MESA})}).then(function(r){ return r.json(); }).then(function(d){
@@ -1849,7 +1879,8 @@ function ckResumo(){
   h='<div class="wh"><button class="bk" onclick="tqVoltaPed()">'+XI+'</button><b>Seu pedido</b></div><div class="wb ckn">';
   var nIt=SAC.reduce(function(a,i){ return a+i.qty; },0);
   var cLog=!!MESA&&!mCt&&CK.pg==='cartao'&&mpAnon();   /* cartão na mesa exige entrar com o WhatsApp */
-  if(mCt) h+='<div id="ck-lf"><div class="ad on" style="cursor:default;margin-top:8px"><div class="tx"><b>🍽️ Mesa '+esc(MESA)+'</b><small>O pedido vai direto para a cozinha. Você paga no final, em Fechar conta.</small></div></div></div>';
+  if(mCt&&CARTAO) h+='<div id="ck-lf"><div class="ad on" style="cursor:default;margin-top:8px"><div class="tx"><b>🎫 Comanda '+CARTAO+(MESA!=='0'?' · Mesa '+esc(MESA):'')+'</b><small>O pedido vai para a sua comanda. Você paga no caixa com o cartão.</small></div></div></div>';
+  else if(mCt) h+='<div id="ck-lf"><div class="ad on" style="cursor:default;margin-top:8px"><div class="tx"><b>🍽️ Mesa '+esc(MESA)+'</b><small>O pedido vai direto para a cozinha. Você paga no final, em Fechar conta.</small></div></div></div>';
   else { h+=ckFormas(); if(cLog) h+='<button class="bt c" style="flex:none;width:100%;margin-top:10px" onclick="ckLfEntrar()">Entrar com o WhatsApp para pagar com cartão</button>'; else if(CK.pg==='cartao') h+=ckCartaoHtml(c); if(CK.pg==='dinheiro') h+='<label class="cl">Precisa de troco? Troco para quanto (opcional)</label><input class="cin" id="ck-tr" type="tel" inputmode="decimal" placeholder="Ex.: 50" maxlength="8">'; if(noLocal()&&(CK.pg==='dinheiro'||CK.pg==='maquina')) h+=ckQmHtml(); }
   if(cLog){}
   else if((CK.pg==='cartao'||(CK.pg==='pix'&&CPFN))&&!c.cpf) h+='<label class="cl">Seu CPF (necessário para gerar o Pix)</label><input class="cin" id="ck-cpf" type="tel" inputmode="numeric" maxlength="14" placeholder="000.000.000-00" oninput="ckCpfFmt(this)">';
@@ -1972,7 +2003,7 @@ function ckChamaGar(m){ fetch(API+'/food/garcom',{method:'POST',headers:{'Conten
   var quer=CK.sv; CK.sv=undefined;
   if(quer===undefined&&svPct()&&CK.pg!=='conta'&&!apOn()&&(MESA||(noLocal()&&EN.modo!=='entrega'))){ var sb=sacTotal(), sd=ckDesc(sb,pg), base=Math.round((sb-sd.db-ckDescPg(sb-sd.db))*100)/100; svPergunta(base,function(s){ CK.sv=s; ckPaga(); }); return; }
   var b=$('ct-bt'), din=CK.pg==='dinheiro'||CK.pg==='maquina'||CK.pg==='caixa'||CK.pg==='conta', trc=din&&$('ck-tr')?parseFloat($('ck-tr').value.replace(',','.')):0; b.disabled=true; b.textContent=din?(CK.pg==='conta'?'Enviando o pedido…':'Enviando o pedido…'):(CK.pg==='cartao'?'Processando o cartão…':'Gerando o Pix…'); ctErro('');
-  geoGate(function(g){ ctApi('/food/pedido',{geo:g,itens:SAC.map(function(i){ return {p:i.p,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty}; }),modo:EN.modo,ap:apOn()?AP_V:undefined,torre:apOn()&&AP_TR?AP_TR:undefined,mesa:MESA||undefined,end:EN.end,obs:(($('ck-obs')||{value:''}).value+(qmTxt?' '+qmTxt:'')).trim(),cpf:cpf||undefined,prog:pg||undefined,pagto:CK.pg,servico:quer||undefined,troco:(trc>0&&CK.pg==='dinheiro'?trc:undefined),maqTipo:CK.pg==='maquina'?(CK.maq==='debito'?'debito':'credito'):undefined,parcelas:CK.pg==='cartao'?(CK.parc||1):undefined,cartao:cardB&&cardB.cartao,cartao_id:cardB&&cardB.cartao_id,ccv:cardB&&cardB.ccv,email:cardB&&cardB.email,cep:cardB&&cardB.cep,numero_end:cardB&&cardB.numero_end,salvar:cardB&&cardB.salvar||undefined,consente:cardB&&cardB.salvar||undefined}).then(function(r){
+  geoGate(function(g){ ctApi('/food/pedido',{comanda:CARTAO||undefined,geo:g,itens:SAC.map(function(i){ return {p:i.p,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty}; }),modo:EN.modo,ap:apOn()?AP_V:undefined,torre:apOn()&&AP_TR?AP_TR:undefined,mesa:MESA||undefined,end:EN.end,obs:(($('ck-obs')||{value:''}).value+(qmTxt?' '+qmTxt:'')).trim(),cpf:cpf||undefined,prog:pg||undefined,pagto:CK.pg,servico:quer||undefined,troco:(trc>0&&CK.pg==='dinheiro'?trc:undefined),maqTipo:CK.pg==='maquina'?(CK.maq==='debito'?'debito':'credito'):undefined,parcelas:CK.pg==='cartao'?(CK.parc||1):undefined,cartao:cardB&&cardB.cartao,cartao_id:cardB&&cardB.cartao_id,ccv:cardB&&cardB.ccv,email:cardB&&cardB.email,cep:cardB&&cardB.cep,numero_end:cardB&&cardB.numero_end,salvar:cardB&&cardB.salvar||undefined,consente:cardB&&cardB.salvar||undefined}).then(function(r){
     if(r.ok&&cardB&&(cardB.salvar||cardB.cartao)) ctApi('/food/conta',null,true).then(function(d){ if(d.ok){ CT.conta=d.conta; ctGrava(); } });   /* (LIVEFOOD-27) o cartao salvo ja aparece na proxima compra */
     var dvN=r.ok&&cardB&&cardB.cartao&&cardB.salvar?{numero:cardB.cartao.numero,nome:cardB.cartao.nome,mes:cardB.cartao.mes,ano:cardB.cartao.ano}:null;
     cardB=null;
@@ -2043,7 +2074,7 @@ function ckOk(p){
   pdEsvazia(p);
   try{ localStorage.removeItem('lf_prog_'+(D.cli||CLI)); }catch(e){}
   if(window.LiveApp) LiveApp.comemorar({titulo:'Pedido #'+p.num+(p.pagto==='dinheiro'||p.pagto==='maquina'||p.pagto==='caixa'||p.pagto==='conta'?' enviado!':' confirmado!'),sub:p.modo==='mesa'?'Já estamos preparando! 🍳':ehRest()?'Já estamos preparando o seu pedido 🍳':'Já estamos separando o seu pedido 🛍️'});
-  abreFolha('<div class="wb" style="text-align:center;padding:36px 20px 24px"><svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg><div style="font-size:22px;font-weight:800;margin-top:14px">Pedido #'+p.num+(p.pagto==='dinheiro'||p.pagto==='maquina'||p.pagto==='caixa'||p.pagto==='conta'?' enviado!':' confirmado!')+'</div><div style="margin-top:8px;color:var(--mut);font-size:14.5px;line-height:1.5">'+(p.lf_comanda?'Lançado na sua <b style="color:#fff">comanda '+esc(p.lf_comanda)+'</b>. Você paga na saída do evento.':p.pagto==='conta'?'Para pagar, toque em <b style="color:#fff">Fechar conta</b> quando quiser.':p.pagto==='caixa'?'Pague <b style="color:#fff">'+brl(p.total)+'</b> no caixa (cartão ou dinheiro).':p.pagto==='dinheiro'?'Pague <b style="color:#fff">'+brl(p.total)+'</b> em dinheiro '+(p.modo==='retirada'?'na retirada':'ao entregador')+'.':'Pagamento recebido: <b style="color:#fff">'+brl(p.total)+'</b>.')+'<br>'+(p.prog_dia?'Agendado para <b style="color:#fff">'+esc(progFmt({dia:p.prog_dia,hora:p.prog_hora}))+'</b>, com prioridade na fila.':(p.modo==='mesa'?'Já estamos preparando! Levamos até a sua mesa.':p.modo==='retirada'?'Avisaremos quando estiver pronto para retirar.':'Já estamos preparando o seu pedido.'))+'</div>'+(CK.semCartao&&p.pagto==='cartao'?avisoCartao():'')+'</div><div class="rod"><button class="bt c" onclick="'+(p.modo==='mesa'?'fechaSheet();mesaInit(true)':'fechaSheet()')+'">'+(p.modo==='mesa'?'Voltar ao início':(catEhCardapio()?'Voltar ao cardápio':'Voltar para '+esc(catNome())))+'</button></div>',true);
+  abreFolha('<div class="wb" style="text-align:center;padding:36px 20px 24px"><svg viewBox="0 0 24 24" width="64" height="64" fill="none" stroke="#4ade80" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg><div style="font-size:22px;font-weight:800;margin-top:14px">Pedido #'+p.num+(p.pagto==='dinheiro'||p.pagto==='maquina'||p.pagto==='caixa'||p.pagto==='conta'?' enviado!':' confirmado!')+'</div><div style="margin-top:8px;color:var(--mut);font-size:14.5px;line-height:1.5">'+(p.lf_comanda?'Lançado na sua <b style="color:#fff">comanda '+esc(p.lf_comanda)+'</b>. Você paga na saída do evento.':CARTAO?'Está na sua <b style="color:#fff">comanda '+CARTAO+'</b>. Você paga no caixa com o cartão.':p.pagto==='conta'?'Para pagar, toque em <b style="color:#fff">Fechar conta</b> quando quiser.':p.pagto==='caixa'?'Pague <b style="color:#fff">'+brl(p.total)+'</b> no caixa (cartão ou dinheiro).':p.pagto==='dinheiro'?'Pague <b style="color:#fff">'+brl(p.total)+'</b> em dinheiro '+(p.modo==='retirada'?'na retirada':'ao entregador')+'.':'Pagamento recebido: <b style="color:#fff">'+brl(p.total)+'</b>.')+'<br>'+(p.prog_dia?'Agendado para <b style="color:#fff">'+esc(progFmt({dia:p.prog_dia,hora:p.prog_hora}))+'</b>, com prioridade na fila.':(p.modo==='mesa'?'Já estamos preparando! Levamos até a sua mesa.':p.modo==='retirada'?'Avisaremos quando estiver pronto para retirar.':'Já estamos preparando o seu pedido.'))+'</div>'+(CK.semCartao&&p.pagto==='cartao'?avisoCartao():'')+'</div><div class="rod"><button class="bt c" onclick="'+(p.modo==='mesa'?'fechaSheet();mesaInit(true)':'fechaSheet()')+'">'+(p.modo==='mesa'?'Voltar ao início':(catEhCardapio()?'Voltar ao cardápio':'Voltar para '+esc(catNome())))+'</button></div>',true);
 }
 /* ── (052) FECHAR CONTA da mesa: soma tudo que a mesa pediu; Pix paga na hora, cartão/dinheiro no caixa ── */
 var MC={forma:'pix',d:null,tmr:null};
@@ -2086,7 +2117,7 @@ function mpAnon(){ return !CT.tok||!CT.conta||/^mesa/i.test(String(CT.conta.fone
 function mpMesa(){ return MP.rp?MP.rp.parte.mesa:MESA; }
 function mpLink(id){ return location.origin+'/'+encodeURIComponent((D&&D.slug)||CLI)+'/r/'+id; }
 /* (165) o botão Conta abre na hora: mostra o que já está guardado e confere no servidor por trás */
-function mpAbre(){ MP.rp=null; CT.real=0; CT.ctx='mp'; MP.prox=null; MP.quer=0; MP.fresco=false; ctLer(); if(MP.d&&String(MP.d.mesa)===String(MESA)) mpDecide(); else mpEspera0(); if(!CT.tok) return ctLogin(); mpDepoisLogin(); }
+function mpAbre(){ if(cmdConta()) return; MP.rp=null; CT.real=0; CT.ctx='mp'; MP.prox=null; MP.quer=0; MP.fresco=false; ctLer(); if(MP.d&&String(MP.d.mesa)===String(MESA)) mpDecide(); else mpEspera0(); if(!CT.tok) return ctLogin(); mpDepoisLogin(); }
 function mpEspera0(){ abreFolha(ctCab('Conta da mesa '+esc(MESA),'fechaSheet()')+'<div class="wb" id="mp-ask"><div style="font-size:21px;font-weight:800;margin-top:16px">Deseja pagar por aqui?</div><div class="nt" style="margin-top:14px">Carregando a conta…</div></div><div class="rod col"><button class="bt c" id="mp-sim" onclick="mpSimEspera()">Sim, pagar por aqui</button><button class="bt c g" style="background:transparent;border:2px solid var(--pri);color:var(--tx,#fff)" onclick="mpGarcom()">Não, chamar o garçom</button></div>',true); }
 function mpSim(){ if(MP.fresco) return mpPay(); mpSimEspera(); }
 function mpSimEspera(){ MP.quer=1; var b=$('mp-sim'); if(b){ b.disabled=true; b.textContent='Carregando…'; } }
@@ -2401,7 +2432,7 @@ function rpForma(f){
   mpReal(seg);
 }
 /* (332) uma tela só para fechar a conta: formas em cartões no topo; com "Pagamento na mesa" ligado o cartão é pago ali mesmo e o racha continua disponível */
-function mesaFechar(){ if(!MESA) return; if(mpOn()&&MP.d&&String(MP.d.mesa)===String(MESA)&&MP.d.estado&&MP.d.estado.partes&&MP.d.estado.partes.length) return mpAbre(); CT.ctx='mesa'; ctLer(); if(!CT.tok) return ctLogin(); MC.forma=mesaFormas()[0]; mesaContaTela(); }
+function mesaFechar(){ if(!MESA||cmdConta()) return; if(mpOn()&&MP.d&&String(MP.d.mesa)===String(MESA)&&MP.d.estado&&MP.d.estado.partes&&MP.d.estado.partes.length) return mpAbre(); CT.ctx='mesa'; ctLer(); if(!CT.tok) return ctLogin(); MC.forma=mesaFormas()[0]; mesaContaTela(); }
 function mesaCartOn(){ var g=pgCfg(); return !contaMao()&&!!((mpOn()||noLocal())&&g.cartao&&g.cartao.on); }   /* (334) pedido no local: a conta da mesa também é paga pelo celular */
 function mesaCartLogin(){ mpReal(function(){ CT.ctx='mesa'; MC.forma='cartao'; mesaContaTela(true); }); }
 function mesaForma(f){ if(f==='cartao'&&mesaCartOn()&&mpAnon()) return mesaCartLogin(); MC.forma=f; mesaContaMonta(); }
@@ -2418,7 +2449,7 @@ function mesaCartaoPaga(){
     MP.rp=null; MP.d=MP.d||{}; MP.d.estado=r.estado; MP.parte={id:r.minha,valor:r.estado.falta}; MP.forma='cartao'; MP.cpfN=false; mpPagar();
   });
 }
-function mesaContaTela(sem){
+function mesaContaTela(sem){ if(cmdConta()) return;
   clearInterval(MC.tmr); abreFolha(ctCab('Fechar conta','fechaSheet()')+'<div class="wb"><div class="nt" style="margin-top:14px">Carregando a conta…</div></div>',true);
   ctApi('/food/pedidos-mesa?mesa='+encodeURIComponent(MESA),null,true).then(function(r){
     if(r._http===401){ CT.tok=''; CT.conta=null; ctLogin(); return; }
@@ -3687,9 +3718,9 @@ function tqVoltaPed(){ if(TQ.ped){ TQ.ped=0; abreMenu(); } else fechaSheet(); }
 /* entrada pela mesa, no visual do totem: botão principal laranja e dois cartões brancos */
 function mesaSplash(lg){
   lfLogoCor();
-  $('msp').innerHTML='<div class="ms-tela">'+lg+'<div class="mn">Mesa '+esc(MESA)+'</div><h1>Bem-vindo(a)!</h1><p>'+(soBalcao()?'Veja o cardápio pelo celular e faça o seu pedido no balcão.':'Veja o cardápio, faça o pedido pelo celular e levamos até a sua mesa. Você paga só no final.')+'</p>'
+  $('msp').innerHTML='<div class="ms-tela">'+lg+'<div class="mn">'+(CARTAO?'Comanda '+CARTAO+(MESA!=='0'?' · Mesa '+esc(MESA):''):'Mesa '+esc(MESA))+'</div><h1>Bem-vindo(a)!</h1><p>'+(soBalcao()?'Veja o cardápio pelo celular e faça o seu pedido no balcão.':'Veja o cardápio, faça o pedido pelo celular e levamos até a sua mesa. '+(CARTAO?'Você paga no caixa com o cartão da comanda.':'Você paga só no final.'))+'</p>'
     +'<button class="ms-pri" type="button" onclick="mesaVer()">Ver o cardápio</button>'
-    +'<div class="ms-2"><button type="button" onclick="garcomChama()"><svg viewBox="0 0 24 24"><path d="M4 18h16M5 18a7 7 0 0 1 14 0M12 8V6M10 6h4"/></svg>Chamar o garçom</button><button type="button" onclick="mesaSplashFecha();mesaFechar()"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg>Fechar conta</button></div></div>'
+    +'<div class="ms-2"><button type="button" onclick="garcomChama()"><svg viewBox="0 0 24 24"><path d="M4 18h16M5 18a7 7 0 0 1 14 0M12 8V6M10 6h4"/></svg>Chamar o garçom</button>'+(CARTAO?'':'<button type="button" onclick="mesaSplashFecha();mesaFechar()"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2Z"/><path d="M9 8h6M9 12h6"/></svg>Fechar conta</button>')+'</div></div>'
     +'<div class="ms-ass"><img src="livefood-logo-branca.png" alt="LiveFood"></div>';
 }
 /* formas de pagamento em botões grandes, no topo do fechamento (como no totem). As regras são as de antes: pgCfg, ckPgOk, ckPg */

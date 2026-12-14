@@ -10515,15 +10515,50 @@ function mzPrevia(html,folhas){
 function cmdCod(n){ return 'LFC'+('000'+n).slice(-4); }
 function cmdBarLib(cb){ if(window.JsBarcode) return cb(); var sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js'; sc.onload=cb; sc.onerror=function(){ aviso('Não consegui carregar o gerador do código de barras. Verifique a internet.'); }; document.head.appendChild(sc); }
 function cmdBarra(t){ var c=document.createElement('canvas'); JsBarcode(c,t,{format:'CODE128',width:3,height:60,margin:0,displayValue:false}); return c.toDataURL('image/png'); }
-function cmdFolhas(de,ate,emp){
-  var L=[], n, i, pags='';
+/* (510) o QR abre o cardápio do celular já na comanda; o código de barras continua só o código, para a balança e o caixa */
+function cmdLink(c){ return cdLinkUrl()+(CD.slug?'/comanda/':'&comanda=')+c; }
+function cmdImg(u,cb){ var i=new Image(); i.crossOrigin='anonymous'; i.onload=function(){ try{ var k=document.createElement('canvas'); k.width=i.naturalWidth; k.height=i.naturalHeight; k.getContext('2d').drawImage(i,0,0); cb(k.toDataURL('image/png')); }catch(e){ cb(u); } }; i.onerror=function(){ cb(''); }; i.src=u; }
+/* a logo da loja e o Live são montados uma vez só e repetidos em todos os cartões */
+function cmdArte(cb){
+  var logo='', live='', falta=2, fim=function(){ if(--falta===0) cb({logo:logo,live:live}); };
+  fetch(DELTADIS_API+'/painel/cardapio-config',{headers:cdHdr()}).then(function(r){ return r.json(); }).then(function(d){
+    if(!d||!d.ok||!d.logo) return fim(); cmdImg(DELTADIS_API+'/food/foto/'+encodeURIComponent(CD.cli||d.cli)+'/_logo?v='+Date.now(),function(x){ logo=x; fim(); });
+  }).catch(fim);
+  var vai=function(){
+    var box=document.createElement('div'); box.style.cssText='position:fixed;left:-9999px;top:0;width:220px'; document.body.appendChild(box);
+    try{ window.LiveMascote.criar(box,{sombra:false,flutuar:false}); }catch(e){ box.remove(); return fim(); }
+    setTimeout(function(){
+      try{
+        var svg=box.querySelector('svg'), face=box.querySelector('canvas'), r=box.firstElementChild.getBoundingClientRect(), k=2;
+        var cv=document.createElement('canvas'); cv.width=Math.round(r.width*k); cv.height=Math.round(r.height*k); var g=cv.getContext('2d'); g.scale(k,k);
+        var sx=svg.cloneNode(true), rs=svg.getBoundingClientRect(); sx.setAttribute('width',rs.width); sx.setAttribute('height',rs.height); sx.setAttribute('xmlns','http://www.w3.org/2000/svg');
+        var img=new Image(); img.onload=function(){ try{ g.drawImage(img,rs.left-r.left,rs.top-r.top,rs.width,rs.height); if(face){ var rf=face.getBoundingClientRect(); g.drawImage(face,rf.left-r.left,rf.top-r.top,rf.width,rf.height); } live=cv.toDataURL('image/png'); }catch(e){} box.remove(); fim(); };
+        img.onerror=function(){ box.remove(); fim(); };
+        img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(sx));
+      }catch(e){ box.remove(); fim(); }
+    },500);
+  };
+  if(window.LiveMascote) return vai();
+  var sc=document.createElement('script'); sc.src='site/js/live-mascote.js'; sc.onload=vai; sc.onerror=fim; document.head.appendChild(sc);
+}
+function cmdFolhas(de,ate,emp,arte){
+  var L=[], n, i, pags=''; arte=arte||{};
   for(n=de;n<=ate;n++) L.push(n);
-  for(i=0;i<L.length;i+=10) pags+='<div class="pg">'+L.slice(i,i+10).map(function(x){ var c=cmdCod(x); return '<div class="c"><div class="e"><div class="t">'+esc(emp)+'</div><div class="r">COMANDA</div><div class="n">'+x+'</div><img class="b" src="'+cmdBarra(c)+'"><div class="k">'+c+'</div></div><img class="q" src="'+mzQrData(c)+'"></div>'; }).join('')+'</div>';
+  for(i=0;i<L.length;i+=10) pags+='<div class="pg">'+L.slice(i,i+10).map(function(x){ var c=cmdCod(x); return '<div class="c"><div class="m">'
+    +'<div class="e">'+(arte.logo?'<img class="lg" src="'+arte.logo+'">':'<div class="t">'+esc(emp)+'</div>')+'<div class="r">COMANDA</div><div class="n">'+x+'</div>'
+    +'<div class="lv">'+(arte.live?'<img src="'+arte.live+'">':'')+'<span>www.livefood.tec.br</span></div></div>'
+    +'<div class="d"><div class="f">FAÇA O PEDIDO</div><div class="f f2">PELO CELULAR</div><img class="q" src="'+mzQrData(cmdLink(c))+'"><img class="b" src="'+cmdBarra(c)+'"></div>'
+    +'</div></div>'; }).join('')+'</div>';
   return '<!doctype html><html><head><meta charset="utf-8"><title>Comandas '+de+' a '+ate+'</title><style>'
-    +'@page{size:A4;margin:5mm}*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    +'@page{size:A4;margin:5mm}*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
     +'.pg{width:184mm;margin:0 auto;display:grid;grid-template-columns:repeat(2,90mm);grid-auto-rows:55mm;gap:2mm 4mm;align-content:start;page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto;break-after:auto}'
-    +'.c{display:flex;align-items:center;justify-content:space-between;gap:2mm;padding:4mm;outline:0.2mm dashed #999;overflow:hidden}'
-    +'.e{width:42mm;display:flex;flex-direction:column;align-items:center;text-align:center}.t{font-weight:700;font-size:3.6mm;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r{font-size:3mm;letter-spacing:.25em;margin-top:2mm}.n{font-weight:800;font-size:17mm;line-height:1}.b{width:40mm;height:10mm;margin-top:1.5mm}.k{font-size:2.8mm;letter-spacing:.2em;margin-top:.8mm}.q{width:38mm;height:38mm;image-rendering:pixelated}'
+    +'.c{padding:3.5mm;outline:0.2mm dashed #999;overflow:hidden}.m{height:100%;border:0.4mm solid #111;border-radius:3mm;display:flex;overflow:hidden}'
+    +'.e{width:41mm;display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-align:center;padding:1.8mm 1.5mm 1.5mm;border-right:0.2mm solid #ddd}'
+    +'.lg{max-width:34mm;height:15mm;object-fit:contain}.t{font-weight:800;font-size:4mm;line-height:1.1;max-height:15mm;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:15mm}'
+    +'.r{font-size:3mm;letter-spacing:.3em;color:#777}.n{font-weight:900;font-size:13mm;line-height:1}'
+    +'.lv{display:flex;align-items:center;justify-content:center;gap:1.2mm;white-space:nowrap}.lv img{width:8mm}.lv span{font-size:2.5mm;font-weight:700;color:#444}'
+    +'.d{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6mm;padding:1mm}.f{font-weight:900;font-size:3.2mm;line-height:1.05;white-space:nowrap}.f2{color:#E8632B}'
+    +'.q{width:23mm;height:23mm;image-rendering:pixelated;margin-top:.8mm}.b{width:33mm;height:8.5mm;margin-top:1.2mm}'
     +'@media screen{body{background:#e9e6e3;padding:14px}.pg{background:#fff;padding:5mm;width:210mm;min-height:297mm;margin:0 auto 14px;box-shadow:0 2px 12px rgba(0,0,0,.18)}}'
     +'</style></head><body>'+pags+'</body></html>';
 }
@@ -10538,7 +10573,7 @@ function cmdCartoes(){
     var de=parseInt(el('cmd-de').value,10)||0, ate=parseInt(el('cmd-ate').value,10)||0;
     if(!(de>=1&&ate>=de&&ate<=9999)){ aviso('Confira os números: de 1 a 9999.'); return; }
     if(ate-de>=500){ aviso('Gere até 500 cartões por vez.'); return; }
-    mzQrLib(function(){ cmdBarLib(function(){ mzPrevia(cmdFolhas(de,ate,mzEmp()), Math.ceil((ate-de+1)/10)); }); });
+    mzSlug(function(){ if(!CD.slug&&!CD.cli){ aviso('Não achei o endereço do cardápio desta loja. Recarregue a página e tente de novo.'); return; } mzQrLib(function(){ cmdBarLib(function(){ cmdArte(function(arte){ mzPrevia(cmdFolhas(de,ate,mzEmp(),arte), Math.ceil((ate-de+1)/10)); }); }); }); });
   };
 }
 function mzQrTodos(){
@@ -10916,6 +10951,8 @@ function bzPintar(){
   /* (506) comanda de cartão física */
   h+='<div class="card" style="margin-bottom:16px"><h3><span class="lft">Comanda de cartão</span></h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+sw('bz-cartao',c.cartao)+'<span style="font-weight:700">O operador passa o cartão da comanda na balança</span></div>'
     +'<p class="bz-dica">O prato e as bebidas entram na conta do cartão e não sai papel; o caixa passa o mesmo cartão para cobrar. Precisa de um leitor que leia QR ou código de barras e da <b>tela da balança no navegador</b> (o link desta página): o programa LiveFood Balança instalado ainda não lê o cartão.</p>'
+    +'<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 6px">'+sw('bz-cartaomesa',c.cartaoMesa!==0)+'<span style="font-weight:700">Pedir o número da mesa quando for pedir pelo celular</span></div>'
+    +'<p class="bz-dica">O QR do cartão abre o cardápio e o pedido vai para a comanda. Se o garçom ainda não informou a mesa, o número que o cliente digitar já fica vinculado.</p>'
     +'<button class="btn sec sm" type="button" onclick="cmdCartoes()">💳 Gerar os cartões</button></div>';
   /* bebida */
   h+='<div class="card" style="margin-bottom:16px"><h3><span class="lft">Bebida</span></h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+sw('bz-bebida',c.bebida)+'<span style="font-weight:700">Perguntar se o cliente deseja uma bebida</span></div>'
@@ -11017,6 +11054,7 @@ function bzLe(){
   c.bebida=el('bz-bebida').checked?1:0; c.bebCats=q('.bz-cat').filter(function(x){ return x.checked; }).map(function(x){ return x.value; });
   c.frase=el('bz-frase').value.trim(); c.voz=el('bz-voz').checked?1:0;
   if(el('bz-cartao')) c.cartao=el('bz-cartao').checked?1:0;   /* (506) */
+  if(el('bz-cartaomesa')) c.cartaoMesa=el('bz-cartaomesa').checked?1:0;   /* (510) */
   c.senha=el('bz-senha').value.replace(/\D/g,'').slice(0,8); c.pagTela=el('bz-pagtela').checked?1:0; c.pagQr=el('bz-pagqr').checked?1:0;   /* (312) */
   if(el('bz-marcar')) c.marcar=el('bz-marcar').value.split('\n').map(function(x){ return x.trim().slice(0,18); }).filter(function(x){ return x; }).slice(0,8);   /* (493) */
   c.usaModos=el('bz-usam').checked?1:0; bzLeModos(c);   /* (385) */

@@ -230,7 +230,7 @@
 
   // ----- estado -----
   const E = { fase: 'ligar', kg: 0, estavel: false, online: false, msgBal: '', fixo: 0, beb: {}, env: '', desde: 0, mexeu: 0, semPrato: 0, contagem: 0, resp: null, simKg: null, sel: '', qtd: 1, imediato: false, card: 0, prox: 0, cardEm: 0 };
-  const CARTAO = /^LFC0*(\d{1,4})$/i;   // o que o QR/código de barras do cartão de comanda traz
+  const CARTAO = /LFC0*(\d{1,4})$/i;   // o que o QR/código de barras do cartão de comanda traz
   // (385) a regra de cobrança: o botão escolhido (ou o principal); sem botões, uma regra só com o preço do quilo e o buffet livre
   const modos = () => (MODOS.length ? MODOS : [{ id: '', nome: 'Buffet por quilo', tipo: livre() > 0 ? 'teto' : 'kg', preco: AGORA.preco, valor: livre(), acimaG: 0, g: prato().g, principal: 1 }]);
   const modo = () => { const l = modos(); return l.find((m) => m.id === E.modo) || l.find((m) => m.principal) || l[0]; };

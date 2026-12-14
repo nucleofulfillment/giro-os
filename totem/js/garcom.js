@@ -9,7 +9,7 @@
   const API = 'https://giro-os-api.nucleofull.workers.dev', BAL = 'http://127.0.0.1:17865';
   const Q = new URLSearchParams(location.search), TESTE = Q.get('teste') === '1';
   const NO_ANDROID_APP = /LiveFoodGarcom/.test(navigator.userAgent);
-  const CARTAO = /^LFC0*(\d{1,4})$/i;
+  const CARTAO = /LFC0*(\d{1,4})$/i;
   const NA_BALANCA = 0.03;
   const $ = (s) => document.querySelector(s);
   const real = (v) => 'R$ ' + (Number(v) || 0).toFixed(2).replace('.', ',');

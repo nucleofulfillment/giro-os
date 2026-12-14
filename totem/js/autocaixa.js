@@ -6,7 +6,7 @@
   'use strict';
   const API = 'https://giro-os-api.nucleofull.workers.dev';
   const Q = new URLSearchParams(location.search), TESTE = Q.get('teste') === '1';
-  const CARTAO = /^LFC0*(\d{1,4})$/i;
+  const CARTAO = /LFC0*(\d{1,4})$/i;
   const $ = (s) => document.querySelector(s);
   const real = (v) => 'R$ ' + (Number(v) || 0).toFixed(2).replace('.', ',');
   const r2 = (v) => Math.round(v * 100) / 100;
