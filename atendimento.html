@@ -509,7 +509,7 @@ html.pos .bt-hub,html.pos .lt-bt{display:none!important}
 </div>
 
 <div id="app" class="hide">
-  <div id="top" data-versao="ATEND-87"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:13px;font-weight:800;padding:8px 12px" title="Fechamento: taxa de serviço e maquininha" onclick="cartaoMenu()">Fechar</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
+  <div id="top" data-versao="ATEND-87"><div style="flex:1;min-width:0;display:flex;align-items:center;gap:12px"><b id="emp" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">Atendimento</b><small id="usu"></small></div><!-- "Atender via mapa" (mpAbre) fora do ar enquanto evolui; o código do mapa continua abaixo --><button id="btPos" style="flex:none;font-size:13px;font-weight:800;padding:8px 12px" title="Fechamento: taxa de serviço e maquininha" onclick="cartaoMenu()">Fechar</button><button id="btCx" type="button" class="hide" style="flex:none;font-size:13px;font-weight:800;padding:8px 10px" title="Impressora deste aparelho" onclick="cxMenu()">🖨 Caixa 1</button><a class="bt-hub" href="hub.html" title="Voltar ao Hub" aria-label="Voltar ao Hub"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></a><button onclick="sair()">Sair</button></div>
   <div id="chip" class="hide"><div class="t"><b id="chipT"></b><small id="chipS"></small></div><button id="nfcChip" class="hide" onclick="nfcChipToggle()" title="Gravar o pedido no cartão NFC do cliente">💳 Cartão NFC: desligado</button><button onclick="trocaComanda()" style="background:#15803D;color:#fff;font-weight:900;font-size:14px;padding:10px 18px;letter-spacing:.5px">VOLTAR</button><!-- (ATEND-121) --></div>
 
   <!-- PEDIDO -->
@@ -580,7 +580,17 @@ function lpBaixa(num){ try{ var its=[]; CART.forEach(function(i){ var p=(D.prods
   if(its.length) api('/painel/atend-livepro-baixa',{itens:its, ref:num?'pedido #'+num:''}); }catch(e){} }
 /* (ATEND-119) remoção gravando em segundo plano; declarado aqui para existir antes de qualquer tela */
 var REM={pend:0,gen:0,cai:0,fila:Promise.resolve()};
+/* (ATEND-153) MAIS DE UM CAIXA: cada aparelho guarda o número do seu caixa; o servidor manda o que iria para o "caixa" à impressora dele (Worker 511) */
+function cxNum(){ var n=0; try{ n=parseInt(localStorage.getItem('lf_caixa_n'),10)||0; }catch(e){} return n>=2&&n<=6?n:1; }
+function cxPinta(){ var b=$('btCx'); if(b) b.textContent='🖨 Caixa '+cxNum(); }
+function cxMenu(){
+  var at=cxNum(), h='<p style="margin:4px 0 12px;color:var(--mu2);line-height:1.5">Escolha em qual impressora saem as contas e os cupons lançados <b>neste aparelho</b>. A impressora de cada caixa é escolhida no programa LiveFood Impressora, no botão <b>+ Adicionar caixa</b>.</p>';
+  for(var i=1;i<=4;i++) h+='<button type="button" class="bt'+(i===at?'':' s')+'" style="width:100%;margin:0 0 8px;padding:15px" onclick="cxEscolhe('+i+')">Caixa '+i+(i===at?' ✓':'')+'</button>';
+  folha('Impressora deste aparelho',h);
+}
+function cxEscolhe(n){ try{ if(n>1) localStorage.setItem('lf_caixa_n',String(n)); else localStorage.removeItem('lf_caixa_n'); }catch(e){} cxPinta(); fecha(); toast('Este aparelho é o Caixa '+n); }
 function api(rota,corpo){
+  if(corpo!==undefined&&rota.indexOf('/painel/')===0&&cxNum()>1) rota+=(rota.indexOf('?')<0?'?':'&')+'cx='+cxNum();
   var o={method:corpo===undefined?'GET':'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+TK}}; if(corpo!==undefined) o.body=JSON.stringify(corpo);
   var tkR=TK;
   return fetch(API+rota,o).then(function(r){ return r.json().catch(function(){ return {ok:false,mensagem:'Erro de conexão.'}; }).then(function(d){ d._h=r.status; if(r.status!==401||!tkR) return d; return confereSessao(tkR).then(function(caiu){ if(!caiu){ d._h=503; d.ok=false; d.mensagem='O servidor está ocupado. Tente de novo.'; } return d; }); }); }).catch(function(){ return {ok:false,_h:0,mensagem:'Sem conexão. Tente de novo.'}; });
@@ -608,7 +618,7 @@ function nfaAuto(){
   api('/painel/nfce/documento',{pedido:p.id,doc:so.doc}).then(function(x){ if(!x.ok){ nfaMsg(i,(x.mensagem||'Não gravou o documento')+' A nota não foi emitida.'); return; } p.doc=x.doc||so.doc; if(nfaAberta()) nfaPinta(); nfaEmitir(i,1); });
 }
 function nfaDessa(p){ var s=NFA.so; if(!s) return true; return s.ids.length?s.ids.indexOf(p.id)>=0:Number(p.num)===Number(s.num); }
-function nfaVe(){ var b=$('n-nf'); if(b) b.classList[(D&&D.cfg&&D.cfg.nfce&&(GEST||D.perfil==='atendente'))?'remove':'add']('hide'); }
+function nfaVe(){ var cb=$('btCx'); if(cb){ cb.classList[(D&&!posTem()&&(GEST||D.perfil==='atendente'))?'remove':'add']('hide'); cxPinta(); } var b=$('n-nf'); if(b) b.classList[(D&&D.cfg&&D.cfg.nfce&&(GEST||D.perfil==='atendente'))?'remove':'add']('hide'); }
 function nfaAberta(){ return $('sh').style.display!=='none'&&$('shT').textContent==='Notas de hoje'; }
 function nfaAbrir(){ NFA.q=''; NFA.so=null; folha('Notas de hoje','<div style="color:var(--mu);font-size:14px">Carregando…</div>',''); nfaCarrega(); }
 function nfaCarrega(){ api('/painel/nfce/pedidos').then(function(d){ if(!nfaAberta()) return; if(!d.ok){ $('shB').innerHTML='<div class="er">'+esc(d.mensagem||'Não consegui abrir as notas.')+'</div>'; return; } NFA.l=d.pedidos||[]; NFA.prod=d.producao?1:0; nfaPinta(); nfaAuto(); }); }
