@@ -284,6 +284,13 @@
     logo($('#marca'), d); logo($('#ini-logo'), d); fundo(d.cli, d.video);
     $('#teste').hidden = !(TESTE || d.simulado);
   }
+  // o Live espiando no canto (o movimento de entrar e sair é do CSS); pisca quando aparece
+  if (window.LiveMascote) {
+    try {
+      const live = window.LiveMascote.criar($('#espia'), { sombra: false });
+      setTimeout(function pisca() { if (E.tela === 'inicio') { try { live.gesto('piscadinha'); } catch (e) { /* segue */ } } setTimeout(pisca, 9000); }, 2500);
+    } catch (e) { /* sem personagem, a tela funciona igual */ }
+  }
   (async function comeca() {
     if (!LIGA) { tela('ligar'); return; }
     try { await carrega(); } catch (e) {
