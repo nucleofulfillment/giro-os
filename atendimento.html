@@ -2509,15 +2509,30 @@ function bpLeZx(v){
 }
 function bpManual(){ var i=$('bpM'), c=i?i.value.trim():''; if(c) bpCodigo(c); if(i) i.value=''; }
 /* leitor USB/Bluetooth: digita muito rápido e termina com Enter. Pessoa digitando não entra aqui. */
+/* (ATEND-149) leitor de qualquer marca: fora de campo de digitação aceita leitor mais lento, o que termina com Tab e o que não manda Enter;
+   teclas Shift/CapsLock/NumLock no meio do código não apagam o que já foi lido */
+function bpPronto(c){
+  if(!D||$('app').classList.contains('hide')||($('chm')&&$('chm').classList.contains('on'))) return false;
+  var sheet=$('sh').style.display==='flex', naConta=!!bdAlvo(); if(sheet&&!BP.it&&!BP.camOn&&!naConta) return false;   /* (ATEND-146) conta aberta aceita o leitor */
+  if(!(naConta&&bdLe(c))) bpCodigo(c); return true;
+}
 document.addEventListener('keydown',function(e){
-  if(e.ctrlKey||e.altKey||e.metaKey) return; var ag=e.timeStamp;
-  if(e.key==='Enter'){ var c=BP.buf, tp=ag-BP.t; BP.buf=''; if(c.length<6||tp>150) return;
-    if(!D||$('app').classList.contains('hide')||($('chm')&&$('chm').classList.contains('on'))) return;
-    var sheet=$('sh').style.display==='flex', naConta=!!bdAlvo(); if(sheet&&!BP.it&&!BP.camOn&&!naConta) return;   /* (ATEND-146) conta aberta aceita o leitor */
-    var t=e.target; if(t&&t.tagName==='INPUT'&&t.value.slice(-c.length)===c){ t.value=t.value.slice(0,-c.length); t.dispatchEvent(new Event('input',{bubbles:true})); }
-    e.preventDefault(); e.stopPropagation(); if(!(naConta&&bdLe(c))) bpCodigo(c); return; }
-  if(e.key.length!==1||!/[0-9A-Za-z-]/.test(e.key)){ BP.buf=''; return; }
-  if(BP.buf&&ag-BP.t>100) BP.buf=''; BP.buf+=e.key; BP.t=ag;
+  if(e.ctrlKey||e.altKey||e.metaKey) return; var ag=e.timeStamp, k=e.key;
+  if(k==='Shift'||k==='CapsLock'||k==='NumLock') return;
+  var t=e.target, campo=!!t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)&&!($('sh').style.display==='flex'&&!$('sh').contains(t));
+  if(k==='Enter'||(k==='Tab'&&!campo)){
+    var c=BP.buf, tp=ag-BP.t; BP.buf=''; clearTimeout(BP.fim); if(c.length<6||tp>(campo?150:500)) return;
+    if(t&&t.tagName==='INPUT'&&t.value.slice(-c.length)===c){ t.value=t.value.slice(0,-c.length); t.dispatchEvent(new Event('input',{bubbles:true})); }
+    if(bpPronto(c)){ e.preventDefault(); e.stopPropagation(); } return; }
+  if(!k||k.length!==1||!/[0-9A-Za-z-]/.test(k)){ BP.buf=''; return; }
+  if(BP.buf&&ag-BP.t>(campo?100:300)) BP.buf=''; if(!BP.buf) BP.ini=ag; BP.buf+=k; BP.t=ag;
+  clearTimeout(BP.fim);
+  /* leitor sem Enter: código de barras (8 a 14 números, digitados em rajada) de um produto cadastrado */
+  if(!campo) BP.fim=setTimeout(function(){
+    var c=BP.buf; if(!/^\d{8,14}$/.test(c)||(BP.t-BP.ini)/(c.length-1)>80) return;
+    var n=bpNorm(c); if(!(D&&(D.prods||[]).some(function(x){ return x.barras&&bpNorm(x.barras)===n; }))) return;
+    BP.buf=''; bpPronto(c);
+  },450);
 },true);
 /* ── pedido (carrinho) ── */
 function cartTot(){ var t=0; CART.forEach(function(i){ t+=i.unit*i.qty; }); return Math.round(t*100)/100; }
