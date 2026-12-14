@@ -13,7 +13,7 @@
 
   // ----- configuração do painel -----
   const S = M.servidor || null;
-  const C = Object.assign({ ativo: 0, formato: 'v', frase: '', modo: 'ambos', cat: 'esq', capa: 1, topo: 1, rotulo: '', ofs: [], troca: 5, princ: 1, cobrar: 'totem', pg: ['caixa'], ajuda: 1, video: '', cols: 0, pgPos: 'baixo', pedeNome: 0 }, (S && S.toque) || {});
+  const C = Object.assign({ ativo: 0, formato: 'v', frase: '', modo: 'ambos', cat: 'esq', capa: 1, topo: 1, rotulo: '', ofs: [], troca: 5, princ: 1, cobrar: 'totem', pg: ['caixa'], ajuda: 1, video: '', cols: 0, pgPos: 'baixo', pedeNome: 0, pedeDoc: 0 }, (S && S.toque) || {});
   const Q = new URLSearchParams(location.search);
   if (/^[vh]$/.test(Q.get('formato') || '')) C.formato = Q.get('formato'); // para conferir o outro formato sem mexer no painel
   // pré-visualização: sem a chave do totem (ou seja, sempre em modo teste) o link aceita ...&demo={"cat":"topo","pg":["caixa","pix"]} para ver uma configuração antes de salvar no painel
@@ -321,6 +321,52 @@
       .horiz .nm-linha { gap: 7px; } .horiz .nm-linha button { height: 84px; font-size: 32px; border-radius: 18px; } .horiz #nome-visor { height: 96px; font-size: 46px; margin: 20px 0; } .horiz #nome-teclas { gap: 8px; }`;
     document.head.appendChild(st);
   })();
+  // ----- CPF ou CNPJ na nota (opcional, ligado no painel) -----
+  // Perguntado ao finalizar. Sem documento o pedido segue normal e a nota não sai sozinha: a loja emite em lote depois.
+  (function () {
+    const f = document.createElement('section');
+    f.className = 'folha some'; f.id = 'f-doc';
+    f.innerHTML = `<button class="x" type="button" id="doc-x" aria-label="Voltar ao pedido">✕</button>
+      <div class="corpo"><h2>CPF ou CNPJ na nota?</h2><p class="nm-dica">Digite o número, ou siga sem ele.</p>
+        <div id="doc-visor" aria-live="polite"></div><p id="doc-erro" role="alert"></p>
+        <div id="doc-teclas">${['1', '2', '3', '4', '5', '6', '7', '8', '9', 'limpa', '0', 'apaga'].map((t) => `<button type="button" data-doc="${t}"${t === 'apaga' ? ' aria-label="Apagar"' : ''}>${t === 'apaga' ? '⌫' : t === 'limpa' ? 'Limpar' : t}</button>`).join('')}</div></div>
+      <div class="pe-folha"><button type="button" id="doc-sem">Continuar sem CPF na nota</button><button class="acao" type="button" id="doc-ok" disabled><span>Colocar na nota</span><span></span></button></div>`;
+    $('#f-ped').after(f);
+    const st = document.createElement('style');
+    st.textContent = `
+      #f-doc { height: 1440px; } .horiz #f-doc { height: auto; }
+      #f-doc .nm-dica { margin: 12px 0 0; font-size: 28px; font-weight: 600; color: var(--mu2); }
+      #doc-visor { margin: 30px 0 0; height: 120px; padding: 0 34px; border-radius: 30px; background: var(--s3); border: 3px solid var(--b2); display: flex; align-items: center; justify-content: center; font: 800 56px/1 var(--f); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
+      #doc-visor:empty::before { content: 'Toque nos números'; color: var(--mu); font-weight: 700; font-size: 40px; }
+      #doc-erro { margin: 10px 0 14px; min-height: 34px; font-size: 27px; font-weight: 700; color: #DC2626; text-align: center; }
+      #doc-teclas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; max-width: 700px; margin: 0 auto; }
+      #doc-teclas button { height: 120px; border-radius: 26px; background: var(--s3); font-size: 48px; font-weight: 800; }
+      #doc-teclas button[data-doc="limpa"] { font-size: 28px; color: var(--mu2); }
+      #doc-teclas button:active { background: var(--tx); color: #fff; }
+      #f-doc .pe-folha { flex-direction: column; align-items: stretch; gap: 16px; }
+      #f-doc .acao { flex: none; justify-content: center; }
+      #doc-sem { flex: none; height: 104px; border-radius: 30px; border: 3px solid var(--b2); background: #fff; font-size: 34px; font-weight: 800; }
+      .horiz #doc-teclas button { height: 70px; font-size: 32px; border-radius: 16px; } .horiz #doc-teclas { gap: 8px; max-width: 520px; } .horiz #doc-visor { height: 80px; font-size: 40px; margin-top: 14px; } .horiz #doc-sem { height: 72px; font-size: 26px; }`;
+    document.head.appendChild(st);
+  })();
+  function docValido(d) {
+    if (/^(\d)\1+$/.test(d)) return false;
+    if (d.length === 11) { for (let t = 9; t < 11; t++) { let s = 0; for (let c = 0; c < t; c++) s += Number(d[c]) * (t + 1 - c); if (((s * 10) % 11) % 10 !== Number(d[t])) return false; } return true; }
+    if (d.length === 14) { for (let n = 12; n < 14; n++) { let s = 0, p = n - 7; for (let i = 0; i < n; i++) { s += Number(d[i]) * p; p--; if (p < 2) p = 9; } const r = s % 11; if ((r < 2 ? 0 : 11 - r) !== Number(d[n])) return false; } return true; }
+    return false;
+  }
+  const docFmt = (d) => (d.length > 11 ? d.replace(/^(\d{2})(\d)/, '$1.$2').replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1/$2').replace(/(\d{4})(\d)/, '$1-$2') : d.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2'));
+  function abreDoc() { E.docDig = ''; pintaDoc(); abre('#f-doc'); }
+  function pintaDoc() {
+    const d = E.docDig, ok = docValido(d);
+    $('#doc-visor').textContent = docFmt(d); $('#doc-ok').disabled = !ok;
+    $('#doc-erro').textContent = !ok && (d.length === 14 || d.length === 11) ? (d.length === 11 ? 'CPF não confere. Se for CNPJ, continue digitando.' : 'Confira o CNPJ.') : '';
+  }
+  function teclaDoc(t) {
+    E.docDig = t === 'apaga' ? E.docDig.slice(0, -1) : t === 'limpa' ? '' : (E.docDig + t).slice(0, 14);
+    pintaDoc();
+  }
+
   // ----- "enviando o pedido": aparece na hora do toque, por cima de tudo, até a confirmação chegar -----
   (function () {
     const d = document.createElement('div');
@@ -529,7 +575,7 @@
   }
 
   // ----- folhas -----
-  const FOLHAS = ['#f-prod', '#f-ped', '#f-fim', '#f-ajuda', '#f-pix', '#f-nome'];
+  const FOLHAS = ['#f-prod', '#f-ped', '#f-fim', '#f-ajuda', '#f-pix', '#f-nome', '#f-doc'];
   function abre(id) {
     FOLHAS.forEach((f) => $(f).classList.toggle('some', f !== id)); $('#veu').classList.toggle('some', !id);
     if (id !== '#f-prod') $('#fp-vid').pause();
@@ -787,6 +833,7 @@
         const onde = E.modo === 'levar' ? ' Para levar.' : E.modo === 'aqui' ? ' Consumir no local.' : '';
         const op = { modo: 'retirada', pagto: 'maquina', maqTipo: forma, maqOrdem: pg.ordem || '', obs: `Totem de toque.${onde} ${forma === 'pix' ? 'Pix' : 'Cartão ' + (forma === 'debito' ? 'débito' : 'crédito')}${pg.bandeira ? ' ' + pg.bandeira : ''} pago na maquininha (NSU ${pg.nsu || '-'}).` };
         if (E.nome) { op.nome = E.nome; op.obs = 'Cliente: ' + E.nome + '. ' + op.obs; }
+        if (E.doc) op.cpf = E.doc;
         r = await M.enviarPedido(E.carrinho.map((l) => ({ id: l.id, qtd: l.qtd, sab: l.sab, adds: l.adds, obs: '' })), op);
         if (!r.ok) throw new Error(r.mensagem || 'Não consegui enviar o pedido.');
       }
@@ -833,6 +880,7 @@
     if (E.ocupado) return;
     if (cobraNaTela() && !E.pagar) { const pg = $('#ped-pagar'); pg.classList.remove('chama'); void pg.offsetWidth; pg.classList.add('chama'); return; }
     if (C.pedeNome && !MESA && !E.nome) { abreNome(); return; } // a loja quer o nome: pergunta antes de enviar
+    if (C.pedeDoc && !MESA && E.doc == null) { abreDoc(); return; } // CPF/CNPJ na nota: pergunta uma vez por pedido
     const forma = MESA ? 'mesa' : (cobraNaTela() ? E.pagar : 'caixa');
     // cartão com maquininha (ou simulação): cobra primeiro, depois envia o pedido, imprime o cupom e mostra a senha
     if (cobraNaTela() && cartaoNaMaquina(forma)) { E.ocupado = true; try { await fluxoCartao(forma); } finally { E.ocupado = false; } return; }
@@ -846,6 +894,7 @@
         : ehCartao(forma) ? { modo: 'retirada', pagto: 'maquina', maqTipo: forma, obs: 'Totem de toque.' + onde + ' Pagar na maquininha do totem.' }
         : { modo: 'retirada', pagto: 'dinheiro', obs: 'Totem de toque.' + onde + (forma === 'dinheiro' ? ' Pagar em dinheiro no caixa.' : ' Pagar no caixa.') };
       if (E.nome && !MESA) { op.nome = E.nome; op.obs = 'Cliente: ' + E.nome + '. ' + op.obs; } // no nome do pedido e na observação (sai na comanda)
+      if (E.doc && !MESA) op.cpf = E.doc;
       const r = await M.enviarPedido(E.carrinho.map((l) => ({ id: l.id, qtd: l.qtd, sab: l.sab, adds: l.adds, obs: '' })), op);
       if (!r.ok) throw new Error(r.mensagem || 'Não consegui enviar o pedido.');
       if (forma === 'pix') return abrePix(r);
@@ -977,7 +1026,10 @@
     else if (b.id === 'ped-confirmar') confirma();
     else if (b.id === 'pix-cancelar') { pararPix(); abrePedido(); }
     else if (d.tecla !== undefined) tecla(d.tecla);
-    else if (b.id === 'nome-x') abrePedido();
+    else if (b.id === 'nome-x' || b.id === 'doc-x') abrePedido();
+    else if (b.dataset.doc) teclaDoc(b.dataset.doc);
+    else if (b.id === 'doc-ok') { E.doc = E.docDig; confirma(); }
+    else if (b.id === 'doc-sem') { E.doc = ''; confirma(); }
     else if (b.id === 'nome-ok') { E.nome = nomeLimpo(E.digitando); confirma(); } // do nome vai direto para o "enviando" e a confirmação
     else if (b.id === 'fim-novo' || b.id === 'btn-recomecar') recomeca();
     else if (b.id === 'btn-modo') { E.modo = E.modo === 'aqui' ? 'levar' : 'aqui'; b.textContent = nomeModo(E.modo); }
@@ -1008,7 +1060,7 @@
     }, [2000, 5000, 10000, 20000, 30000][n] || 60000);
   }
   function recomeca() {
-    clearTimeout(tFim); E.carrinho = []; E.pagar = ''; E.cat = 0; E.modo = ''; E.nome = ''; E.digitando = ''; abre(null); tudo(); $('#lista').scrollTop = 0;
+    clearTimeout(tFim); E.carrinho = []; E.pagar = ''; E.cat = 0; E.modo = ''; E.nome = ''; E.digitando = ''; E.doc = null; E.docDig = ''; abre(null); tudo(); $('#lista').scrollTop = 0;
     totem.classList.remove('em-cardapio'); window.Totem.estado.modo = 'standby';
     tocaFundo();
   }

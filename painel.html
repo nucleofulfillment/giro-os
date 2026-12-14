@@ -1164,7 +1164,7 @@ html.loja-p .cd-dest{display:none!important}
       </section>
 
       <section class="page" id="pg-mesas">
-        <div class="pghd"><div><h1>Mesas</h1><div class="sub">mesas do salão e etiquetas NFC · <span id="mz-total">—</span></div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" onclick="rvAbrir()">🪑 Reservas</button><button class="btn sec" onclick="gcAbrir()">🧑‍🍳 Garçons</button><button class="btn sec" id="mz-espaco" style="display:none" onclick="window.EspacoCfg&&EspacoCfg.abrir()">🏖️ Foto do espaço</button><button class="btn sec" onclick="mzQrTodos()">🖨 Imprimir QR de todas</button><button class="btn pri" onclick="mzNova()">+ Nova mesa</button></div></div>
+        <div class="pghd"><div><h1>Mesas</h1><div class="sub">mesas do salão e etiquetas NFC · <span id="mz-total">—</span></div></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn sec" onclick="rvAbrir()">🪑 Reservas</button><button class="btn sec" onclick="gcAbrir()">🧑‍🍳 Garçons</button><button class="btn sec" id="mz-espaco" style="display:none" onclick="window.EspacoCfg&&EspacoCfg.abrir()">🏖️ Foto do espaço</button><button class="btn sec" onclick="mzQrTodos()">🖨 Imprimir QR de todas</button><button class="btn sec" onclick="cmdCartoes()">💳 Comandas (cartões)</button><button class="btn pri" onclick="mzNova()">+ Nova mesa</button></div></div>
         <div class="card">
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px"><div class="search" style="margin:0;max-width:360px;flex:1;min-width:180px"><span>🔎</span><input id="mz-busca" placeholder="buscar mesa" oninput="mzPintar()"></div>
             <label style="display:flex;align-items:center;gap:6px;font-size:13px;font-weight:700;color:var(--muted)">📅 Reservas do dia <input type="date" class="inp" id="mz-dia" style="width:auto;padding:7px 9px" onchange="mzDia()"></label>
@@ -10510,6 +10510,37 @@ function mzPrevia(html,folhas){
   el('mz-prev-fechar').onclick=function(){ v.remove(); };
   el('mz-prev-imp').onclick=function(){ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){ aviso('Não consegui abrir a impressão.'); } };
 }
+/* (506) COMANDAS DE CARTÃO: folha A4 com 10 cartões (90 x 55 mm), cada um com o QR, o código de barras e o número.
+   O código é LFC0001, LFC0002…: a balança e o caixa reconhecem. A balança precisa estar com "Comanda de cartão" ligada. */
+function cmdCod(n){ return 'LFC'+('000'+n).slice(-4); }
+function cmdBarLib(cb){ if(window.JsBarcode) return cb(); var sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js'; sc.onload=cb; sc.onerror=function(){ aviso('Não consegui carregar o gerador do código de barras. Verifique a internet.'); }; document.head.appendChild(sc); }
+function cmdBarra(t){ var c=document.createElement('canvas'); JsBarcode(c,t,{format:'CODE128',width:3,height:60,margin:0,displayValue:false}); return c.toDataURL('image/png'); }
+function cmdFolhas(de,ate,emp){
+  var L=[], n, i, pags='';
+  for(n=de;n<=ate;n++) L.push(n);
+  for(i=0;i<L.length;i+=10) pags+='<div class="pg">'+L.slice(i,i+10).map(function(x){ var c=cmdCod(x); return '<div class="c"><div class="e"><div class="t">'+esc(emp)+'</div><div class="r">COMANDA</div><div class="n">'+x+'</div><img class="b" src="'+cmdBarra(c)+'"><div class="k">'+c+'</div></div><img class="q" src="'+mzQrData(c)+'"></div>'; }).join('')+'</div>';
+  return '<!doctype html><html><head><meta charset="utf-8"><title>Comandas '+de+' a '+ate+'</title><style>'
+    +'@page{size:A4;margin:5mm}*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+    +'.pg{width:184mm;margin:0 auto;display:grid;grid-template-columns:repeat(2,90mm);grid-auto-rows:55mm;gap:2mm 4mm;align-content:start;page-break-after:always;break-after:page}.pg:last-child{page-break-after:auto;break-after:auto}'
+    +'.c{display:flex;align-items:center;justify-content:space-between;gap:2mm;padding:4mm;outline:0.2mm dashed #999;overflow:hidden}'
+    +'.e{width:42mm;display:flex;flex-direction:column;align-items:center;text-align:center}.t{font-weight:700;font-size:3.6mm;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.r{font-size:3mm;letter-spacing:.25em;margin-top:2mm}.n{font-weight:800;font-size:17mm;line-height:1}.b{width:40mm;height:10mm;margin-top:1.5mm}.k{font-size:2.8mm;letter-spacing:.2em;margin-top:.8mm}.q{width:38mm;height:38mm;image-rendering:pixelated}'
+    +'@media screen{body{background:#e9e6e3;padding:14px}.pg{background:#fff;padding:5mm;width:210mm;min-height:297mm;margin:0 auto 14px;box-shadow:0 2px 12px rgba(0,0,0,.18)}}'
+    +'</style></head><body>'+pags+'</body></html>';
+}
+function cmdCartoes(){
+  el('sh-import').querySelector('h3').textContent='Comandas de cartão';
+  el('cd-imp-corpo').innerHTML='<p style="margin:0 0 12px;font-size:13px;color:var(--muted2);line-height:1.5">Gera os cartões com QR e código de barras, 10 por folha A4. Na janela de impressão, dá para imprimir ou <b>Salvar como PDF</b>. O operador passa o cartão na balança e o caixa passa o mesmo cartão para cobrar; pago, o cartão fica livre para o próximo cliente.</p>'
+    +'<div class="field"><label>Quais comandas</label><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span style="font-size:13px">Do número</span><input class="inp" id="cmd-de" type="number" min="1" max="9999" inputmode="numeric" value="1" style="width:90px"><span style="font-size:13px">até</span><input class="inp" id="cmd-ate" type="number" min="1" max="9999" inputmode="numeric" value="50" style="width:90px"></div></div>'
+    +'<p style="margin:0 0 12px;font-size:12.5px;line-height:1.5;color:var(--muted)">Para a balança pedir o cartão, ligue <b>Comanda de cartão</b> no menu Balança.</p>'
+    +'<button class="btn pri wide" id="cmd-bt">🖨 Gerar cartões</button>';
+  abrir('sh-import');
+  el('cmd-bt').onclick=function(){
+    var de=parseInt(el('cmd-de').value,10)||0, ate=parseInt(el('cmd-ate').value,10)||0;
+    if(!(de>=1&&ate>=de&&ate<=9999)){ aviso('Confira os números: de 1 a 9999.'); return; }
+    if(ate-de>=500){ aviso('Gere até 500 cartões por vez.'); return; }
+    mzQrLib(function(){ cmdBarLib(function(){ mzPrevia(cmdFolhas(de,ate,mzEmp()), Math.ceil((ate-de+1)/10)); }); });
+  };
+}
 function mzQrTodos(){
   if(!MZ.lista.length){ aviso('Cadastre as mesas primeiro.'); return; }
   if(!mzCliOk()) return;
@@ -10882,6 +10913,10 @@ function bzPintar(){
   h+='<div class="card" style="margin-bottom:16px"><h3><span class="lft">Bebidas para marcar na comanda</span></h3>'
     +'<textarea class="inp" id="bz-marcar" rows="4" placeholder="Água&#10;Refri&#10;Suco&#10;Cerveja" oninput="bzMudou()" style="width:100%;max-width:320px;height:auto;line-height:1.5;padding:8px 10px">'+esc((c.marcar||[]).join('\n'))+'</textarea>'
     +'<p class="bz-dica">Uma bebida por linha, até 8. A comanda da balança sai com esses nomes e cinco quadradinhos em cada um, para o garçom marcar à caneta o que foi consumido; o caixa lança as bebidas na hora de cobrar. Deixe vazio para a comanda sair como antes.</p></div>';
+  /* (506) comanda de cartão física */
+  h+='<div class="card" style="margin-bottom:16px"><h3><span class="lft">Comanda de cartão</span></h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+sw('bz-cartao',c.cartao)+'<span style="font-weight:700">O operador passa o cartão da comanda na balança</span></div>'
+    +'<p class="bz-dica">O prato e as bebidas entram na conta do cartão e não sai papel; o caixa passa o mesmo cartão para cobrar. Precisa de um leitor que leia QR ou código de barras e da <b>tela da balança no navegador</b> (o link desta página): o programa LiveFood Balança instalado ainda não lê o cartão.</p>'
+    +'<button class="btn sec sm" type="button" onclick="cmdCartoes()">💳 Gerar os cartões</button></div>';
   /* bebida */
   h+='<div class="card" style="margin-bottom:16px"><h3><span class="lft">Bebida</span></h3><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">'+sw('bz-bebida',c.bebida)+'<span style="font-weight:700">Perguntar se o cliente deseja uma bebida</span></div>'
     +'<div class="bz-rot" style="margin-top:14px">Categorias que aparecem na pergunta</div><div style="display:flex;gap:6px 14px;flex-wrap:wrap;margin-top:6px">'
@@ -10981,6 +11016,7 @@ function bzLe(){
   c.prato=at||(c.pratos[0]?c.pratos[0].n:0);
   c.bebida=el('bz-bebida').checked?1:0; c.bebCats=q('.bz-cat').filter(function(x){ return x.checked; }).map(function(x){ return x.value; });
   c.frase=el('bz-frase').value.trim(); c.voz=el('bz-voz').checked?1:0;
+  if(el('bz-cartao')) c.cartao=el('bz-cartao').checked?1:0;   /* (506) */
   c.senha=el('bz-senha').value.replace(/\D/g,'').slice(0,8); c.pagTela=el('bz-pagtela').checked?1:0; c.pagQr=el('bz-pagqr').checked?1:0;   /* (312) */
   if(el('bz-marcar')) c.marcar=el('bz-marcar').value.split('\n').map(function(x){ return x.trim().slice(0,18); }).filter(function(x){ return x; }).slice(0,8);   /* (493) */
   c.usaModos=el('bz-usam').checked?1:0; bzLeModos(c);   /* (385) */
@@ -11030,6 +11066,7 @@ function bzSalvar(){
   mzApi('/painel/balanca-config',c).then(function(d){
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não salvou');
     if(c.usaModos&&c.modos.some(function(m){ return m.imp; })&&d.bal&&d.bal.modos&&!d.bal.modos.some(function(m){ return m.imp; })) throw new Error('O servidor ainda não guarda "imprimir ao tocar". Publique o Worker 484 e salve de novo.');
+    if(c.cartao&&d.bal&&!d.bal.cartao) throw new Error('O servidor ainda não aceita comanda de cartão. Publique o Worker 506 e salve de novo.');
     if(c.usaModos&&d.bal&&d.bal.modos===undefined) throw new Error('O servidor ainda não guarda os botões da balança. Publique o Worker 385 e salve de novo.');
     var velho=d.bal&&d.bal.pagTela===undefined;   /* servidor anterior ao 312 não guarda a senha nem as opções de pagamento */
     BZ.c=d.bal; BZ.agora=d.agora; bzPintar(); bzLe(); BZ.salvo=JSON.stringify(BZ.c); bzBarra(); aviso(velho?'Salvo, menos a senha e o pagamento: publique o Worker 312.':'Balança salva');

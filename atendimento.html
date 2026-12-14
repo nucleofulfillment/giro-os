@@ -1061,12 +1061,15 @@ function modo(m){ COM.modo=m; COM.deliv=false; DLVN=0; try{ $('sgD').classList.r
 /* (153) balcão sem cliente: ligado no painel, em Configurações clientes */
 function balLivre(){ return !!(D&&D.cfg&&(D.cfg.balcao_livre||D.cfg.balcao_nfc)); }
 function ehBalM(m){ return /^BAL\d+$/.test(String(m||'')); }
+/* (506) comanda de cartão: o servidor grava BAL0<número do cartão> (o zero separa do número da comanda impressa) */
+function balN(m){ return String(Number(String(m).slice(3))); }
+function cartaoCod(c){ var m=/^LFC0*(\d{1,4})$/i.exec(String(c||'').trim()); return m?Number(m[1]):0; }
 /* (386) COMANDA DA BALANÇA: o número impresso na comanda abre a conta direto desta tela. O garçom lança mais itens; no balcão, fecha a conta. */
 function balBxPinta(){ var s=!!(D&&D.cfg&&D.cfg.balanca)&&!lanca(), mapa=!!(D&&D.mesas&&D.mesas.length&&COM.modo!=='balcao'), b=$('balBx'), r=$('rapBx'); if(b){ b.classList.toggle('hide',!s||mapa); if(mapa&&$('iBal')) $('iBal').value=''; } if(r) r.classList.toggle('hide',!s); }   /* (ATEND-65) com mapa de mesas, a comanda é digitada no topo da janela das mesas */
 var BALB=0;
 function balNum(){ var e=$('iBal'); return D&&D.cfg&&D.cfg.balanca&&e?parseInt(String(e.value||'').replace(/\D/g,''),10)||0:0; }
 /* a comanda impressa de um número: a da balança com esse número; senão, a conta que tem um pedido com ele */
-function balAcha(n){ var l=COMS.filter(function(c){ return !c.pago&&ehBalM(c.mesa); }); return l.filter(function(c){ return c.mesa==='BAL'+n; })[0]||l.filter(function(c){ return c.pedidos.some(function(p){ return Number(p.num)===n; }); })[0]||null; }
+function balAcha(n){ var l=COMS.filter(function(c){ return !c.pago&&ehBalM(c.mesa); }); return l.filter(function(c){ return c.mesa==='BAL0'+n; })[0]||l.filter(function(c){ return c.mesa==='BAL'+n; })[0]||l.filter(function(c){ return c.pedidos.some(function(p){ return Number(p.num)===n; }); })[0]||null; }
 /* mesa onde o cliente da comanda do buffet está sentado: o garçom informa ao lançar e fica anotado no pedido */
 function comMesaEnt(c){ var m=''; if(ehBalM(c.mesa)) c.pedidos.forEach(function(p){ var x=/Entregar na mesa ([A-Z0-9]+)/.exec(String(p.obs||'')); if(x) m=x[1]; }); return m; }
 /* (ATEND-60) o garçom digita a comanda do buffet (e a mesa, para a entrega): os itens entram nessa comanda */
@@ -1085,7 +1088,7 @@ function balVincula(){
 }
 /* (ATEND-62) "em qual mesa?": aparece sozinho quando a comanda ainda não tem mesa; no topo do pedido dá para trocar */
 function balPerguntaMesa(){
-  if(!ehBalM(COM.mesa)) return; var l=mzLista(), n=String(COM.mesa).slice(3);
+  if(!ehBalM(COM.mesa)) return; var l=mzLista(), n=balN(COM.mesa);
   var h='<p style="margin:4px 0 10px;font-weight:700;color:var(--mu2)">Escolha a mesa onde o cliente está. O caixa vai achar a comanda pela mesa.</p>';
   if(l.length) h+='<div class="mz">'+l.map(function(m){ return '<button type="button" class="mb'+(m.oc?' oc':'')+'" onclick="balMesa(\''+esc(m.num)+'\')">'+esc(m.num)+'</button>'; }).join('')+'</div>';
   else h+='<input class="inp big" id="balM" inputmode="numeric" maxlength="8" autocomplete="off" enterkeyhint="go" placeholder="Número da mesa" onkeydown="if(event.key===\'Enter\'){ event.preventDefault(); balMesa(this.value); }"><button class="bt" type="button" onclick="balMesa($(\'balM\').value)">Vincular a mesa</button>';
@@ -1095,7 +1098,7 @@ function balMesa(m){ m=String(m||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,'
 /* (ATEND-64) grava a mesa da comanda do buffet no servidor (Worker 389), mantendo o número impresso */
 function balSalvaMesa(bal,m){
   return api('/painel/atend-comanda-mesa',{mesa:bal,para:m}).then(function(r){
-    if(r&&r.ok){ _ab=0; COMSIG=''; if(ABA==='com') carregaCom(); else comBusca(); toast('Comanda '+String(bal).slice(3)+' na mesa '+r.para); return r; }
+    if(r&&r.ok){ _ab=0; COMSIG=''; if(ABA==='com') carregaCom(); else comBusca(); toast('Comanda '+balN(bal)+' na mesa '+r.para); return r; }
     if(r&&r._h===401){ mostraLogin('Entre de novo.'); return r; }
     toast(r&&(r._h===404||r.erro==='rota_nao_encontrada'||r.erro==='rota nao encontrada')?'Publique o Worker 389 para gravar a mesa.':(r&&r.mensagem)||'Não consegui gravar a mesa. Tente de novo.'); return r;
   });
@@ -1104,7 +1107,7 @@ function balSalvaMesa(bal,m){
 function comChave(c){ return String(c.chave||(c.joia?'J'+c.joia:'M'+c.mesa)); }
 function comIdx(k){ if(VJ&&k===VJ.chave){ var nv=jtMonta(VJ.keys); if(!nv) return -1; VJ=nv; return -2; } for(var i=0;i<COMS.length;i++) if(!COMS[i].pago&&comChave(COMS[i])===k) return i; return -1; }
 function comRot(c){
-  if(ehBalM(c.mesa)) return ['Comanda',String(c.mesa).slice(3),'bal'];
+  if(ehBalM(c.mesa)) return ['Comanda',balN(c.mesa),'bal'];
   if(c.cartao&&ehSMM(c.mesa)) return ['Cartão',String(c.cartao).slice(-4),''];
   if(ehSMM(c.mesa)) return ['Sem mesa','#'+String(c.mesa).slice(2),''];
   if(c.mesa) return ['Mesa',String(c.mesa),''];
@@ -2006,7 +2009,7 @@ function rcFecha(){
 function garLivre(){ return !!(D&&D.cfg&&(D.cfg.garcom_livre||D.cfg.balcao_nfc)); }   /* (321) com o Balcão com cartão NFC, o garçom também pega o cartão sem mesa e sem cliente */
 function ehSMM(m){ return /^SM\d+$/.test(String(m||'')); }
 function smTit(m){ return 'Sem mesa #'+String(m).slice(2); }
-function comTit(c){ return c.juntas?c.tit:c.cartao&&ehSMM(c.mesa)?'Cartão ····'+esc(String(c.cartao).slice(-4)):ehBalM(c.mesa)?'Comanda '+String(c.mesa).slice(3):ehSMM(c.mesa)?smTit(c.mesa):(c.mesa?'Mesa '+esc(c.mesa):''); }
+function comTit(c){ return c.juntas?c.tit:c.cartao&&ehSMM(c.mesa)?'Cartão ····'+esc(String(c.cartao).slice(-4)):ehBalM(c.mesa)?'Comanda '+balN(c.mesa):ehSMM(c.mesa)?smTit(c.mesa):(c.mesa?'Mesa '+esc(c.mesa):''); }
 var SUGS=[], _dj=0, CLIS=null;
 /* (Worker 428) o campo Cliente também acha pelo WhatsApp: 8 dígitos ou mais, com ou sem parênteses e traço */
 function foneQ(q){ q=String(q||'').trim(); if(!/^[\d\s()+.\-]+$/.test(q)) return ''; var d=q.replace(/\D/g,''); return d.length>=8&&d.length<=14?d:''; }
@@ -2345,6 +2348,7 @@ function bpComanda(){
 }
 function bpCodigo(cod){
   var n=bpNorm(cod), p=n?(D.prods||[]).filter(function(x){ return x.barras&&bpNorm(x.barras)===n; })[0]:null;
+  if(cartaoCod(cod)){ comCartaoFecha(cartaoCod(cod)); return; }   /* (506) cartão de comanda (QR) */
   if(!p&&comBipFecha(cod)) return;   /* (311) não é produto: pode ser a comanda impressa do buffet (código de barras = número da comanda) */
   if(!p){ bpSom(false); toast('Código '+cod+' não cadastrado.'); return; }
   if(BP.it&&BP.it.p.id===p.id){ bpSom(true); bpQtd(1); return; }
@@ -2367,6 +2371,16 @@ function comBipFecha(cod){
     bpSom(true); fechaForm(i);
   });
   return true;
+}
+/* (506) CAIXA: passou o cartão da comanda → abre direto o fechamento da conta dele */
+function comCartaoFecha(n){
+  comBusca().then(function(d){
+    if(d&&d._h===401){ mostraLogin('Entre de novo.'); return; }
+    if(d&&d.ok) comPinta(d);
+    var i=-1; for(var k=0;k<COMS.length;k++) if(!COMS[k].pago&&COMS[k].mesa==='BAL0'+n){ i=k; break; }
+    if(i<0){ bpSom(false); toast('A comanda '+n+' não tem nada em aberto.'); return; }
+    bpSom(true); fechaForm(i);
+  });
 }
 function bpMostra(p){
   clearTimeout(toast._t); $('toast').style.display='none';   /* o aviso não pode cobrir a quantidade */
@@ -2395,7 +2409,7 @@ function bpCam(){
   bpLiga(false);
 }
 function bpLe(v){
-  var FM=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf'];
+  var FM=['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf','qr_code'];
   if('BarcodeDetector' in window){ BarcodeDetector.getSupportedFormats().then(function(s){ var det=new BarcodeDetector({formats:FM.filter(function(f){ return s.indexOf(f)>=0; })}), ult=0;
       (function loop(){ if(!BP.stream) return; BP.raf=requestAnimationFrame(loop); var ag=Date.now(); if(ag-ult<180||v.readyState<2) return; ult=ag; det.detect(v).then(function(r){ if(r&&r[0]&&r[0].rawValue) bpLido(r[0].rawValue); }).catch(function(){}); })();
     }).catch(function(){ bpLeZx(v); }); return; }

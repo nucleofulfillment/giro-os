@@ -241,7 +241,7 @@
 
   // op (totem de toque): { modo: 'retirada' | 'mesa', pagto: 'dinheiro' | 'pix' | 'conta', mesa, obs }. Sem op, vale o totem de voz: retirada, pago no caixa
   // pagto 'maquina' (pago na maquininha do totem) leva maqTipo: 'credito' | 'debito' | 'pix'
-  async function enviarPedido(carrinho, { nome = '', modo = 'retirada', pagto = 'dinheiro', mesa = '', obs, maqTipo = '', maqOrdem = '' } = {}) {
+  async function enviarPedido(carrinho, { nome = '', modo = 'retirada', pagto = 'dinheiro', mesa = '', obs, maqTipo = '', maqOrdem = '', cpf = '' } = {}) {
     if (!M.cli) return { ok: false, erro: 'sem_loja', mensagem: 'Totem sem loja do LiveFood configurada.' };
     const itens = carrinho.map((l) => {
       const i = M.itens.find((x) => x.id === l.id);
@@ -255,6 +255,7 @@
     if (modo === 'mesa') dados.mesa = mesa;
     if (pagto === 'maquina') dados.maqTipo = maqTipo === 'debito' || maqTipo === 'pix' ? maqTipo : 'credito';
     if (pagto === 'maquina' && maqOrdem) dados.maqOrdem = maqOrdem;
+    if (cpf) dados.cpf = cpf; // CPF ou CNPJ que o cliente pediu na nota
     const corpo = JSON.stringify(dados);
     let resp = null;
     for (const renovar of [false, true]) {

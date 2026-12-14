@@ -12,7 +12,7 @@
   const API = M.api, HDR = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jwt };
   const el = (id) => document.getElementById(id);
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const PADRAO = { ativo: 0, formato: 'v', frase: '', modo: 'ambos', cat: 'esq', capa: 1, topo: 1, rotulo: '', ofs: [], troca: 5, princ: 1, cobrar: 'totem', pg: ['caixa'], ajuda: 1, video: '', cols: 0, pgPos: 'baixo', tktVia: 'maquininha', pedeNome: 0, chBipe: 0, chSom: 1, chVoz: 0, chMin: 10 };
+  const PADRAO = { ativo: 0, formato: 'v', frase: '', modo: 'ambos', cat: 'esq', capa: 1, topo: 1, rotulo: '', ofs: [], troca: 5, princ: 1, cobrar: 'totem', pg: ['caixa'], ajuda: 1, video: '', cols: 0, pgPos: 'baixo', tktVia: 'maquininha', pedeNome: 0, pedeDoc: 0, chBipe: 0, chSom: 1, chVoz: 0, chMin: 10 };
   const LADO = 400;
   let D = null, C = {}, PRODS = [], salvo = '';
 
@@ -131,6 +131,8 @@
       + nota('Dividir“Dividir a impressão do bar” e marque “preparo” nas categorias de bebida feita na hora (caipirinha, chope, drink). Sem isso, tudo é tratado como preparo e a cozinha e o bar imprimem todo pedido, como antes.')
       + chk('pedeNome', 'Pedir o nome do cliente ao finalizar o pedido')
       + nota('O cliente digita o nome num teclado na tela antes de enviar. O nome vai no pedido e na observação (sai na comanda) e aparece junto da senha. No tablet de mesa o nome não é pedido.')
+      + chk('pedeDoc', 'Perguntar CPF ou CNPJ na nota ao finalizar o pedido')
+      + nota('Quem informar, sai com o documento na nota. Quem não informar faz o pedido normal e a nota não é emitida sozinha: emita em lote depois, em Notas das vendas. Vale para a nota automática desta loja.')
       + rot('Onde ficam o pagamento e o botão de confirmar') + sel('pgPos', [['baixo', 'Embaixo da lista de itens do pedido'], ['topo', 'Acima da lista de itens do pedido']])
       + nota('Vale para a tela “Seu pedido”. Para ver na prévia, adicione um produto e toque em Ver pedido.')
       + tit('Tela de chamada')
@@ -242,6 +244,7 @@
       if (c.chBipe && !g.chBipe) throw new Error('Salvei, mas o servidor ainda não guarda as opções da tela de chamada. Publique o Worker 301 e salve de novo.');
       if (c.tktVia === 'loja' && g.tktVia !== 'loja') throw new Error('Salvei, mas o servidor ainda não guarda onde imprimir o ticket. Publique o Worker 309 e salve de novo.');
       if (c.pedeNome && !g.pedeNome) throw new Error('Salvei, mas o servidor ainda não guarda a opção de pedir o nome. Publique o Worker 300 e salve de novo.');
+      if (c.pedeDoc && !g.pedeDoc) throw new Error('Salvei, mas o servidor ainda não guarda o CPF/CNPJ na nota. Publique o Worker 506 e salve de novo.');
       if (c.pgPos === 'topo' && g.pgPos !== 'topo') throw new Error('Salvei, mas o servidor ainda não guarda a posição do pagamento. Publique o Worker 299 e salve de novo.');
       if (c.cols && !g.cols) throw new Error('Salvei, mas o servidor ainda não guarda os produtos por linha. Publique o Worker 298 e salve de novo.');
       if (c.video && !g.video) throw new Error('Salvei, mas o servidor ainda não guarda o vídeo de fundo. Publique o Worker 297 e salve de novo.');

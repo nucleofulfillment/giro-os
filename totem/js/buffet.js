@@ -3,6 +3,7 @@
    - A configuração (preço do quilo de agora, pratos, bebidas, vídeo, voz) vem do Worker: GET /live/balanca?loja=&k=
    - A pesagem vira pedido em POST /live/balanca-pedido: o servidor desconta o prato, calcula o valor e põe a comanda na impressora.
    Passos: espera -> pesando -> (modalidade?) -> (bebida?) -> enviando -> fim -> espera. A próxima pesagem só começa depois que o prato sai da balança.
+   Comanda de cartão (opção da loja): o operador passa o cartão (QR "LFC0012") e a pesagem entra na conta dele; não sai papel.
    Teste sem servidor: buffet.html?teste=1 (com a balança de verdade; sem ela, as teclas P = põe um prato, R = retira). */
 (function () {
   'use strict';
@@ -228,7 +229,8 @@
   })();
 
   // ----- estado -----
-  const E = { fase: 'ligar', kg: 0, estavel: false, online: false, msgBal: '', fixo: 0, beb: {}, env: '', desde: 0, mexeu: 0, semPrato: 0, contagem: 0, resp: null, simKg: null, sel: '', qtd: 1, imediato: false };
+  const E = { fase: 'ligar', kg: 0, estavel: false, online: false, msgBal: '', fixo: 0, beb: {}, env: '', desde: 0, mexeu: 0, semPrato: 0, contagem: 0, resp: null, simKg: null, sel: '', qtd: 1, imediato: false, card: 0, prox: 0, cardEm: 0 };
+  const CARTAO = /^LFC0*(\d{1,4})$/i;   // o que o QR/código de barras do cartão de comanda traz
   // (385) a regra de cobrança: o botão escolhido (ou o principal); sem botões, uma regra só com o preço do quilo e o buffet livre
   const modos = () => (MODOS.length ? MODOS : [{ id: '', nome: 'Buffet por quilo', tipo: livre() > 0 ? 'teto' : 'kg', preco: AGORA.preco, valor: livre(), acimaG: 0, g: prato().g, principal: 1 }]);
   const modo = () => { const l = modos(); return l.find((m) => m.id === E.modo) || l.find((m) => m.principal) || l[0]; };
@@ -252,7 +254,7 @@
     $('#ligar').hidden = f !== 'ligar';
     // a pergunta da bebida guarda o lugar dela durante a pesagem (invisível), para o peso não pular quando os botões aparecem
     $('#pergunta').classList.toggle('fora', !C.bebida); $('#pergunta').classList.toggle('espera', f !== 'pergunta');
-    if (f === 'espera') { E.mexeu = Date.now(); E.modo = ''; E.beb = {}; E.fixo = 0; E.resp = null; E.env = ''; E.qtd = 1; E.imediato = false; E.tocou = false; $('#erro').hidden = true; }
+    if (f === 'espera') { E.cardEm = Date.now(); E.mexeu = Date.now(); E.modo = ''; E.beb = {}; E.fixo = 0; E.resp = null; E.env = ''; E.qtd = 1; E.imediato = false; E.tocou = false; $('#erro').hidden = true; }
     if (f !== 'espera' && f !== 'enviando' && E.modal) { E.modal = null; $('#modal-imp').hidden = true; }
     if (f === 'pesando') { E.modo = E.sel; mostraPeso = 0; alvoPeso = 0; ultAvanco = performance.now(); E.falouKg = null; }   // cada pesagem começa do zero
     pinta();
@@ -274,7 +276,17 @@
     $('#anel-pg').style.strokeDashoffset = String(565.5 * (1 - fr));
   }
   function roda() { cancelAnimationFrame(quadro); const f = () => { if (!$('#c-peso').classList.contains('on')) return; avanca(); quadro = requestAnimationFrame(f); }; quadro = requestAnimationFrame(f); }
+  // comanda de cartão: o número do cartão aparece no topo, na espera e no botão de lançar
+  function pintaCartao() {
+    const on = !!C.cartao, f = E.fase, chip = $('#cartao-chip'), bt = $('#b-cartao');
+    chip.hidden = !on || !E.card || f === 'ligar' || f === 'fim'; chip.innerHTML = 'comanda <b>' + E.card + '</b>';
+    bt.hidden = !on || f !== 'espera'; bt.textContent = E.card ? 'Trocar o cartão' : 'Digitar o número do cartão';
+    $('#beb-titulo').textContent = on ? (E.card ? 'Comanda ' + E.card : 'Passe o cartão') : 'Sua comanda';
+    if (!on) return;
+    if (f === 'espera') { $('#frase').textContent = E.card ? 'Comanda ' + E.card + ': coloque o prato' : 'Passe o cartão da comanda'; }
+  }
   function pinta() {
+    pintaCartao();
     if (TESTE) { const tem = E.simKg > 0; $('#demo').hidden = E.fase === 'ligar'; $('#b-demo-poe').hidden = tem || E.fase !== 'espera'; $('#b-demo-tira').hidden = !tem; }
     $('#qtd').hidden = modos().length > 1 && !E.tocou;   // com botões, a quantidade só aparece depois de tocar no desejado
     $('#qtd-n').textContent = E.qtd; $('#qtd').classList.toggle('varias', E.qtd > 1);
@@ -292,7 +304,7 @@
       $('#anel').classList.toggle('ok', ok); $('#anel').classList.toggle('vivo', !ok);
       $('#estado').classList.toggle('ok', ok);
       $('#estado-t').textContent = E.fase === 'enviando' ? 'Registrando a sua comanda…' : ok ? 'Peso registrado' : (liq * 1000 < C.minG ? 'Prato vazio? Sirva-se e coloque de novo' : 'Pesando…');
-      $('#conta-reg').textContent = E.contagem ? 'Sem bebida: imprimindo a comanda em ' + E.contagem + '…' : '';
+      $('#conta-reg').textContent = C.cartao && !E.card && ok ? 'Passe o cartão da comanda' : E.contagem ? 'Sem bebida: imprimindo a comanda em ' + E.contagem + '…' : '';
     }
     if (E.fase === 'espera') pintaModos();
     if (E.fase === 'bebida' || (E.fase === 'enviando' && $('#c-beb').classList.contains('on'))) pintaBebidas();
@@ -326,6 +338,7 @@
     if (E.fase !== 'espera') return;
     const m = modos().find((x) => x.id === id); if (!m) return;
     // (484) botao com "Imprimir": tocou, a comanda sai na hora com o valor fixo do botao (sem pesar e sem a pergunta da bebida)
+    if (m.imp && m.tipo === 'fixo' && m.valor > 0 && C.cartao && !E.card) { bip(220); return; }   // sem cartão não há onde lançar
     if (m.imp && m.tipo === 'fixo' && m.valor > 0) { E.modal = m; E.qtd = 1; E.mexeu = Date.now(); pintaModal(); $('#modal-imp').hidden = false; return; }
     E.tocou = true; E.sel = m.principal ? '' : m.id; E.mexeu = Date.now(); E.contagem = 0; pinta();
   }
@@ -347,17 +360,22 @@
     document.querySelectorAll('#grade .beb').forEach((b) => { const q = E.beb[b.dataset.add] || 0, em = b.querySelector('em'); b.classList.toggle('tem', q > 0); em.hidden = !q; em.textContent = q || ''; });
     if (!$('#beb-dica').dataset.erro) $('#beb-dica').textContent = n ? '' : 'Passe o código de barras da bebida no leitor';   // com a lista na tela não precisa de explicação
     const ids = Object.keys(E.beb), env0 = E.fase === 'enviando', marcaC = JSON.stringify([E.beb, liq, v, env0]);
+    botaoConcluir();
     if (marcaC === comandaFeita) return;
     comandaFeita = marcaC;
     $('#beb-itens').innerHTML = `<div class="ln"><div class="n">${esc(nomeLinha(liq))}<small>${descLinha(liq)}</small></div><div class="v">${real(v)}</div></div>`
       + ids.map((id) => `<div class="ln"><div class="qt"><button type="button" data-menos="${esc(id)}" aria-label="Tirar uma">−</button><b>${E.beb[id]}</b><button type="button" data-add="${esc(id)}" aria-label="Mais uma">+</button></div><div class="n">${esc(PRODS[id].nome)}</div><div class="v">${real(PRODS[id].preco * E.beb[id])}</div></div>`).join('');
     $('#beb-total').textContent = real(v + totalBeb());
+  }
+  function botaoConcluir() {
     const env = E.fase === 'enviando';
-    $('#b-concluir').textContent = env ? 'Registrando…' : 'Concluir e imprimir'; $('#b-concluir').disabled = env; $('#b-cancelar').classList.toggle('guarda-lugar', env);   // some sem tirar o lugar: o botão de cima não se mexe
+    $('#b-concluir').textContent = env ? 'Registrando…' : !C.cartao ? 'Concluir e imprimir' : E.card ? 'Lançar na comanda ' + E.card : 'Passe o cartão da comanda'; $('#b-concluir').disabled = env; $('#b-cancelar').classList.toggle('guarda-lugar', env);   // some sem tirar o lugar: o botão de cima não se mexe
   }
   function pintaFim() {
     const r = E.resp;
-    $('#fim-num').innerHTML = r.nums ? '<small>COMANDAS</small>' + esc(r.nums.join(' \u00b7 ')) : '<small>COMANDA</small>' + esc(r.num);
+    if (r.cartao) {   // comanda de cartão: não sai papel, mostra o número do cartão e quanto a comanda já tem
+      $('#fim-num').innerHTML = '<small>COMANDA</small>' + esc(r.cartao);
+    } else $('#fim-num').innerHTML = r.nums ? '<small>COMANDAS</small>' + esc(r.nums.join(' \u00b7 ')) : '<small>COMANDA</small>' + esc(r.num);
     // o recibo da tela é um resumo: a comida (com o peso) e as bebidas (com a quantidade), sem repetir item por item.
     // Os itens um a um já saem na comanda impressa.
     const lin = r.linhas || [], comida = (r.valor != null ? Number(r.valor) : valorDe(liquido(E.fixo))) * (r.qtd > 1 ? r.qtd : 1), beb = Math.max(0, r2(r.total - comida)), nBeb = lin.slice(1).reduce((s, l) => s + (Number(l.qty) || 1), 0);
@@ -369,6 +387,10 @@
     const pix = !!(r.pix && r.conta);
     $('#fim-aviso').textContent = r.impressora === 0 && !TESTE ? 'A impressora está desligada. Informe o número ' + r.num + ' no caixa.' : pix ? 'Pague agora por Pix, pelo QR da comanda no celular, ou no caixa ao sair.' : 'Pague no caixa ao sair. Bom apetite!';
     $('#fim-pagar').hidden = !pix;
+    if (r.cartao) {
+      $('#fim-titulo').textContent = 'Lançado na comanda ' + r.cartao;
+      $('#fim-aviso').textContent = (r.totalComanda > 0 ? 'Total na comanda até agora: ' + real(r.totalComanda) + '. ' : '') + 'Pague no caixa apresentando o cartão.';
+    }
   }
 
   // ----- pagar agora com Pix (opcional): gera o Pix da comanda, mostra o QR e espera a confirmação -----
@@ -425,7 +447,21 @@
     if (E.fase === 'pergunta') fase('bebida'); else pinta();
     return true;
   }
+  // passou (ou digitou) o cartão da comanda
+  function cartaoLido(n) {
+    if (!C.cartao || !n || E.fase === 'ligar') return;
+    bip(880); E.mexeu = Date.now(); E.contagem = 0; $('#erro').hidden = E.fase !== 'erro';
+    if (E.fase === 'enviando') { E.prox = n; return; }   // a anterior ainda está indo: este é o próximo
+    if (E.fase === 'fim' || E.fase === 'pago' || E.fase === 'pix') { voltaInicio(); }
+    if (E.fase === 'pergunta' || E.fase === 'bebida') {
+      // o prato anterior já saiu da balança e veio outro cartão: lança o anterior na comanda dele e guarda este para o próximo prato
+      if (E.card && E.card !== n && E.semPrato) { E.prox = n; concluir(); return; }
+      E.card = n; E.cardEm = Date.now(); if (!C.bebida) { concluir(); return; }
+    } else { E.card = n; E.cardEm = Date.now(); }
+    pinta();
+  }
   function bipou(cod) {
+    const m = CARTAO.exec(String(cod || '').trim()); if (m) { cartaoLido(parseInt(m[1], 10)); return; }
     if (E.fase !== 'pergunta' && E.fase !== 'bebida') return;
     if (!C.bebida) return;
     const n = normBarra(cod), id = Object.keys(BARRAS).find((k) => normBarra(BARRAS[k]) === n && PRODS[k]);
@@ -447,6 +483,7 @@
 
   async function concluir() {
     if (E.fase === 'enviando') return;
+    if (C.cartao && !E.card) { bip(220); if (E.fase !== 'bebida') fase('bebida'); else { E.mexeu = Date.now(); pinta(); } return; }   // sem cartão não há onde lançar
     E.env = E.env || 'bf' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
     fase('enviando');
     const bebidas1 = Object.keys(E.beb).map((id) => ({ p: id, qty: E.beb[id] }));
@@ -463,14 +500,16 @@
           linhas: [{ qty: E.qtd, nome: nomeLinha(liq), desc: descLinha(liq), preco: real(v * E.qtd) }].concat(bebidas.map((b) => ({ qty: b.qty, nome: PRODS[b.p].nome, desc: '', preco: real(PRODS[b.p].preco * b.qty) }))) };
       } else {
         const t0 = Date.now();
-        const r = await fetch(API + '/live/balanca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loja: LOJA, k: KEY, kg: E.fixo, bebidas, env: envI, modo: MODOS.length ? modo().id : undefined, imediato: E.imediato ? 1 : undefined, qtd: E.qtd > 1 ? E.qtd : undefined, local: IMPRIME_AQUI ? 1 : undefined }) });
+        const r = await fetch(API + '/live/balanca-pedido', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ loja: LOJA, k: KEY, kg: E.fixo, bebidas, env: envI, modo: MODOS.length ? modo().id : undefined, imediato: E.imediato ? 1 : undefined, qtd: E.qtd > 1 ? E.qtd : undefined, local: IMPRIME_AQUI ? 1 : undefined, cartao: C.cartao ? E.card : undefined }) });
         d = await r.json().catch(() => ({ ok: false, mensagem: 'Resposta inválida do servidor (' + r.status + ').' }));
         d.ms = Date.now() - t0;   // (485) quanto o servidor demorou: vai para o log do programa, para saber de onde vem a lentidão
       }
       if (!d.ok) throw new Error(d.mensagem || 'Não consegui registrar a pesagem.');
+        if (C.cartao && !TESTE && !d.cartao) throw new Error('O servidor ainda não aceita comanda de cartão. Publique o Worker 506.');
+        if (C.cartao && TESTE) { d.cartao = E.card; d.semPapel = 1; d.totalComanda = d.total; d.pix = 0; d.conta = null; }
         if (E.qtd > 1 && !d.repetido && !TESTE && d.qtd !== E.qtd) throw new Error('O servidor ainda não soma a quantidade. Publique o Worker 485.');
         d.qtd = d.qtd || E.qtd;
-      if (!TESTE && IMPRIME_AQUI) {
+      if (!TESTE && IMPRIME_AQUI && !d.semPapel) {
         // envio repetido (a resposta anterior se perdeu): o servidor devolve só o número e o total, a tela refaz as linhas
         if (!d.linhas || !d.linhas.length) { const liq = liquido(E.fixo); d.linhas = [{ qty: E.qtd, nome: nomeLinha(liq), desc: descLinha(liq), preco: real(valorDe(liq) * E.qtd) }].concat(bebidas.map((x) => ({ qty: x.qty, nome: PRODS[x.p].nome, desc: '', preco: real(PRODS[x.p].preco * x.qty) }))); }
         d.impressora = await imprimeAqui(d, envI);
@@ -485,14 +524,14 @@
         d.valor = r2(todas.reduce((s, x) => s + (x.valor != null ? Number(x.valor) : valorDe(liquido(E.fixo))), 0));
         d.impressora = todas.every((x) => x.impressora !== 0) ? todas[0].impressora : 0;
       }
-      E.resp = d; pintaFim(); fase('fim'); comemora($('#fim-live'));
+      E.resp = d; E.card = E.prox || 0; E.prox = 0; pintaFim(); fase('fim'); comemora($('#fim-live'));
       if (C.bebida) falaFixa('fim');   // sem a pergunta da bebida, essa frase já foi dita junto com o peso
     } catch (e) {
       $('#erro-m').textContent = (e && e.message) || 'Sem conexão com o sistema.'; $('#erro').hidden = false;
       E.fase = 'erro';
     }
   }
-  function cancelar() { $('#erro').hidden = true; E.resp = null; if (TESTE && E.simKg > 0) { E.simKg = 0; E.kg = 0; } if (E.kg >= NA_BALANCA) { $('#fim-titulo').textContent = 'Pesagem cancelada'; $('#fim-num').innerHTML = ''; $('#fim-itens').innerHTML = ''; $('#fim-total').textContent = ''; $('#fim-pagar').hidden = true; $('#fim-aviso').textContent = 'Retire o prato da balança.'; fase('retire'); } else fase('espera'); }
+  function cancelar() { $('#erro').hidden = true; E.resp = null; E.card = E.prox || 0; E.prox = 0; if (TESTE && E.simKg > 0) { E.simKg = 0; E.kg = 0; } if (E.kg >= NA_BALANCA) { $('#fim-titulo').textContent = 'Pesagem cancelada'; $('#fim-num').innerHTML = ''; $('#fim-itens').innerHTML = ''; $('#fim-total').textContent = ''; $('#fim-pagar').hidden = true; $('#fim-aviso').textContent = 'Retire o prato da balança.'; fase('retire'); } else fase('espera'); }
 
   // ----- o passo de cada leitura da balança -----
   let estaveis = 0;
@@ -506,6 +545,7 @@
         // depois de uma pesagem a tela volta sozinha para o início; se o prato ainda está na balança, só aceita outro depois que ele sair
         if (E.travado) { if (fora || !E.online) E.travado = false; }
         else if (tem) { fase('pesando'); break; }
+        if (C.cartao && E.card && !tem && agora - E.cardEm > 60000) E.card = 0;   // passou o cartão e ninguém pesou
         // botão tocado e ninguém pesou: volta sozinho para o principal
         if (E.modal && agora - E.mexeu > 30000) fechaModal();   // (485) esqueceram a janela aberta
         if (!E.modal && (E.qtd > 1 || E.tocou) && !tem && agora - E.mexeu > voltaSeg() * 1000) { E.qtd = 1; E.tocou = false; }   // (484) ninguem usou: a quantidade volta para 1
@@ -517,7 +557,7 @@
         // mais ou menos junto com os números terminando de correr, em vez de 2 s depois
         if (tem && estaveis >= 1 && liquido(E.kg) * 1000 >= C.minG && E.falouKg !== E.kg) {
           E.falouKg = E.kg;
-          fala(frasePeso(liquido(E.kg)) + (C.bebida ? ' Deseja uma bebida?' : ' Retire a sua comanda e bom apetite!'));
+          fala(frasePeso(liquido(E.kg)) + (C.bebida ? ' Deseja uma bebida?' : C.cartao ? '' : ' Retire a sua comanda e bom apetite!'));
         }
         // "estavel" do programa já são 3 leituras iguais seguidas; o 1,1 s dá tempo de ver os números correndo
         if (tem && estaveis >= 1 && agora - E.desde >= 350 && liquido(E.kg) * 1000 >= C.minG) {
@@ -526,7 +566,8 @@
           // (duas frases seguidas se atropelam: a segunda corta a primeira)
           // (a frase deste peso já foi pedida logo acima, no primeiro instante parado)
           E.sel = '';   // a escolha valeu para esta pesagem
-          if (C.bebida) fase('pergunta'); else concluir();
+          if (C.cartao) { if (C.bebida || !E.card) fase('bebida'); else concluir(); }   // com operador: vai direto para as bebidas
+          else if (C.bebida) fase('pergunta'); else concluir();
         }
         break;
       case 'pergunta': case 'bebida':
@@ -536,7 +577,7 @@
           // tirou o prato sem responder, ou ficou parado: conta e fecha sem bebida
           const parado = fora ? agora - E.semPrato : agora - E.mexeu - ESPERA_RESPOSTA + 1200;
           if (parado > 1200) { const falta = CONTAGEM - Math.floor((parado - 1200) / 1000); if (falta <= 0) { concluir(); return; } E.contagem = falta; } else E.contagem = 0;
-        } else if (agora - E.mexeu > 90000) { concluir(); return; }   // esqueceu a tela das bebidas aberta: fecha com o que escolheu
+        } else if (agora - E.mexeu > 90000) { if (C.cartao && !E.card) { if (fora) { cancelar(); return; } } else { concluir(); return; } }   // esqueceu a tela das bebidas aberta: fecha com o que escolheu
         break;
       case 'fim': if (!E.imediato && fora && agora - E.desde > 1500) { voltaInicio(); break; }   /* (485) tirou o prato da balança: já libera para o próximo */
         if (agora - E.desde > (E.resp && E.resp.pix && E.resp.conta ? VOLTA_MS + 7000 : E.imediato ? 3000 : VOLTA_MS)) voltaInicio(); break;   /* (485) botão Imprimir (sem prato na balança): volta em 3 s */   // volta sozinha para a tela inicial (com o botão do Pix, espera um pouco mais)
@@ -574,13 +615,13 @@
   function tcVisor() { $('#tc-visor').textContent = tcModo === 'senha' ? '•'.repeat(digitos.length) : digitos; }
   function tcPasso(modo) {
     tcModo = modo; digitos = ''; $('#tc-m').textContent = ''; tcVisor();
-    $('#tc-titulo').textContent = modo === 'senha' ? 'Senha' : 'Trocar o prato';
-    $('#tc-texto').textContent = modo === 'senha' ? 'Digite a senha para trocar o prato.' : 'Digite o número do prato que está no buffet agora.';
-    $('#tc-lista').hidden = modo === 'senha';
+    $('#tc-titulo').textContent = modo === 'senha' ? 'Senha' : modo === 'cartao' ? 'Cartão da comanda' : 'Trocar o prato';
+    $('#tc-texto').textContent = modo === 'senha' ? 'Digite a senha para trocar o prato.' : modo === 'cartao' ? 'Digite o número impresso no cartão.' : 'Digite o número do prato que está no buffet agora.';
+    $('#tc-lista').hidden = modo !== 'prato';
   }
-  function abreTeclado() {
-    if (E.fase !== 'espera' || !C.pratos.length) return;
-    tcSenha = ''; tcPasso(TEM_SENHA ? 'senha' : 'prato');
+  function abreTeclado(cartao) {
+    if (cartao !== true && (E.fase !== 'espera' || !C.pratos.length)) return;
+    tcSenha = ''; tcPasso(cartao === true ? 'cartao' : TEM_SENHA ? 'senha' : 'prato');
     $('#tc-teclas').innerHTML = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Fechar', '0', 'OK'].map((t) => `<button type="button" data-t="${t}"${t === 'OK' ? ' class="ok"' : ''}${t === 'Fechar' ? ' style="font-size:calc(var(--u)*1.3)"' : ''}>${t}</button>`).join('');
     $('#tc-lista').innerHTML = C.pratos.map((p) => `<div>${('0' + p.n).slice(-2)} · ${esc(p.nome)} · ${p.g} g${p.n === C.prato ? ' (em uso)' : ''}</div>`).join('');
     $('#teclado').hidden = false; window.Totem.estado.modo = 'conversa';
@@ -588,8 +629,9 @@
   function fechaTeclado() { $('#teclado').hidden = true; if (E.fase === 'espera') window.Totem.estado.modo = 'standby'; }
   async function tecla(t) {
     if (t === 'Fechar') return fechaTeclado();
-    if (t !== 'OK') { digitos = tcModo === 'senha' ? (digitos + t).slice(0, 8) : (digitos + t).slice(-2); tcVisor(); $('#tc-m').textContent = ''; return; }
+    if (t !== 'OK') { digitos = tcModo === 'senha' ? (digitos + t).slice(0, 8) : (digitos + t).slice(tcModo === 'cartao' ? -4 : -2); tcVisor(); $('#tc-m').textContent = ''; return; }
     const prato_ = (corpo) => fetch(API + '/live/balanca-prato', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ loja: LOJA, k: KEY }, corpo)) }).then((r) => r.json());
+    if (tcModo === 'cartao') { const c = parseInt(digitos, 10) || 0; if (!c) return; fechaTeclado(); cartaoLido(c); return; }
     if (tcModo === 'senha') {
       if (!digitos) return;
       try {
@@ -641,6 +683,7 @@
     else if (b.id === 'b-nao' || b.id === 'b-concluir' || b.id === 'b-de-novo') { $('#erro').hidden = true; if (E.fase === 'erro') E.fase = 'pergunta'; concluir(); }
     else if (b.id === 'b-cancelar' || b.id === 'b-desistir') cancelar();
     else if (b.id === 'prato-chip') abreTeclado();
+    else if (b.id === 'b-cartao' || b.id === 'cartao-chip') abreTeclado(true);
     else if (b.id === 'b-demo-poe') { if (E.fase === 'espera') { E.travado = false; E.simKg = r3(0.35 + Math.random() * 0.5 + prato().g / 1000); pinta(); } }
     else if (b.id === 'b-demo-tira') { E.simKg = 0; pinta(); }
     else if (b.id === 'b-pix') abrePix();
@@ -673,6 +716,7 @@
     if (!TESTE && (!LOJA || !KEY)) { $('#carregando').textContent = 'Abra esta tela pelo link do painel, no menu Balança.'; return; }
     try { await carregaConfig(); } catch (e) { $('#carregando').textContent = (e && e.message) || 'Não carregou.'; setTimeout(() => location.reload(), 30000); return; }
     if (!TESTE && !C.ativo) { $('#carregando').textContent = 'A balança do buffet está desligada. Ligue no painel, no menu Balança.'; setTimeout(() => location.reload(), 30000); return; }
+    if (C.cartao) FIXAS.fim = 'Prontinho! Bom apetite!';
     pintaFixos(); document.body.classList.add('pronto'); if (NO_PC) comecar(); else fase('ligar'); ciclo();
     // o preço do quilo muda com o horário e o prato pode ser trocado no painel: confere a cada minuto, só com a tela parada
     setInterval(async () => { if (E.fase !== 'espera' || !$('#teclado').hidden || E.modal) return; aquece(); try { await carregaConfig(); pintaFixos(); } catch (e) { /* tenta de novo no próximo minuto */ } }, 60000);
