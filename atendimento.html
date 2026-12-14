@@ -1263,7 +1263,7 @@ function comDet(i){ JTX=null; BD.trava=0;
     +(c.servico>0?'<div style="display:flex;justify-content:space-between;font-size:14px;color:var(--mu2);padding:8px 0"><span>Serviço do garçom</span><b>'+brl(c.servico)+'</b></div>':'')
     +(c.frete>0?'<div style="display:flex;justify-content:space-between;font-size:14px;color:var(--mu2);padding:8px 0"><span>Taxa de entrega</span><b>'+brl(c.frete)+'</b></div>':'')
     +(c.tirados&&c.tirados.length?'<div class="cdt"><b>Removidos desta conta</b>'+c.tirados.map(function(t){ return '<div><s>'+esc(String(t.qtd).replace('.',','))+'× '+esc(t.nome)+'</s> '+esc(t.motivo||'')+' · '+hrBR(t.criado)+(t.por?' · '+esc(t.por):'')+'</div>'; }).join('')+'</div>':'')
-    +'<div class="cdh2" id="cdH">'+((D.prods||[]).some(function(p){ return p.barras; })?'<b>Bipe o produto no leitor para lançar nesta conta.</b> ':'')+'Toque no item para ver hora, quem lançou e observações.</div>'
+    +'<div class="cdh2" id="cdH">'+((D.prods||[]).some(function(p){ return p.barras; })?'<b>Bipe o produto no leitor para lançar nesta conta.</b> <button type="button" onclick="leitorTeste()" style="border:0;background:none;padding:2px 0;font:inherit;font-weight:800;text-decoration:underline;color:var(--pri);cursor:pointer">Não lançou? Testar leitor</button> ':'')+'Toque no item para ver hora, quem lançou e observações.</div>'
     +'<button type="button" class="cdm" id="cdM">▼ Tem mais itens abaixo</button>'
     +'</div><div class="cdir"><div class="cdac"><div class="cdtot"><span>Total da conta</span><b>'+brl(c.total)+'</b></div>'+rcResumo(c)+fch.replace('class="bt g fc"','class="bt g cdfc"')+'<div class="cdg">'+acs+'</div></div>'+destBloco(c,q)+'</div></div>';
   /* no celular o Fechar conta fica embaixo, perto do polegar (ATEND-63); na tela larga as ações ficam do lado direito */
@@ -2468,6 +2468,26 @@ document.addEventListener('click',function(e){
   if(e.target.closest('.cdfc,.cdf .fc')){ BD.depois=bdAlvo(); bdPinta(); } else toast('Salvando, um instante…');
   bdEnvia();
 },true);
+/* (ATEND-150) teste do leitor: mostra o que o leitor manda para esta tela, para achar o motivo quando o bipe não lança */
+function leitorTeste(){
+  var o=document.createElement('div'), L=[], ult=0;
+  o.style.cssText='position:fixed;inset:0;z-index:10000;background:#fff;color:#111;overflow:auto;padding:20px';
+  o.innerHTML='<b style="font-size:21px">Teste do leitor</b><p style="margin:6px 0 12px">Bipe um produto e mande uma foto desta tela. Versão ATEND-150'+(/[?&]pc=1\b/.test(location.search)?' · app do computador':' · navegador')+'.</p><div id="ltCod" style="font-size:24px;font-weight:900;word-break:break-all;margin-bottom:8px">Nada recebido ainda.</div><div id="ltProd" style="font-weight:800;margin-bottom:10px"></div><pre id="ltLog" style="white-space:pre-wrap;font-size:12.5px"></pre><button type="button" class="bt" style="max-width:260px">Fechar o teste</button>';
+  document.body.appendChild(o); if(document.activeElement) document.activeElement.blur();
+  var cod='';
+  function anota(ev){
+    ev.preventDefault(); ev.stopPropagation(); if(ev.type!=='keydown') return;
+    var t=ev.timeStamp, gap=ult?Math.round(t-ult):0; ult=t; if(gap>1500) cod='';
+    if(ev.key.length===1) cod+=ev.key;
+    L.push(JSON.stringify(ev.key)+' '+(ev.code||'?')+' +'+gap+'ms'+(ev.ctrlKey?' Ctrl':'')+(ev.altKey?' Alt':'')+(ev.metaKey?' Win':''));
+    o.querySelector('#ltCod').textContent=cod||'(teclas sem número)';
+    var n=bpNorm(cod), p=n?(D.prods||[]).filter(function(x){ return x.barras&&bpNorm(x.barras)===n; })[0]:null;
+    o.querySelector('#ltProd').textContent=p?'✓ Produto: '+p.nome:'Sem produto com esse código no cadastro.';
+    o.querySelector('#ltLog').textContent=L.slice(-40).join('\n');
+  }
+  ['keydown','keypress','keyup'].forEach(function(n){ window.addEventListener(n,anota,true); });
+  o.querySelector('button').onclick=function(){ ['keydown','keypress','keyup'].forEach(function(n){ window.removeEventListener(n,anota,true); }); o.remove(); };
+}
 function bpMostra(p){
   clearTimeout(toast._t); $('toast').style.display='none';   /* o aviso não pode cobrir a quantidade */
   IT={p:p,tam:'',sab:[],borda:'',adds:{},obs:'',qty:1,busca:'',borOk:1,opcOk:0,sabAck:0,pop:0};
