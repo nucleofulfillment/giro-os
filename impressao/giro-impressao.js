@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 15;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 16;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -232,6 +232,16 @@ function etiqueta(p, cfg) {
   /* (250) ficha do bar dividida: BEBIDA PRONTA / BEBIDA DE PREPARO logo abaixo do setor */
   if (p.grupo === 'pronta' || p.grupo === 'preparo') b.size(1, 2).ln(p.grupo === 'preparo' ? 'BEBIDA DE PREPARO' : 'BEBIDA PRONTA').size(1, 1);
   b.bold(false).align(0).ln(tr);
+  /* (v16) comanda do buffet/cartão: a mesa de entrega vai no alto, grande e SEM bloco preto (o bloco preto é só o número da comanda) */
+  const ehCmd = String(p.mg || '') === 'COMANDA' && p.modo !== 'balcao';
+  const mesaEnt = ehCmd ? ((/Entregar na mesa ([A-Z0-9]+)/.exec(String(p.obs || '')) || [])[1] || '') : '';
+  if (mesaEnt) {
+    const rot = 'ENTREGAR NA MESA  ';
+    b.align(1).bold(true).size(1, 2);
+    if (rot.length + mesaEnt.length * 4 <= COLS) b.txt(rot).size(4, 4).txt(mesaEnt).size(1, 1).bold(false).raw(10);
+    else b.ln(rot.trim()).size(4, 4).ln(mesaEnt).size(1, 1).bold(false);
+    b.align(0).ln('='.repeat(COLS));
+  }
   /* QR do WhatsApp do cliente no ALTO da comanda, longe do QR do pedido (rodapé), para a maquininha não ler o código errado.
      O garçom aponta a câmera do celular dele e a conversa abre com o aviso já escrito. */
   if (/^55\d{10,11}$/.test(String(p.zap || ''))) {
@@ -254,6 +264,9 @@ function etiqueta(p, cfg) {
     else b.inv(true).bold(true).size(4, 4).ln(' ' + nAp + ' ').inv(false).size(1, 2).ln(tAp).size(1, 1).bold(false);
     if (p.apNome) { b.bold(true).size(2, 2); quebra(String(p.apNome).toUpperCase(), Math.floor(COLS / 2)).forEach(l => b.ln(l)); b.size(1, 1).bold(false); }
     b.align(0);
+  } else if (ehCmd && nMesa && nMesa.length <= 4) {
+    /* (v16) a palavra vem à esquerda e o número no bloco preto */
+    b.align(1).size(1, 2).bold(true).txt('COMANDA  ').inv(true).size(4, 4).txt(' ' + nMesa + ' ').inv(false).size(1, 1).bold(false).raw(10).align(0);
   } else if (gMesa && nMesa.length <= 4) {
     const larg = (nMesa.length + 2) * 4 + 2 + gMesa.length;
     b.align(1);
@@ -289,7 +302,7 @@ function etiqueta(p, cfg) {
     }
   }
   /* (v7) no fechamento a faixa do alto já avisa que não é pedido novo: não repete na observação. (v9) cada aviso em sua linha */
-  const obs = String(p.obs || '').split(' | ').filter(s => s && !(p.fechamento && /^(FECHAMENTO - |CONTA COMPLETA:)/.test(s)));
+  const obs = (mesaEnt ? String(p.obs || '').replace(/Entregar na mesa [A-Z0-9]+(\s*[-·]\s*)?/g, '').replace(/\s*[-·]\s*$/, '') : String(p.obs || '')).split(' | ').filter(s => s && !(p.fechamento && /^(FECHAMENTO - |CONTA COMPLETA:)/.test(s)));
   if (obs.length) { b.ln(tr).bold(true); obs.forEach((s, i) => quebra((i ? '' : 'OBS: ') + s, COLS).forEach(x => b.ln(x))); b.bold(false); }
   /* total do pedido: referência para o garçom cobrar */
   if (Number(p.total) > 0) { const te = p.fechamento ? 'TOTAL DA CONTA' : Number(p.totalPedido) > 0 ? 'TOTAL DESTA COMANDA' : 'TOTAL DO PEDIDO', td = 'R$ ' + Number(p.total).toFixed(2).replace('.', ','); b.ln(tr).bold(true).size(1, 2).ln(te + ' '.repeat(Math.max(1, COLS - te.length - td.length)) + td).size(1, 1).bold(false); if (Number(p.totalPedido) > 0) b.ln('Pedido completo: R$ ' + Number(p.totalPedido).toFixed(2).replace('.', ',')); }
