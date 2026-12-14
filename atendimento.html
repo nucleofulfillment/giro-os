@@ -2861,6 +2861,13 @@ function posVoltar(){ if($('sh')&&$('sh').style.display==='flex'){ fecha(); retu
 /* ── (ATEND-76) botão Fechar do topo: relatório da taxa de serviço (os 10% que o cliente aceita pagar) e, na maquininha, o menu dela ── */
 var TX={ini:'',fim:'',tok:0};
 function cartaoMenu(){
+  /* (ATEND-155) o caixa e o dono têm no Fechar o fechamento do caixa e o lançamento de despesas */
+  if(ehCaixa()){
+    var bf=function(rot,acao,s){ return '<button type="button" class="bt'+(s?' s':'')+'" style="width:100%;margin:0 0 10px;padding:16px" onclick="'+acao+'">'+rot+'</button>'; };
+    folha('Fechar',bf('Fechamento do caixa','cxfAbre()')+bf('Lançar despesa','despAbre()')+bf('Taxa de serviço (10%)','taxaAbre()',1)+(posTem()?bf('Maquininha · vendas e comprovantes','fecha();try{LiveFoodPOS.menu()}catch(e){}',1):'<button type="button" id="cxLink" class="bt s" style="width:100%;margin:6px 0 0;padding:12px;font-size:14px" onclick="cxMenu()"></button>'));
+    if(!posTem()) cxPinta();
+    return;
+  }
   if(!posTem()){ taxaAbre(); return; }
   folha('Fechar','<button class="bt" style="width:100%;margin:0 0 10px;padding:16px" onclick="taxaAbre()">Taxa de serviço (10%)</button><button class="bt s" style="width:100%;margin:0;padding:16px" onclick="fecha();try{LiveFoodPOS.menu()}catch(e){}">Maquininha · vendas e comprovantes</button>');
 }
@@ -2868,8 +2875,85 @@ function taxaAbre(){
   if(!TX.ini){ TX.ini=TX.fim=diaBR(0); }
   folha('Taxa de serviço (10%)','<div id="txF" style="margin:0 0 12px"></div><div id="txB"><p style="color:var(--mu2)">Carregando…</p></div>');
   $('sh').className='cheia'; taxaF(); taxaBusca();
-  /* (ATEND-154) mais de um caixa: a escolha fica aqui embaixo, discreta; a impressora de cada um é a da lista do programa */
-  if(!posTem()&&(GEST||(D&&D.perfil==='atendente'))){ var bx=$('txB'); if(bx){ bx.insertAdjacentHTML('afterend','<button type="button" id="cxLink" class="bt s" style="width:100%;margin:16px 0 0;padding:12px;font-size:14px" onclick="cxMenu()"></button>'); cxPinta(); } }
+}
+/* ── (ATEND-155) RECIBO com assinatura, DESPESAS e FECHAMENTO do caixa (Worker 513) ── */
+function ehCaixa(){ return !!(D&&(GEST||D.perfil==='atendente')); }
+/* com o programa de impressão desligado o papel volta para cá e sai por este aparelho */
+function reciboVeio(r){ if(!r||!r.papel) return; reciboAqui(r.papel); }
+function reciboAqui(p){
+  var par=function(a,b){ return '<div style="display:flex;justify-content:space-between;gap:8px"><span>'+esc(a)+'</span><b style="white-space:nowrap">'+esc(b||'')+'</b></div>'; }, traco='<div style="border-top:1px dashed #000;margin:6px 0"></div>';
+  var h='<div style="text-align:center;font-weight:700"><div style="font-size:16px">'+esc(p.empresa||'')+'</div><div style="margin:4px 0">'+esc(p.titulo||'RECIBO')+(p.reimp?' · 2ª via':'')+'</div></div><div style="text-align:center">'+new Date(p.criado||Date.now()).toLocaleString('pt-BR')+'</div>'+traco
+    +(p.info||[]).map(function(s){ return '<div>'+esc(s)+'</div>'; }).join('')
+    +((p.itens||[]).length?traco+p.itens.map(function(i){ return par(i.t,i.v); }).join(''):'')
+    +(p.total?traco+'<div style="font-size:16px">'+par(p.totalRot||'TOTAL',p.total)+'</div>':'')
+    +(p.assina!=null?(p.rodape||[]).map(function(s){ return '<div>'+esc(s)+'</div>'; }).join('')+'<div style="text-align:center;margin-top:48px;border-top:1px solid #000;padding-top:3px">Assinatura<br><b>'+esc(p.assina||'')+'</b></div>':'');
+  var doc=function(css){ return '<!doctype html><html><head><meta charset="utf-8"><style>'+css+'*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:12.5px;line-height:1.45}</style></head><body>'+h+'</body></html>'; };
+  if(posTem()){ if(window.LiveFoodPOS.imprimir&&posInfo().bobina>0&&!document.documentElement.classList.contains('velho')){ try{ LiveFoodPOS.imprimir(doc('body{margin:0;width:240px;padding:2px 4px 30px}')); }catch(e){} return; } toast('Este aparelho não imprime o recibo: ligue o programa de impressão.'); return; }
+  var f=document.createElement('iframe'); f.style.cssText='position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(f);
+  var d=f.contentWindow.document; d.open(); d.write(doc('@page{size:80mm auto;margin:4mm}body{margin:0;width:70mm}')); d.close();
+  setTimeout(function(){ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ toast('Não consegui abrir a impressão.'); } setTimeout(function(){ try{ f.remove(); }catch(e){} },60000); },350);
+}
+var DSP=null;
+function despAbre(){
+  DSP={id:'D'+Date.now().toString(36)+Math.random().toString(36).slice(2,10)};
+  var cp=function(id,rot,extra){ return '<label style="display:block;margin:0 0 12px;font-size:14px;color:var(--mu2)">'+rot+'<input id="'+id+'" '+extra+' style="display:block;width:100%;margin-top:4px;font-size:18px"></label>'; };
+  folha('Lançar despesa',cp('dsD','O que foi pago','maxlength="120" placeholder="Ex.: eletricista, manutenção"')+cp('dsV','Valor (R$)','inputmode="decimal" placeholder="0,00"')+cp('dsQ','Quem recebeu (sai no recibo)','maxlength="60" placeholder="Nome"')+'<div class="er" id="dsE"></div>',
+    '<button type="button" class="bt" id="dsB" style="margin:0 0 8px" onclick="despSalva()">Lançar e imprimir</button><button type="button" class="bt s" style="margin:0" onclick="cartaoMenu()">Voltar</button>');
+  setTimeout(function(){ var e=$('dsD'); if(e) e.focus(); },50);
+}
+function despSalva(){
+  var d=String($('dsD').value||'').trim(), v=dvNum($('dsV').value), q=String($('dsQ').value||'').trim(), b=$('dsB');
+  if(!d){ $('dsE').textContent='Escreva o que foi pago.'; return; }
+  if(!(v>0)){ $('dsE').textContent='Informe o valor.'; return; }
+  b.disabled=true; b.textContent='Lançando…'; $('dsE').textContent='';
+  api('/painel/atend-despesa',{id:DSP.id,descricao:d,valor:v,quem:q,empresa:D.empresa||''}).then(function(r){
+    if(r._h===401){ fecha(); mostraLogin('Entre de novo.'); return; }
+    if(!r.ok){ b.disabled=false; b.textContent='Lançar e imprimir'; $('dsE').textContent=r._h===0?'Sem rede: toque de novo, não lança em dobro.':(r.mensagem||'Publique o Worker 513 para lançar despesas.'); return; }
+    fecha(); reciboVeio(r.recibo); toast('Despesa de '+brl(v)+' lançada');
+  });
+}
+var CXF={ini:'',fim:'',r:null,tok:0};
+var CXF_FP={dinheiro:'Dinheiro',pix:'Pix',credito:'Crédito',debito:'Débito',cartao:'Cartão',marcar:'Marcado na conta',cartao_cliente:'Cliente Crédito',outros:'Outros'};
+function cxfAbre(){
+  if(!CXF.ini){ CXF.ini=CXF.fim=diaBR(0); }
+  folha('Fechamento do caixa','<div class="vdF" id="cxfF"></div><div id="cxfB"><p style="color:var(--mu2)">Carregando…</p></div>','<button type="button" class="bt s" style="margin:0" onclick="cartaoMenu()">Voltar</button>');
+  $('sh').className='cheia'; cxfBusca();
+}
+function cxfDia(i){ var a=vdAtalhos()[i]; CXF.ini=a[1]; CXF.fim=a[2]; cxfBusca(); }
+function cxfBusca(){
+  var f=$('cxfF'); if(!f) return; f.innerHTML=vdAtalhos().map(function(a,i){ return '<button type="button" class="'+(a[1]===CXF.ini&&a[2]===CXF.fim?'on':'')+'" onclick="cxfDia('+i+')">'+a[0]+'</button>'; }).join('');
+  var tk=++CXF.tok; $('cxfB').innerHTML='<p style="color:var(--mu2)">Carregando…</p>';
+  api('/painel/atend-caixa?ini='+CXF.ini+'&fim='+CXF.fim).then(function(r){
+    if(tk!==CXF.tok||!$('cxfB')) return;
+    if(r._h===401){ fecha(); mostraLogin('Entre de novo.'); return; }
+    if(!r.ok){ $('cxfB').innerHTML='<p class="er">'+esc(r._h===0?'Sem rede.':(r.mensagem||'Publique o Worker 513 para ver o fechamento.'))+'</p>'; return; }
+    CXF.r=r; cxfPinta();
+  });
+}
+function cxfPinta(){
+  var r=CXF.r, ln=function(a,b,c){ return '<div class="ln"'+(c?' style="color:'+c+'"':'')+'><span>'+a+'</span><b>'+b+'</b></div>'; };
+  var h='<div class="vdR"><div class="tt">Total vendido</div><div class="vv">'+brl(r.total)+'</div>'+Object.keys(r.formas||{}).sort(function(a,b){ return r.formas[b]-r.formas[a]; }).map(function(f){ return ln(CXF_FP[f]||esc(f),brl(r.formas[f])); }).join('')+'</div>';
+  h+='<div class="vdR"><div class="tt">Despesas do caixa</div><div class="vv">'+brl(r.totalDespesas)+'</div>'+(r.despesas.length?r.despesas.map(function(d,i){
+    return '<div style="border-top:1px solid rgba(128,128,128,.25);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px'+(d.excluida?';text-decoration:line-through;opacity:.6':'')+'"><span>'+d.num+'. '+esc(d.descricao)+(d.recebedor?' <small>('+esc(d.recebedor)+')</small>':'')+'</span><b style="white-space:nowrap">'+brl(d.valor_centavos/100)+'</b></div><div style="font-size:12.5px;color:var(--mu2)">'+new Date(d.criado).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+esc(d.usuario)+(d.excluida?' · excluída por '+esc(d.excl_por):'')+'</div>'
+      +(d.excluida?'':'<div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="bt mini s" onclick="despVia('+i+')">Reimprimir</button><button type="button" class="bt mini r" onclick="despExcluir('+i+',this)">Excluir</button></div>')+'</div>';
+  }).join(''):'<div style="color:var(--mu2);font-size:13px">Nenhuma despesa no período.</div>')+'</div>';
+  h+='<div class="vdR">'+ln('Dinheiro das vendas',brl(r.dinheiro))+ln('Despesas','- '+brl(r.totalDespesas))+ln('Dinheiro no caixa',(r.sobra<0?'- ':'')+brl(Math.abs(r.sobra)),r.sobra<0?'var(--er)':'')+'</div>';
+  h+='<button type="button" class="bt" id="cxfImp" onclick="cxfImprime()">Imprimir fechamento</button>';
+  $('cxfB').innerHTML=h;
+}
+function cxfImprime(){
+  var b=$('cxfImp'); b.disabled=true; b.textContent='Enviando…';
+  api('/painel/atend-caixa-imprimir',{ini:CXF.ini,fim:CXF.fim,empresa:D.empresa||''}).then(function(r){
+    b.disabled=false; b.textContent='Imprimir fechamento';
+    if(!r.ok){ toast(r._h===0?'Sem rede.':(r.mensagem||'Não consegui imprimir.')); return; }
+    reciboVeio(r.recibo); if(r.recibo&&r.recibo.agente) toast('Fechamento enviado para a impressora');
+  });
+}
+function despVia(i){ var d=CXF.r.despesas[i]; if(!d) return; api('/painel/atend-despesa',{id:d.id,reimprimir:1,empresa:D.empresa||''}).then(function(r){ if(!r.ok){ toast(r.mensagem||'Não consegui imprimir.'); return; } reciboVeio(r.recibo); if(r.recibo&&r.recibo.agente) toast('2ª via enviada para a impressora'); }); }
+function despExcluir(i,b){
+  var d=CXF.r.despesas[i]; if(!d) return;
+  if(!b.dataset.ok){ b.dataset.ok=1; b.textContent='Toque de novo para excluir'; return; }   /* dois toques: não apaga sem querer */
+  b.disabled=true; api('/painel/atend-despesa-excluir',{id:d.id}).then(function(r){ if(!r.ok) toast(r.mensagem||'Não consegui excluir.'); cxfBusca(); });
 }
 function taxaF(){
   var f=$('txF'); if(!f) return; var h=diaBR(0), cp=function(id,rot,v){ return '<label>'+rot+'<input type="date" id="'+id+'" max="'+h+'" value="'+v+'" onchange="taxaData()"></label>'; };
@@ -3265,7 +3349,7 @@ function envioOk(){ ENVIO.id=''; ENVIO.sig=''; }
 var SEM_REDE='Sem rede agora. Quando a rede voltar, toque de novo: se o pedido já tinha chegado, ele não duplica.';
 /* (ATEND-101) produto marcado no painel para não imprimir sozinho: lançamento só com marcados entra na conta sem papel (Worker 446) */
 function soSemPapel(){ if(dnVal()||dnConta()||!CART.length) return undefined; return CART.every(function(i){ var p=(D.prods||[]).filter(function(x){ return x.id===i.p; })[0]; return !!(p&&p.semso); })||undefined; }
-function fcCorpo(){ return comEnvio({semImp:soSemPapel(),destino:dnVal()||undefined,geo:FC.geo||praiaGeo(),modo:COM.modo,mesa:COM.mesa,joia:COM.joia,obs:FC.obs,liberar:COM.liberar,pagar:FC.forma,tef:FC.tef||undefined,cartao:FC.forma==='cartao_cliente'?FC.cartao:undefined,partes:FC.forma==='misto'?(FC.partes||[]).map(function(pt){ return {f:pt.f,v:pt.v}; }):undefined,copos:FC.copos||undefined,itens:CART.map(function(i){ return {p:i.p,livre:i.livre,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty,vl:i.vl}; })}); }
+function fcCorpo(){ return comEnvio({empresa:D.empresa||'',semImp:soSemPapel(),destino:dnVal()||undefined,geo:FC.geo||praiaGeo(),modo:COM.modo,mesa:COM.mesa,joia:COM.joia,obs:FC.obs,liberar:COM.liberar,pagar:FC.forma,tef:FC.tef||undefined,cartao:FC.forma==='cartao_cliente'?FC.cartao:undefined,partes:FC.forma==='misto'?(FC.partes||[]).map(function(pt){ return {empresa:D.empresa||'',f:pt.f,v:pt.v}; }):undefined,copos:FC.copos||undefined,itens:CART.map(function(i){ return {p:i.p,livre:i.livre,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs,qty:i.qty,vl:i.vl}; })}); }
 function fcPed(){ return {num:0,sub:0,destino:dnVal()||undefined,mesa:COM.mesa||'',joia:COM.joia,nome:COM.nome,atend:garNome(),chamar:(chamarAtivo()&&CHAMAR.trim())||COM.ident||'',criado:Date.now(),obs:FC.obs,modo:COM.modo,copos:FC.copos,l:CART.map(function(i){ return {p:i.p,nome:i.nome,qty:i.qty,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs}; })}; }
 function fcConfirma(){
   var b=$('rzOk'); if(!b||b.disabled) return;
@@ -3278,7 +3362,7 @@ function fcConfirma(){
   }
   b.disabled=true; var tx0=b.textContent; b.textContent='Enviando…'; $('rzErr').textContent='';
   api('/painel/atend-pedido',fcCorpo()).then(function(r){
-    if(r.ok&&r.pago){ envioOk(); var tkv=tkDoPedido(r,FC.tef); FC.tef=null; FC.geo=null; pendTira(); pyReg(true);
+    if(r.ok&&r.pago){ reciboVeio(r.recibo); envioOk(); var tkv=tkDoPedido(r,FC.tef); FC.tef=null; FC.geo=null; pendTira(); pyReg(true);
       if(PRAIA&&(FOTOL.img||(GEO.ref||'').trim())) api('/painel/atend-local-foto',{joia:COM.joia,mesa:(r.mesa||COM.mesa),img:FOTOL.img||undefined,obs:(GEO.ref||'').trim()}); FOTOL.img=''; GEO.ref='';
       var ped={num:r.num,sub:r.sub||0,destino:dnVal()||undefined,mesa:COM.mesa||(COM.sm?'':r.mesa)||'',joia:COM.joia,nome:COM.nome,atend:garNome(),chamar:(chamarAtivo()&&CHAMAR.trim())||COM.ident||'',criado:Date.now(),obs:FC.obs,modo:COM.modo,copos:FC.copos,l:CART.map(function(i){ return {p:i.p,nome:i.nome,qty:i.qty,tam:i.tam,sab:i.sab,borda:i.borda,adds:i.adds,obs:i.obs}; })};
       var x=FC_FORMAS[FC.forma]||['','',''], tot=r.total; if(FC.forma==='misto') x=['🔀',(FC.partes||[]).map(function(pt){ return (FC_FORMAS[pt.f]||['',pt.f])[1]+' '+brl(pt.v); }).join(' + ')]; ped.tk=tkv; fcFechaTela(); CART=[]; COPOS=null; FC.partes=null; FC.copos=0; cartBar(); if(FC.imp&&!r.semImp) imprimeAuto(ped);
@@ -4187,8 +4271,8 @@ function fechaFazer(i,forma,partes,cartao,mcJ){   /* (ATEND-135) mcJ: cliente es
   }
   var bOk=$('dvOk'); if(bOk){ bOk.disabled=true; bOk.textContent='Fechando…'; }
   var comNf=nfaPode()&&forma!=='marcar'&&FNF===comChave(c), nfIds=(c.pedidos||[]).map(function(p){ return p.id; }), nfNum=c.num;
-  api('/painel/atend-fechar',{mesa:c.mesa,joia:c.joia,conta:c.conta||'',juntas:jun,esperado:esp,forma:forma,marcarJoia:mcJ||undefined,tef:pj&&!partes?pj.tef:undefined,cartao:cartao||undefined,partes:partes?partes.map(function(pt){ return {f:pt.f,v:pt.v,tefs:pt.tefs&&pt.tefs.length?pt.tefs:undefined}; }):undefined}).then(function(r){
-    if(r.ok){ _ab=0; FNF=''; FDOC=''; fecha(); delete POS.fech[pk]; rcTira(comChave(c)); dvCobGrava(comChave(c),'',null); if(c.juntas){ c.keys.forEach(rcTira); JT=null; VJ=null; } pendTira(); pyReg(true);
+  api('/painel/atend-fechar',{mesa:c.mesa,joia:c.joia,conta:c.conta||'',juntas:jun,esperado:esp,forma:forma,marcarJoia:mcJ||undefined,empresa:D.empresa||'',tef:pj&&!partes?pj.tef:undefined,cartao:cartao||undefined,partes:partes?partes.map(function(pt){ return {f:pt.f,v:pt.v,tefs:pt.tefs&&pt.tefs.length?pt.tefs:undefined}; }):undefined}).then(function(r){
+    if(r.ok){ reciboVeio(r.recibo); _ab=0; FNF=''; FDOC=''; fecha(); delete POS.fech[pk]; rcTira(comChave(c)); dvCobGrava(comChave(c),'',null); if(c.juntas){ c.keys.forEach(rcTira); JT=null; VJ=null; } pendTira(); pyReg(true);
       /* conta fechada: valor grande + forma de pagamento; a tela fica até tocar em NOVO PEDIDO */
       var FP={pix:'▦ Pix',cartao:'💳 Cartão',credito:'💳 Crédito',debito:'💳 Débito',dinheiro:'💵 Dinheiro',marcar:'📒 Marcado na conta',cartao_cliente:'💳 Cliente Crédito'};
       if(forma==='misto') FP.misto='🔀 '+(partes||[]).map(function(pt){ return FP[pt.f].replace(/^\S+ /,'')+' '+brl(pt.v); }).join(' + ');

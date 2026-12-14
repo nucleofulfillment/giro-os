@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 14;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 15;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -1142,16 +1142,43 @@ function estadoBalcao() {
   return { ok: true, versao: VERSAO, loja: cfg.cli || '', pronto: configurado(cfg), semNet: !!est.semNet, pendentes: locais.fila.length, setores: setoresDaLoja(cfg).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, tem: !!d, falha: !!(h && !h.ok) }; }) };
 }
 
+/* (v15) RECIBO com campo de assinatura: conta marcada no cliente, despesa paga pelo caixa e fechamento do caixa */
+function recibo(p, cfg) {
+  const b = new Buf(cfg), tr = '-'.repeat(COLS), par = (a, d) => a + ' '.repeat(Math.max(1, COLS - a.length - d.length)) + d;
+  b.raw(0x1B, 0x40, 0x1B, 0x74, cfg.codepage == null ? 3 : cfg.codepage);
+  b.align(1).bold(true).size(1, 2); quebra(p.empresa || '', COLS).forEach(l => b.ln(l)); b.size(1, 1);
+  b.inv(true).ln(' ' + String(p.titulo || 'RECIBO') + ' ').inv(false);
+  if (p.reimp) b.ln('2a VIA');
+  b.bold(false).ln(dataHora(p.criado)).align(0).ln(tr);
+  (p.info || []).forEach(s => quebra(s, COLS).forEach(l => b.ln(l)));
+  const itens = p.itens || [];
+  if (itens.length) {
+    b.ln(tr);
+    itens.forEach(i => {
+      const v = String(i.v || ''), ls = quebra(String(i.t || ''), COLS - (v ? v.length + 1 : 0));
+      b.ln(v ? par(ls[0], v) : ls[0]); ls.slice(1).forEach(l => b.ln('   ' + l));
+    });
+  }
+  if (p.total) { const r = String(p.totalRot || 'TOTAL'); b.ln(tr).bold(true).size(1, 2); if (r.length + p.total.length < COLS) b.ln(par(r, p.total)); else b.ln(r).ln(par('', p.total)); b.size(1, 1).bold(false); }
+  if (p.assina != null) {
+    (p.rodape || []).forEach(s => quebra(s, COLS).forEach(l => b.ln(l)));
+    b.raw(10, 10, 10, 10).align(1).ln('_'.repeat(COLS - 4)).ln('Assinatura'); if (p.assina) b.bold(true).ln(String(p.assina).slice(0, COLS)).bold(false); b.align(0);
+  }
+  b.raw(10, 10, 10, 0x1D, 0x56, 66, 3);
+  return Buffer.from(b.b);
+}
+
 function montar(j, cfg) {
   const p = j.p || {};
   if (p.tipo === 'nfce') return cupomNfce(Object.assign({}, p, { lab: j.lab }), cfg);
   if (p.tipo === 'buffet') return comandaBuffet(Object.assign({}, p, { lab: j.lab }), cfg);
   if (p.tipo === 'ticket') return ticketCliente(Object.assign({}, p, { lab: j.lab }), cfg);
+  if (p.tipo === 'recibo') return recibo(p, cfg);
   return etiqueta(Object.assign({}, p, { setor: j.setor, lab: j.lab }), cfg);
 }
 async function umaRodada(cfg) {
   const avisos = enviosAAvisar();
-  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=511' + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
+  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=513' + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
   if (est.semNet) { log('Conexão voltou.'); est.semNet = false; }
   if (!r.ok) {
     const m = String(r.mensagem || r._h); if (m !== est.recusa) log('Fila recusou: ' + m);
