@@ -200,6 +200,7 @@ h2{margin:6px 0 10px;font-size:19px;font-weight:800}
 /* (250) copos e pagamento dividido */
 .cps{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}.cpb{min-width:46px;height:46px;padding:0 12px;border-radius:12px;border:1.5px solid var(--b2);background:var(--s1);font:inherit;font-weight:800;font-size:16px;color:inherit;cursor:pointer}.cpb.on{background:var(--pri);border-color:var(--pri);color:#fff}
 #cpsL.falta{color:var(--er)}#cpsL.falta+.cps .cpb{border-color:var(--er)}
+body.semval .prod .pv,body.semval .opt .p,body.semval .cdi .v,body.semval .cdtot,body.semval .cdf .tt{display:none}
 .cpr{justify-content:space-between;flex-wrap:nowrap;gap:6px}.cpr .cpb{flex:0 1 48px;min-width:0;height:48px;padding:0;border-radius:50%}
 .dvp{border:1.5px solid var(--b2);border-radius:14px;padding:10px;margin-top:10px;background:var(--s1)}.dvh{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;font-weight:800;color:var(--mu2);margin-bottom:6px}.dvh button{border:0;background:var(--s3);border-radius:8px;width:30px;height:30px;font-weight:800;cursor:pointer}
 .dvf{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}.dvf button{flex:1;min-width:70px;height:40px;border-radius:10px;border:1.5px solid var(--b2);background:#fff;font:inherit;font-weight:700;font-size:13.5px;color:inherit;cursor:pointer}.dvf button.on{background:var(--pri);border-color:var(--pri);color:#fff}
@@ -574,7 +575,14 @@ try{ TK=localStorage.getItem('dd_jwt')||''; }catch(e){}
 function $(i){ return document.getElementById(i); }
 function esc(x){ return String(x==null?'':x).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 function pill(j){ return '<span class="pill">'+esc(j)+'</span>'; }
-function brl(v){ return 'R$ '+Number(v||0).toFixed(2).replace('.',','); }
+/* (ATEND-159) loja que oculta os valores do garçom: some o dinheiro da tela dele (o papel continua com valor) */
+var PAPEL=0;
+function ocVal(){ return !!(D&&D.cfg&&D.cfg.sem_valor&&D.perfil==='garcom'); }
+function brl(v){ if(!PAPEL&&ocVal()) return ''; return 'R$ '+Number(v||0).toFixed(2).replace('.',','); }
+/* tira o que sobra sem o valor: "Fechar · ", "+ " */
+function ocLimpa(n){ var w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT), t; while((t=w.nextNode())){ var v=t.nodeValue, r=v.replace(/\s*·\s*$/,'').replace(/^\s*\+\s+$/,''); if(r!==v) t.nodeValue=r; } }
+function ocMarca(){ var on=ocVal(); document.body.classList.toggle('semval',on); if(!on) return; if(!window.OCOBS){ window.OCOBS=new MutationObserver(function(){ if(!ocVal()) return; window.OCOBS.disconnect(); ocLimpa(document.body); ocVe(); }); ocVe(); ocLimpa(document.body); } }
+function ocVe(){ window.OCOBS.observe(document.body,{childList:true,subtree:true,characterData:true}); }
 function toast(t){ var e=$('toast'); e.textContent=t; e.style.display='block'; clearTimeout(toast._t); toast._t=setTimeout(function(){ e.style.display='none'; },2600); }
 /* LivePro: itens com código de barras vendidos aqui dão baixa no estoque do LivePro (o servidor ignora se a conta não usa o LivePro) */
 function lpBaixa(num){ try{ var its=[]; CART.forEach(function(i){ var p=(D.prods||[]).filter(function(x){ return x.id===i.p; })[0]; if(p&&(p.barras||/^lp_/.test(p.id))) its.push({barras:p.barras||'', lp:/^lp_/.test(p.id)?p.id.slice(3):'', qtd:i.qty, nome:p.nome}); });
@@ -833,7 +841,7 @@ function aba(a){
 /* (ATEND-68) tela inicial do pedido no celular em cards · (ATEND-93) o mesmo visual em TODAS as lojas; a configuração só liga ou desliga cada card */
 function hubOn(){ return !!(D&&window.innerWidth<900); }
 function hubPinta(){
-  var p=$('p-ident'); if(!p) return; p.classList.toggle('socard',soCard()); var on=hubOn(), vis=on&&ABA==='ped'&&!p.classList.contains('hide');
+  ocMarca(); var p=$('p-ident'); if(!p) return; p.classList.toggle('socard',soCard()); var on=hubOn(), vis=on&&ABA==='ped'&&!p.classList.contains('hide');
   p.classList.toggle('hubm',on); p.classList.toggle('sogarcom',on&&($('sgB').classList.contains('hide')||$('sgM').classList.contains('hide')));
   if(on){
     var cli=!!$('iJoia').value.trim(), balc=COM.modo==='balcao', temMapa=!!(D.mesas&&D.mesas.length), v=cobraHora()&&!PRAIA&&!balcaoTela();
@@ -2285,7 +2293,7 @@ function verCat(id){
   $('lProds').innerHTML=h; $('p-cats').classList.add('hide'); $('p-prods').classList.remove('hide'); window.scrollTo(0,0);
 }
 /* ── folha ── */
-function folha(t,corpo,rod){ EP=0; $('shEx').style.display='none'; $('sh').className=''; $('shB').onscroll=null; $('shT').textContent=t; $('shB').innerHTML=corpo; $('shF').innerHTML=rod||''; $('ov').style.display='block'; $('sh').style.display='flex'; }
+function folha(t,corpo,rod){ ocMarca(); EP=0; $('shEx').style.display='none'; $('sh').className=''; $('shB').onscroll=null; $('shT').textContent=t; $('shB').innerHTML=corpo; $('shF').innerHTML=rod||''; $('ov').style.display='block'; $('sh').style.display='flex'; }
 function fecha(){ taxaFecha(); if(EP){ EP=0; DN.tipo=''; } $('ov').style.display='none'; $('sh').style.display='none'; bpPara(); BP.camOn=false; BP.it=null; TROCA=null; }
 /* ── montar item ── */
 var IT=null;
@@ -4675,7 +4683,8 @@ function imprimeFila(p,fila,extras){
   var d=f.contentWindow.document; d.open(); d.write(html); d.close();
   setTimeout(function(){ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ toast('Não consegui abrir a impressão.'); } setTimeout(function(){ try{ f.remove(); }catch(e){} },60000); },350);
 }
-function slipSetor(p,setor,linhas,grupo,copos){
+function slipSetor(){ PAPEL++; try{ return slipSetor0.apply(this,arguments); } finally{ PAPEL--; } }
+function slipSetor0(p,setor,linhas,grupo,copos){
   var eh=esc, it='';
   (linhas||[]).forEach(function(l){ var n=(l.sab||[]).length, sub=[], pm=p.fechamento?/(?:^| - )(R\$ [\d.,]+)$/.exec(String(l.tam||'')):null, tm=pm?String(l.tam).slice(0,pm.index):l.tam, vl=pm?pm[1]:(!p.fechamento&&Number(l.unit)>0?brl(Number(l.unit)*(Number(l.qty)||1)):''); if(tm) sub.push(eh(tm));   /* (ATEND-106) fechamento: valor ao lado do item */ (l.sab||[]).forEach(function(x){ sub.push((n>1?'1/'+n+' ':'')+eh(x)); }); if(l.borda) sub.push('Borda: '+eh(l.borda)); (l.adds||[]).forEach(function(a){ sub.push('+ '+eh(a)); });
     it+='<div class="it"'+(p.fechamento?' style="margin:2px 0"':'')+'><div class="q">'+l.qty+'x</div><div class="d" style="flex:1"><b>'+eh(l.nome)+'</b>'+(vl?'<b style="float:right;margin-left:6px">'+eh(vl)+'</b>':'')+sub.map(function(x){ return '<div>'+x+'</div>'; }).join('')+(l.obs?'<div class="ob">! '+eh(l.obs)+'</div>':'')+'</div></div>'; });
