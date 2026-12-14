@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 12;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 13;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -223,7 +223,7 @@ function qrZap(b, url) {
 
 const QR_PEDIDO = false;
 function etiqueta(p, cfg) {
-  const b = new Buf(cfg), tr = '-'.repeat(COLS), setor = p.setor === 'bar' ? 'BAR' : (p.setor === 'caixa' ? 'CAIXA' : 'COZINHA');
+  const b = new Buf(cfg), tr = '-'.repeat(COLS), setor = p.setor === 'bar' ? 'BAR' : (p.setor === 'caixa' ? 'CAIXA' : (ehCaixaN(p.setor) ? 'CAIXA ' + p.setor.slice(5) : 'COZINHA'));
   b.raw(0x1B, 0x40, 0x1B, 0x74, cfg.codepage == null ? 3 : cfg.codepage);   /* inicia + tabela de caracteres */
   b.align(1).bold(true).size(1, 2);
   /* (v7) no fechamento a faixa vem junto do nome da loja: cada linha é tratada sozinha, para o nome não sair quebrado ao meio */
@@ -849,11 +849,16 @@ function procurar() {
 }
 
 /* ── impressora de cada setor: quem não tem uma própria sai na da cozinha (a nota fiscal, na do caixa) ── */
-const SETORES = ['cozinha', 'bar', 'caixa', 'fiscal'];
-const NOMES = { cozinha: 'Cozinha', bar: 'Bar', caixa: 'Caixa', fiscal: 'Nota fiscal' };
+/* v13: mais de um caixa. "caixa2" a "caixa6" só aparecem depois que a loja toca em "+ Adicionar caixa"; sem impressora própria, saem na do Caixa */
+const CAIXAS_MAX = 6;
+const ehCaixaN = s => /^caixa[2-6]$/.test(String(s || ''));
+const SETORES = ['cozinha', 'bar', 'caixa', 'caixa2', 'caixa3', 'caixa4', 'caixa5', 'caixa6', 'fiscal'];
+const NOMES = { cozinha: 'Cozinha', bar: 'Bar', caixa: 'Caixa', caixa2: 'Caixa 2', caixa3: 'Caixa 3', caixa4: 'Caixa 4', caixa5: 'Caixa 5', caixa6: 'Caixa 6', fiscal: 'Nota fiscal' };
+const qtdCaixas = cfg => Math.max(1, Math.min(CAIXAS_MAX, parseInt(cfg && cfg.caixas, 10) || 1));
+const setoresDaLoja = cfg => SETORES.filter(s => !ehCaixaN(s) || Number(s.slice(5)) <= qtdCaixas(cfg));
 function destinoDe(cfg, setor) {
   const i = (cfg && cfg.impressoras) || {};
-  return i[setor] || (setor === 'fiscal' ? i.caixa : '') || i.cozinha || i.caixa || i.bar || '';
+  return i[setor] || (setor === 'fiscal' || ehCaixaN(setor) ? i.caixa : '') || i.cozinha || i.caixa || i.bar || '';
 }
 const configurado = cfg => !!(cfg && cfg.chave && destinoDe(cfg, 'cozinha'));
 /* BALANÇA NESTE COMPUTADOR (instalada pelo painel em Aplicativos > Balança). "soBalanca": o computador existe só para a balança —
@@ -1064,7 +1069,7 @@ function receberLocal(b, cfg) {
   const t = (v, n) => String(v == null ? '' : v).slice(0, n), p = b.pedido || {}, fila = Array.isArray(b.fila) ? b.fila.slice(0, 4) : [];
   const novos = [];
   fila.forEach((x, i) => {
-    x = x || {}; const setor = x.setor === 'bar' ? 'bar' : (x.setor === 'caixa' ? 'caixa' : 'cozinha');
+    x = x || {}; const setor = x.setor === 'bar' ? 'bar' : (x.setor === 'caixa' || ehCaixaN(x.setor) ? x.setor : 'cozinha');
     const l = (Array.isArray(x.l) ? x.l : []).slice(0, 40).map(y => { y = y || {}; return { nome: t(y.nome, 80), qty: Math.max(1, Math.min(99, parseInt(y.qty, 10) || 1)), tam: t(y.tam, 40), sab: (Array.isArray(y.sab) ? y.sab : []).slice(0, 6).map(s => t(s, 60)), borda: t(y.borda, 60), adds: (Array.isArray(y.adds) ? y.adds : []).slice(0, 12).map(s => t(s, 60)), obs: t(y.obs, 200) }; });
     if (!l.length) return;
     const py = { lab, mesa: t(p.mesa, 6), modo: t(p.modo, 12), joia: t(p.joia, 12), nome: t(p.nome, 90), atend: t(p.atend, 40), criado: Number(p.criado) || Date.now(), obs: t(p.obs, 600), empresa: t(p.empresa, 60), l };
@@ -1128,7 +1133,7 @@ async function umaPassadaLocal() {
 function enviosAAvisar() { const ag = Date.now(); return locais.envs.filter(x => ag - x.quando < 72 * 3600000 && (!x.avisado || ag - x.avisado < 120000)).slice(-40); }
 function estadoBalcao() {
   const cfg = lerCfg() || {};
-  return { ok: true, versao: VERSAO, loja: cfg.cli || '', pronto: configurado(cfg), semNet: !!est.semNet, pendentes: locais.fila.length, setores: SETORES.map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, tem: !!d, falha: !!(h && !h.ok) }; }) };
+  return { ok: true, versao: VERSAO, loja: cfg.cli || '', pronto: configurado(cfg), semNet: !!est.semNet, pendentes: locais.fila.length, setores: setoresDaLoja(cfg).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, tem: !!d, falha: !!(h && !h.ok) }; }) };
 }
 
 function montar(j, cfg) {
@@ -1140,7 +1145,7 @@ function montar(j, cfg) {
 }
 async function umaRodada(cfg) {
   const avisos = enviosAAvisar();
-  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=461' + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
+  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=511' + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
   if (est.semNet) { log('Conexão voltou.'); est.semNet = false; }
   if (!r.ok) {
     const m = String(r.mensagem || r._h); if (m !== est.recusa) log('Fila recusou: ' + m);
@@ -1206,7 +1211,7 @@ async function conferirImpressoras() {
   }
 }
 
-const DE_QUEM = { cozinha: 'da Cozinha', bar: 'do Bar', caixa: 'do Caixa', fiscal: 'da Nota fiscal' };
+const DE_QUEM = { cozinha: 'da Cozinha', bar: 'do Bar', caixa: 'do Caixa', caixa2: 'do Caixa 2', caixa3: 'do Caixa 3', caixa4: 'do Caixa 4', caixa5: 'do Caixa 5', caixa6: 'do Caixa 6', fiscal: 'da Nota fiscal' };
 function situacao() {
   const cfg = lerCfg();
   if (!cfg || !cfg.chave) return { cor: 'vermelho', titulo: 'Instalação incompleta', texto: 'Falta ligar este programa à sua loja.', passos: ['Abra o painel do LiveFood neste computador.', 'Vá em Configurações > Aplicativos, escolha Impressora e toque em Baixar.', 'Abra o arquivo baixado.'] };
@@ -1214,11 +1219,11 @@ function situacao() {
   if (soBalanca(cfg)) { const x = est.saude[destinoDe(cfg, 'cozinha')]; return x && !x.ok ? { cor: 'vermelho', titulo: 'A impressora da balança não responde', texto: 'As comandas esperam e saem quando ela voltar.', passos: ['Veja se a impressora está ligada, com papel e com o cabo firme.'] } : { cor: 'verde', titulo: 'Tudo certo', texto: 'As comandas da balança saem nesta impressora. Pode fechar esta janela.', passos: [] }; }
   if (!configurado(cfg)) return { cor: 'vermelho', falta: true, titulo: 'Falta escolher a impressora', texto: 'Escolha a impressora da cozinha para os pedidos começarem a sair.', passos: [] };
   if (est.recusa === 'chave') return { cor: 'vermelho', titulo: 'A loja não aceitou este computador', texto: 'A chave de impressão não confere.', passos: ['Abra o painel > Configurações > Aplicativos > Impressora.', 'Baixe o instalador de novo e abra. As impressoras continuam salvas.'] };
-  const ruins = SETORES.filter(s => { const x = est.saude[destinoDe(cfg, s)]; return x && !x.ok && (s !== 'fiscal' || cfg.impressoras.fiscal); });
+  const ruins = setoresDaLoja(cfg).filter(s => { const x = est.saude[destinoDe(cfg, s)]; return x && !x.ok && (s !== 'fiscal' || cfg.impressoras.fiscal); });
   if (est.semNet) return { cor: 'vermelho', titulo: 'Sem internet', texto: atendCfgPc(cfg).on ? 'Os pedidos lançados no Atendimento deste computador continuam saindo. Os outros saem quando a internet voltar.' : 'Os pedidos ficam guardados e saem quando a internet voltar.', passos: ['Veja se este computador abre outros sites.', 'Desligue o roteador, espere 30 segundos e ligue de novo.'] };
   if (ruins.length) {
     const d = destinoDe(cfg, ruins[0]), t = tipoDe(d);
-    return { cor: 'vermelho', titulo: 'A impressora ' + (ruins.length === SETORES.filter(s => s !== 'fiscal' || cfg.impressoras.fiscal).length ? '' : ruins.map(s => DE_QUEM[s]).join(', ').replace(/, ([^,]+)$/, ' e $1') + ' ') + 'não responde', texto: 'Os pedidos esperam e saem quando ela voltar. (' + (t === 'rede' ? 'endereço ' : '') + (t === 'usb' ? 'cabo USB' : d) + ')', passos: ['Veja se a impressora está ligada, com papel e com a tampa fechada.', t === 'rede' ? 'Confira o cabo de rede ou o Wi-Fi dela.' : 'Confira o cabo entre a impressora e este computador.', 'Se ela mudou de endereço, toque em Trocar nesse setor.'] };
+    return { cor: 'vermelho', titulo: 'A impressora ' + (ruins.length === setoresDaLoja(cfg).filter(s => s !== 'fiscal' || cfg.impressoras.fiscal).length ? '' : ruins.map(s => DE_QUEM[s]).join(', ').replace(/, ([^,]+)$/, ' e $1') + ' ') + 'não responde', texto: 'Os pedidos esperam e saem quando ela voltar. (' + (t === 'rede' ? 'endereço ' : '') + (t === 'usb' ? 'cabo USB' : d) + ')', passos: ['Veja se a impressora está ligada, com papel e com a tampa fechada.', t === 'rede' ? 'Confira o cabo de rede ou o Wi-Fi dela.' : 'Confira o cabo entre a impressora e este computador.', 'Se ela mudou de endereço, toque em Trocar nesse setor.'] };
   }
   if (est.recusa) return { cor: 'amarelo', titulo: 'O sistema está com um problema', texto: 'Estou tentando de novo sozinho: ' + est.recusa, passos: [] };
   if (!est.consulta) return { cor: 'amarelo', titulo: 'Ligando…', texto: 'Conectando com a sua loja.', passos: [] };
@@ -1229,7 +1234,7 @@ function estadoTela() {
   return {
     ok: true, versao: VERSAO, loja: cfg.cli || '', empresa: est.empresa || '', situacao: situacao(),
     balanca: telaBal(cfg),
-    setores: (soBalanca(cfg) ? ['cozinha'] : SETORES).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, nome: soBalanca(cfg) ? 'Impressora da balança' : NOMES[s], destino: d, tipo: d ? tipoDe(d) : '', propria: !!imp[s], imagem: !!(d && cfg.imagem && cfg.imagem[d]), segue: imp[s] ? '' : (s === 'fiscal' && imp.caixa ? 'Caixa' : 'Cozinha'), saude: !d || !h ? '' : (h.ok ? 'ok' : 'falha') }; }),
+    caixas: soBalanca(cfg) ? 0 : qtdCaixas(cfg), setores: (soBalanca(cfg) ? ['cozinha'] : setoresDaLoja(cfg)).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, nome: soBalanca(cfg) ? 'Impressora da balança' : NOMES[s], destino: d, tipo: d ? tipoDe(d) : '', propria: !!imp[s], imagem: !!(d && cfg.imagem && cfg.imagem[d]), segue: imp[s] ? '' : ((s === 'fiscal' || ehCaixaN(s)) && imp.caixa ? 'Caixa' : 'Cozinha'), saude: !d || !h ? '' : (h.ok ? 'ok' : 'falha') }; }),
     ultimo: est.ultimo, busca, atendimento: atendCfgPc(cfg), esperando: locais.fila.length, linhas: ultimasLinhas(8)
   };
 }
@@ -1242,7 +1247,7 @@ function diagnostico() {
   let t = ['LiveFood Impressora — pedido de ajuda', 'Data: ' + new Date().toLocaleString('pt-BR'), 'Loja: ' + (cfg.cli || '-') + (est.empresa ? ' (' + est.empresa + ')' : ''), 'Versão: ' + VERSAO + ' · Node ' + process.version + ' ' + process.arch + ' · Windows ' + os.release(),
     'Computador: ' + os.cpus().length + ' núcleos, ' + (os.totalmem() / 1073741824).toFixed(1) + ' GB, redes ' + (redesLocais().map(b => b + '.x').join(', ') || 'nenhuma'),
     'Situação: ' + s.titulo + ' — ' + s.texto]
-    .concat(SETORES.map(x => { const d = destinoDe(cfg, x), h = est.saude[d]; return NOMES[x] + ': ' + (d || 'sem impressora') + ((cfg.impressoras || {})[x] ? '' : ' (emprestada)') + (h && !h.ok ? ' — FALHA: ' + h.erro : ''); }))
+    .concat(setoresDaLoja(cfg).map(x => { const d = destinoDe(cfg, x), h = est.saude[d]; return NOMES[x] + ': ' + (d || 'sem impressora') + ((cfg.impressoras || {})[x] ? '' : ' (emprestada)') + (h && !h.ok ? ' — FALHA: ' + h.erro : ''); }))
     .concat(['Última busca: ' + (busca.quando ? (busca.achadas.map(a => a.porta).join(', ') || 'nenhuma') : 'não feita'), '', 'Últimos registros:'], ultimasLinhas(25)).join('\n');
   if (cfg.chave) t = t.split(cfg.chave).join('***');
   return t;
@@ -1341,6 +1346,13 @@ async function rotaTela(req, res, u) {
     cfg.telaBalanca = Object.assign(balPcCfg(cfg), { iniciar: !!b.iniciar }); gravarCfg(cfg);
     const r = await atalhoBalanca(); return fim(r.ok ? { ok: true } : { ok: false, mensagem: r.erro });
   }
+  if (u.pathname === '/app/caixas') {   /* v13: + Adicionar caixa / Remover o último */
+    if (!cfg) return fim({ ok: false, mensagem: 'Baixe o instalador no painel da loja.' });
+    const n = qtdCaixas(cfg) + (b.tirar ? -1 : 1);
+    if (n < 1 || n > CAIXAS_MAX) return fim({ ok: false, mensagem: 'O máximo são ' + CAIXAS_MAX + ' caixas.' });
+    if (b.tirar && cfg.impressoras) delete cfg.impressoras['caixa' + (n + 1)];
+    cfg.caixas = n; gravarCfg(cfg); log(b.tirar ? 'Caixa ' + (n + 1) + ' removido.' : 'Caixa ' + n + ' adicionado.'); return fim({ ok: true });
+  }
   const setor = String(b.setor || ''); if (SETORES.indexOf(setor) < 0 || !cfg) return fim({ ok: false, mensagem: 'Baixe o instalador no painel da loja.' });
   if (u.pathname === '/app/impressora') {
     cfg.impressoras = cfg.impressoras || {};
@@ -1351,7 +1363,7 @@ async function rotaTela(req, res, u) {
     const d = normalizar(b.destino); if (!d) return fim({ ok: false, mensagem: 'Não entendi esse endereço. Exemplo: 192.168.1.198 (ou COM4).' });
     if (!b.forcar && tipoDe(d) === 'rede' && !(await portaAberta(d, 6000))) return fim({ ok: false, semResposta: true, destino: d, mensagem: 'A impressora ' + d + ' não respondeu.' });
     /* os setores que usavam a mesma impressora da cozinha acompanham a troca */
-    if (setor === 'cozinha') { const era = cfg.impressoras.cozinha; ['bar', 'caixa', 'fiscal'].forEach(s => { if (era && cfg.impressoras[s] === era) delete cfg.impressoras[s]; }); }
+    if (setor === 'cozinha') { const era = cfg.impressoras.cozinha; ['bar', 'caixa', 'caixa2', 'caixa3', 'caixa4', 'caixa5', 'caixa6', 'fiscal'].forEach(s => { if (era && cfg.impressoras[s] === era) delete cfg.impressoras[s]; }); }
     cfg.impressoras[setor] = d; gravarCfg(cfg); delete est.saude[d]; log('Impressora de ' + NOMES[setor] + ': ' + d);
     return fim({ ok: true, destino: d });
   }
@@ -1429,6 +1441,7 @@ textarea{width:100%;height:230px;font-family:Consolas,monospace;font-size:12px;b
 <header><b>livefood</b><span>Impressora</span><small id="loja"></small></header>
 <section id="status" class="status amarelo"><div class="t"><div class="i">…</div><div><h1>Ligando…</h1></div></div></section>
 <div id="setores"></div>
+<div id="maisCx"></div>
 <div id="atend"></div>
 <div id="bal"></div>
 <div class="acoes">
@@ -1478,12 +1491,13 @@ function pintar(){
     $('status').className='status '+s.cor; $('status').innerHTML=h;
     $('setores').innerHTML=E.setores.map(function(x){
       var d=x.destino?nomeDe(x.destino,x.tipo):'Nenhuma impressora escolhida';
-      if(x.destino&&!x.propria) d='A mesma da '+x.segue+' ('+(x.tipo==='usb'?'cabo USB':x.destino)+')';
+      if(x.destino&&!x.propria) d='A mesma '+(x.segue==='Caixa'?'do ':'da ')+x.segue+' ('+(x.tipo==='usb'?'cabo USB':x.destino)+')';
       else if(x.destino&&x.tipo==='rede') d='Impressora de rede '+x.destino;
       if(x.saude==='falha') d+=' · não responde';
       return '<div class="setor"><div class="n"><h2><i class="ponto '+x.saude+'"></i>'+esc(x.nome)+'</h2><div class="d '+x.saude+'">'+esc(d)+'</div></div>'
         +(x.destino?'<label class="img" style="font-size:13px;color:#666;display:flex;gap:6px;align-items:center;margin-right:8px" title="Use se a letra sai muito pequena ou com simbolos soltos"><input type="checkbox" '+(x.imagem?'checked ':'')+'onchange="modoImagem(\''+x.id+'\',this.checked)">Imprimir como imagem</label>':'')+'<button '+(x.destino?'':'disabled')+' onclick="testar(\''+x.id+'\',this)">Imprimir teste</button><button class="pri" onclick="trocar(\''+x.id+'\')">'+(x.destino?'Trocar':'Escolher')+'</button></div>';
     }).join('');
+    $('maisCx').innerHTML=E.caixas?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px">'+(E.caixas<6?'<button onclick="caixas(0)">+ Adicionar caixa</button>':'')+(E.caixas>1?'<button onclick="caixas(1)">Remover o Caixa '+E.caixas+'</button>':'')+'</div>':'';
   }
   pintarAtend(); pintarBal();
   $('loja').innerHTML=esc(E.empresa||(E.loja?'Loja '+E.loja:''))+'<br>versão '+E.versao;
@@ -1555,6 +1569,7 @@ function mandarTeste(s,destino,bt){
   var corpo={setor:s}; if(destino) corpo.destino=destino;
   return api('teste',corpo).catch(function(){ return {ok:false,mensagem:'O programa não respondeu.'}; }).then(function(d){ bt.disabled=false; bt.textContent=antes; return d; });
 }
+function caixas(tirar){ if(tirar&&!confirm('Remover o último caixa? A impressora dele deixa de ser usada.')) return; api('caixas',{tirar:tirar}).then(function(){ ultimaTela=''; }); }
 function modoImagem(s,on){ api('imagem',{setor:s,ligar:on}).then(function(){ ultimaTela=''; }); }
 function testar(s,bt){
   mandarTeste(s,null,bt).then(function(d){
@@ -1826,7 +1841,7 @@ const BAL_PAGINA = String.raw`<!doctype html><html lang="pt-BR"><head><meta char
 <body><div><b>livefood</b><i></i><h1>Abrindo a balança…</h1><p id="m">Aguarde um instante.</p></div>
 <script>var U=__URL__,n=0;function tenta(){fetch(U,{mode:'no-cors',cache:'no-store'}).then(function(){location.replace(U)},function(){if(++n>2)document.getElementById('m').textContent='Sem internet. Estou tentando de novo sozinho.';setTimeout(tenta,3000)})}tenta();</script></body></html>`;
 const BAL_ABRINDO = () => path.join(__dirname, 'balanca-abrindo.html');
-const balUrl = c => SITE_BAL + '?loja=' + encodeURIComponent(c.cli) + '&k=' + encodeURIComponent(balPcCfg(c).k) + '&pc=1';
+const balUrl = c => (balPcCfg(c).garcom ? SITE_BAL.replace('buffet.html', 'garcom.html') : SITE_BAL) + '?loja=' + encodeURIComponent(c.cli) + '&k=' + encodeURIComponent(balPcCfg(c).k) + '&pc=1';
 const balArgs = () => ['--user-data-dir=' + path.join(__dirname, 'balanca-janela'), '--app=' + require('url').pathToFileURL(BAL_ABRINDO()).href, '--start-fullscreen', '--no-first-run', '--no-default-browser-check', '--autoplay-policy=no-user-gesture-required'];
 function gravarPaginaBal() { fs.writeFileSync(BAL_ABRINDO(), BAL_PAGINA.replace('__URL__', () => JSON.stringify(balUrl(lerCfg())).replace(/</g, '\\u003c'))); }
 function linhasAbrirBal() {
@@ -1843,7 +1858,7 @@ async function atalhoBalanca() {
     else if (fs.existsSync(noInicio)) fs.unlinkSync(noInicio);
   } catch (e) { return { ok: false, erro: 'Não consegui preparar a Balança: ' + e.message }; }
   const tmp = path.join(__dirname, 'atalho-bal.vbs');
-  const cab = ['Set s = CreateObject("WScript.Shell")', 'pasta = ' + (process.env.LF_DESKTOP ? vb(process.env.LF_DESKTOP) : 's.SpecialFolders("Desktop")'), 'alvo = pasta & "\\LiveFood Balança.lnk"'];
+  const cab = ['Set s = CreateObject("WScript.Shell")', 'pasta = ' + (process.env.LF_DESKTOP ? vb(process.env.LF_DESKTOP) : 's.SpecialFolders("Desktop")'), 'alvo = pasta & "\\' + (a.garcom ? 'LiveFood Garçom' : 'LiveFood Balança') + '.lnk"', 'outro = pasta & "\\' + (a.garcom ? 'LiveFood Balança' : 'LiveFood Garçom') + '.lnk"', 'Set fo = CreateObject("Scripting.FileSystemObject")', 'If fo.FileExists(outro) Then fo.DeleteFile outro'];
   gravarVbs(tmp, cab.concat(a.on ? ['Set a = s.CreateShortcut(alvo)', 'a.TargetPath = ' + vb(WSCRIPT()), 'a.Arguments = ' + vb('//B //Nologo "' + abre + '"'), 'a.WorkingDirectory = ' + vb(__dirname), 'a.IconLocation = ' + vb(ico + ',0'), 'a.Description = "Balança do LiveFood"', 'a.Save']
     : ['Set f = CreateObject("Scripting.FileSystemObject")', 'If f.FileExists(alvo) Then f.DeleteFile alvo']));
   const r = await comando(path.join(sysDir(), 'cscript.exe'), ['//B', '//Nologo', tmp], 60000);
@@ -1873,7 +1888,8 @@ async function pararAntigos() {
 }
 async function instalar(cli, chave, app, chaveTela) {
   const old = lerCfg(), doInstalador = !!(cli && chave);
-  if (app === 'balanca' && !/^[A-Za-z0-9]{8,64}$/.test(String(chaveTela || ''))) { console.log('\n  Instalador incompleto. Baixe de novo no painel.'); process.exit(1); }
+  const daBalanca = app === 'balanca' || app === 'garcom';   /* garcom: a tela do garçom no lugar da tela da balança, mesmo programa */
+  if (daBalanca && !/^[A-Za-z0-9]{8,64}$/.test(String(chaveTela || ''))) { console.log('\n  Instalador incompleto. Baixe de novo no painel.'); process.exit(1); }
   if (!cli || !chave) { cli = old && old.cli; chave = old && old.chave; }
   if (!cli || !chave) { console.log('\n  Instalador incompleto. Baixe de novo no painel.'); process.exit(1); }
   console.log('  Desligando o programa anterior...');
@@ -1886,9 +1902,9 @@ async function instalar(cli, chave, app, chaveTela) {
   if (app === 'atendimento') cfg.atendimento = Object.assign(atendCfgPc(cfg), { on: true });
   /* Aplicativos > Balança: ganha a tela da balança. Só vira "computador da balança" (sem buscar os pedidos da loja) se ele não
      imprimia pedidos nem era o Caixa. Instalar Impressora ou Caixa depois volta a buscar os pedidos. */
-  if (app === 'balanca') {
+  if (daBalanca) {
     const imprimia = !!(old && ((old.impressoras && old.impressoras.cozinha && !old.soBalanca) || atendCfgPc(old).on));
-    cfg.telaBalanca = { on: true, iniciar: true, k: String(chaveTela) }; cfg.soBalanca = !imprimia;
+    cfg.telaBalanca = { on: true, iniciar: true, k: String(chaveTela), garcom: app === 'garcom' }; cfg.soBalanca = !imprimia;
   } else if (doInstalador) delete cfg.soBalanca;
   gravarCfg(cfg);
   [PEND_FILE, RECUSADA_FILE].forEach(f => { try { fs.unlinkSync(f); } catch (e) {} });
