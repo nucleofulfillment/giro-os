@@ -2472,13 +2472,13 @@ document.addEventListener('click',function(e){
 function leitorTeste(){
   var o=document.createElement('div'), L=[], ult=0;
   o.style.cssText='position:fixed;inset:0;z-index:10000;background:#fff;color:#111;overflow:auto;padding:20px';
-  o.innerHTML='<b style="font-size:21px">Teste do leitor</b><p style="margin:6px 0 12px">Bipe um produto e mande uma foto desta tela. Versão ATEND-150'+(/[?&]pc=1\b/.test(location.search)?' · app do computador':' · navegador')+'.</p><div id="ltCod" style="font-size:24px;font-weight:900;word-break:break-all;margin-bottom:8px">Nada recebido ainda.</div><div id="ltProd" style="font-weight:800;margin-bottom:10px"></div><pre id="ltLog" style="white-space:pre-wrap;font-size:12.5px"></pre><button type="button" class="bt" style="max-width:260px">Fechar o teste</button>';
+  o.innerHTML='<b style="font-size:21px">Teste do leitor</b><p style="margin:6px 0 12px">Bipe um produto e mande uma foto desta tela. Versão ATEND-151'+(/[?&]pc=1\b/.test(location.search)?' · app do computador':' · navegador')+'.</p><div id="ltCod" style="font-size:24px;font-weight:900;word-break:break-all;margin-bottom:8px">Nada recebido ainda.</div><div id="ltProd" style="font-weight:800;margin-bottom:10px"></div><pre id="ltLog" style="white-space:pre-wrap;font-size:12.5px"></pre><button type="button" class="bt" style="max-width:260px">Fechar o teste</button>';
   document.body.appendChild(o); if(document.activeElement) document.activeElement.blur();
   var cod='';
   function anota(ev){
     ev.preventDefault(); ev.stopPropagation(); if(ev.type!=='keydown') return;
     var t=ev.timeStamp, gap=ult?Math.round(t-ult):0; ult=t; if(gap>1500) cod='';
-    if(ev.key.length===1) cod+=ev.key;
+    if(ev.key.length===1&&!ev.altKey) cod+=ev.key;
     L.push(JSON.stringify(ev.key)+' '+(ev.code||'?')+' +'+gap+'ms'+(ev.ctrlKey?' Ctrl':'')+(ev.altKey?' Alt':'')+(ev.metaKey?' Win':''));
     o.querySelector('#ltCod').textContent=cod||'(teclas sem número)';
     var n=bpNorm(cod), p=n?(D.prods||[]).filter(function(x){ return x.barras&&bpNorm(x.barras)===n; })[0]:null;
@@ -2531,9 +2531,24 @@ function bpManual(){ var i=$('bpM'), c=i?i.value.trim():''; if(c) bpCodigo(c); i
 /* leitor USB/Bluetooth: digita muito rápido e termina com Enter. Pessoa digitando não entra aqui. */
 /* (ATEND-149) leitor de qualquer marca: fora de campo de digitação aceita leitor mais lento, o que termina com Tab e o que não manda Enter;
    teclas Shift/CapsLock/NumLock no meio do código não apagam o que já foi lido */
+/* (ATEND-151) leitor no "modo Alt": cada caractere chega como Alt + número do teclado numérico (ex.: Alt+55 = "7").
+   A barra do navegador entende sozinha; a tela não. Aqui juntamos os números e devolvemos a tecla normal para quem lê o leitor.
+   Também segura o segundo Enter que esses leitores mandam (senão ele apertaria o botão que estivesse marcado). */
+var ALTN={v:'',t:null,fim:0};
+function altSolta(){
+  var v=ALTN.v, t=ALTN.t; ALTN.v=''; if(!v) return; var n=parseInt(v,10); if(!(n>=32&&n<=126)) return;
+  (t&&t.isConnected?t:document.body).dispatchEvent(new KeyboardEvent('keydown',{key:String.fromCharCode(n),bubbles:true,cancelable:true}));
+}
+window.addEventListener('keydown',function(e){
+  if(e.key==='Alt'){ if(!e.repeat) altSolta(); return; }
+  var m=/^Numpad([0-9])$/.exec(e.code||''); if(e.altKey&&!e.ctrlKey&&m){ ALTN.v+=m[1]; ALTN.t=e.target; return; }
+  if(e.key==='Enter'){ altSolta(); if(ALTN.fim&&e.timeStamp-ALTN.fim<120){ e.preventDefault(); e.stopImmediatePropagation(); } }
+},true);
+window.addEventListener('keyup',function(e){ if(e.key==='Alt') altSolta(); },true);
 function bpPronto(c){
   if(!D||$('app').classList.contains('hide')||($('chm')&&$('chm').classList.contains('on'))) return false;
   var sheet=$('sh').style.display==='flex', naConta=!!bdAlvo(); if(sheet&&!BP.it&&!BP.camOn&&!naConta) return false;   /* (ATEND-146) conta aberta aceita o leitor */
+  ALTN.fim=performance.now();
   if(!(naConta&&bdLe(c))) bpCodigo(c); return true;
 }
 document.addEventListener('keydown',function(e){
