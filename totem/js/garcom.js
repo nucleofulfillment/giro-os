@@ -32,7 +32,7 @@
 
   let BALCFG = null, AGORA = { preco: 0 }, MODOS = [], CLI = '', NOME = '', BEBIDAS = [], BARRAS = {};
   const E = { tela: 'carga', card: 0, beb: {}, ja: null, env: '', modo: '', enviando: false, mexeu: 0,
-    kg: 0, semPeso: 0, online: false, falhas: 0, msgBal: '', kgAnt: 0, fixo: 0, travado: false, simKg: null };
+    kg: 0, semPeso: 0, qtd: 1, online: false, falhas: 0, msgBal: '', kgAnt: 0, fixo: 0, travado: false, simKg: null };
 
   function tela(t) {
     E.tela = t; E.mexeu = Date.now();
@@ -85,7 +85,7 @@ const regraTxt = (m) => m.tipo === 'fixo' ? real(m.valor) + ' fixo' : m.tipo ===
 const botoesModo = () => modos().map((m) => '<button type="button" data-modo="' + esc(m.id) + '"' + (m.id === modo().id ? ' class="on"' : '') + '><b>' + esc(m.nome) + '</b><small>' + esc(regraTxt(m)) + '</small></button>').join('');
 const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
   const fixou = (liq) => { const m = modo(); return m.tipo === 'fixo' || (m.tipo === 'teto' && m.valor > 0 && r2(liq * m.preco) > m.valor) || (m.tipo === 'acima' && Math.round(liq * 1000) > m.acimaG); };
-  const valorDe = (liq) => (fixou(liq) ? modo().valor : r2(liq * modo().preco));
+  const valorDe = (liq) => r2((fixou(liq) ? modo().valor : liq * modo().preco) * (E.semPeso ? E.qtd : 1));   // valor fixo sem pesar: vezes a quantidade (1 a 9 pessoas)
   const totalBeb = () => Object.keys(E.beb).reduce((s, id) => { const p = BEBIDAS.find((b) => b.id === id); return s + (p ? p.preco * E.beb[id] : 0); }, 0);
   // tem comida na balança que ainda não entrou na conta (peso parado não saiu)
   const pesando = () => !E.travado && !E.fixo && E.online && E.kg >= NA_BALANCA && liquido(E.kg) * 1000 >= (BALCFG.minG || 0);
@@ -95,12 +95,13 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
   // tela grande de pesagem, a primeira depois do cartão
   function pintaPeso() {
     const liq = E.fixo ? liquido(E.fixo) : 0, v = E.fixo ? valorDe(liq) : 0, temBeb = BEBIDAS.length > 0;
-    const marca = JSON.stringify([E.fixo, v, E.modo, pesando(), E.online, E.msgBal, E.kg >= NA_BALANCA, E.travado, E.enviando, temBeb]);
+    const marca = JSON.stringify([E.fixo, v, E.modo, E.qtd, pesando(), E.online, E.msgBal, E.kg >= NA_BALANCA, E.travado, E.enviando, temBeb]);
     if (marca === marcaPeso) return;
     marcaPeso = marca;
     $('#ps-caixa').classList.toggle('tem', !!E.fixo);
     $('#ps-t').hidden = !!E.fixo; $('#ps-kg').hidden = $('#ps-v').hidden = !E.fixo;
-    $('#ps-kg').textContent = E.semPeso ? modo().nome : kgTxt(liq) + ' kg'; $('#ps-v').textContent = real(v);
+    $('#ps-qtd').hidden = !E.semPeso; if (E.semPeso) { $('#q-n').textContent = E.qtd; $('#q-t').textContent = E.qtd > 1 ? 'pessoas' : 'pessoa'; }
+ $('#ps-kg').textContent = E.semPeso ? modo().nome : kgTxt(liq) + ' kg'; $('#ps-v').textContent = real(v);
     const antes = E.travado && E.kg >= NA_BALANCA;
     $('#ps-t').textContent = !E.online ? 'Sem balança' : antes ? 'Retire o prato anterior' : E.kg >= NA_BALANCA ? 'Pesando…' : 'Coloque o prato na balança';
     $('#ps-m').textContent = E.fixo ? (fixou(liq) ? modo().nome + ': valor fixo' : real(modo().preco) + ' o quilo')
@@ -118,13 +119,13 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
     if (E.tela === 'inicio') $('#ini-m').textContent = E.travado && E.kg >= NA_BALANCA ? 'Retire o prato anterior da balança e passe o próximo cartão.' : 'Passe o cartão no leitor para começar.';
     if (E.tela !== 'pedido') return;
     const liq = E.fixo ? liquido(E.fixo) : 0, v = E.fixo ? valorDe(liq) : 0, bloco = $('#prato');
-    const marca = JSON.stringify([E.fixo, v, E.modo, pesando(), E.online, E.kg >= NA_BALANCA, E.travado, NO_ANDROID_APP]);
+    const marca = JSON.stringify([E.fixo, v, E.modo, E.qtd, pesando(), E.online, E.kg >= NA_BALANCA, E.travado, NO_ANDROID_APP]);
     if (marca !== marcaPrato) {
       marcaPrato = marca;
       bloco.hidden = NO_ANDROID_APP; bloco.classList.toggle('tem', !!E.fixo);
       const chips = MODOS.length > 1 ? '<div id="modos">' + botoesModo() + '</div>' : '';
       bloco.innerHTML = (E.fixo
-        ? '<div class="l1"><b>' + (E.semPeso ? 'Fixo' : kgTxt(liq) + ' kg') + '</b><strong>' + real(v) + '</strong><button type="button" id="prato-x" aria-label="Tirar o prato da conta">✕</button></div><small>' + (fixou(liq) ? esc(modo().nome) + ': valor fixo' : real(modo().preco) + ' o quilo') + '</small>'
+        ? '<div class="l1"><b>' + (E.semPeso ? 'Fixo' + (E.qtd > 1 ? ' x' + E.qtd : '') : kgTxt(liq) + ' kg') + '</b><strong>' + real(v) + '</strong><button type="button" id="prato-x" aria-label="Tirar o prato da conta">✕</button></div><small>' + (fixou(liq) ? esc(modo().nome) + ': valor fixo' : real(modo().preco) + ' o quilo') + '</small>'
         : E.travado && E.kg >= NA_BALANCA ? '<small>Este prato não entra na conta. Retire da balança para pesar de novo.</small>'
         : E.online && E.kg >= NA_BALANCA ? '<small>Pesando…</small>'
         : '<small>' + (E.online ? 'Coloque o prato na balança (ou lance só as bebidas).' : 'Sem balança: dá para lançar só as bebidas.') + '</small>') + chips;
@@ -147,7 +148,7 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
       if (d && d.ok && E.card === n) escreve(tem > 0 ? 'Já tem na comanda: ' + real(tem) : 'Comanda vazia');
     } catch (e) { /* sem a informação, segue */ }
   }
-  function zera() { E.beb = {}; E.fixo = 0; E.semPeso = 0; E.env = ''; E.modo = ''; E.card = 0; marcaPrato = ''; marcaPeso = ''; }
+  function zera() { E.beb = {}; E.fixo = 0; E.semPeso = 0; E.qtd = 1; E.env = ''; E.modo = ''; E.card = 0; marcaPrato = ''; marcaPeso = ''; }
   function cartao(n) {
     if (!n || !BALCFG || E.enviando) return;
     if (E.tela === 'pedido' || E.tela === 'peso') {
@@ -207,8 +208,8 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
     if (!E.fixo && !bebidas.length) return;
     const n = E.card, comPrato = !!E.fixo, valor = r2((comPrato ? valorDe(liquido(E.fixo)) : 0) + totalBeb());
     const env = 'gc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    const resumo = [comPrato ? (E.semPeso ? modo().nome : kgTxt(liquido(E.fixo)) + ' kg') : ''].concat(Object.keys(E.beb).map((id) => { const p = BEBIDAS.find((b) => b.id === id); return E.beb[id] + 'x ' + (p ? p.nome : 'bebida'); })).filter(Boolean).join(', ');
-    FILA.push({ n, valor, resumo, desde: Date.now(), corpo: { loja: LIGA.loja, k: LIGA.k, garcom: 1, cartao: n, kg: comPrato ? E.fixo : 0, imediato: E.semPeso ? 1 : undefined, soBebida: comPrato ? undefined : 1, modo: comPrato && MODOS.length ? modo().id : undefined, bebidas, env } });
+    const resumo = [comPrato ? (E.semPeso ? modo().nome + (E.qtd > 1 ? ' x' + E.qtd : '') : kgTxt(liquido(E.fixo)) + ' kg') : ''].concat(Object.keys(E.beb).map((id) => { const p = BEBIDAS.find((b) => b.id === id); return E.beb[id] + 'x ' + (p ? p.nome : 'bebida'); })).filter(Boolean).join(', ');
+    FILA.push({ n, valor, resumo, desde: Date.now(), corpo: { loja: LIGA.loja, k: LIGA.k, garcom: 1, cartao: n, kg: comPrato ? E.fixo : 0, imediato: E.semPeso ? 1 : undefined, qtd: E.semPeso && E.qtd > 1 ? E.qtd : undefined, soBebida: comPrato ? undefined : 1, modo: comPrato && MODOS.length ? modo().id : undefined, bebidas, env } });
     guardaFila();
     if (comPrato) E.travado = true;
     $('#fim-t').textContent = 'Lançado na comanda ' + n;
@@ -269,10 +270,12 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
     else if (b.dataset.modo !== undefined) {
  E.modo = b.dataset.modo; E.env = '';
  const nm = modos().find((m) => m.id === E.modo);   // botão de valor fixo com 'imprimir ao tocar': vale o valor do botão, sem pesar (Worker 484)
+ E.qtd = 1;
  if (nm && nm.imp && nm.tipo === 'fixo' && nm.valor > 0) { E.semPeso = 1; E.fixo = 0.001; } else if (E.semPeso) { E.semPeso = 0; E.fixo = 0; }
  pinta();
  }
-    else if (b.id === 'prato-x') { E.fixo = 0; E.semPeso = 0; E.travado = true; E.env = ''; pinta(); }
+    else if (b.dataset.qtd !== undefined) { if (E.semPeso) { E.qtd = Math.max(1, Math.min(9, E.qtd + Number(b.dataset.qtd))); E.env = ''; pinta(); } }
+ else if (b.id === 'prato-x') { E.fixo = 0; E.semPeso = 0; E.qtd = 1; E.travado = true; E.env = ''; pinta(); }
     else if (b.id === 'lancar' || b.id === 'ps-nao') lanca();
     else if (b.id === 'falha-ok') { FILA = FILA.filter((x) => x !== falhou()); guardaFila(); pintaFila(); }
     else if (b.id === 'falha-de') { const f = falhou(); if (f) { delete f.erro; delete f.tentou; f.desde = Date.now(); guardaFila(); pintaFila(); envia(); } }
