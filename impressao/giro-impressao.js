@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 16;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 17;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -868,9 +868,12 @@ const ehCaixaN = s => /^caixa[2-6]$/.test(String(s || ''));
 const SETORES = ['cozinha', 'bar', 'caixa', 'caixa2', 'caixa3', 'caixa4', 'caixa5', 'caixa6', 'fiscal'];
 const NOMES = { cozinha: 'Cozinha', bar: 'Bar', caixa: 'Caixa', caixa2: 'Caixa 2', caixa3: 'Caixa 3', caixa4: 'Caixa 4', caixa5: 'Caixa 5', caixa6: 'Caixa 6', fiscal: 'Nota fiscal' };
 const qtdCaixas = cfg => Math.max(1, Math.min(CAIXAS_MAX, parseInt(cfg && cfg.caixas, 10) || 1));
-const setoresDaLoja = cfg => SETORES.filter(s => !ehCaixaN(s) || Number(s.slice(5)) <= qtdCaixas(cfg));
+/* v17: SEGUNDO COMPUTADOR. Marcado como "Caixa N", este computador imprime só o que é daquele caixa, na impressora dele */
+const souCaixa = cfg => { const n = parseInt(cfg && cfg.souCaixa, 10); return n >= 2 && n <= CAIXAS_MAX && !soBalanca(cfg) ? n : 1; };
+const setoresDaLoja = cfg => souCaixa(cfg) > 1 ? ['caixa'] : SETORES.filter(s => !ehCaixaN(s) || Number(s.slice(5)) <= qtdCaixas(cfg));
 function destinoDe(cfg, setor) {
   const i = (cfg && cfg.impressoras) || {};
+  if (souCaixa(cfg) > 1) return i.caixa || i.cozinha || i.bar || '';
   return i[setor] || (setor === 'fiscal' || ehCaixaN(setor) ? i.caixa : '') || i.cozinha || i.caixa || i.bar || '';
 }
 const configurado = cfg => !!(cfg && cfg.chave && destinoDe(cfg, 'cozinha'));
@@ -1152,7 +1155,7 @@ async function umaPassadaLocal() {
 function enviosAAvisar() { const ag = Date.now(); return locais.envs.filter(x => ag - x.quando < 72 * 3600000 && (!x.avisado || ag - x.avisado < 120000)).slice(-40); }
 function estadoBalcao() {
   const cfg = lerCfg() || {};
-  return { ok: true, versao: VERSAO, loja: cfg.cli || '', pronto: configurado(cfg), semNet: !!est.semNet, pendentes: locais.fila.length, setores: setoresDaLoja(cfg).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, tem: !!d, falha: !!(h && !h.ok) }; }) };
+  return { ok: true, versao: VERSAO, loja: cfg.cli || '', souCaixa: souCaixa(cfg), pronto: configurado(cfg), semNet: !!est.semNet, pendentes: locais.fila.length, setores: setoresDaLoja(cfg).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, tem: !!d, falha: !!(h && !h.ok) }; }) };
 }
 
 /* (v15) RECIBO com campo de assinatura: conta marcada no cliente, despesa paga pelo caixa e fechamento do caixa */
@@ -1191,7 +1194,7 @@ function montar(j, cfg) {
 }
 async function umaRodada(cfg) {
   const avisos = enviosAAvisar();
-  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=513' + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
+  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=513' + (souCaixa(cfg) > 1 ? '&cx=' + souCaixa(cfg) : '') + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
   if (est.semNet) { log('Conexão voltou.'); est.semNet = false; }
   if (!r.ok) {
     const m = String(r.mensagem || r._h); if (m !== est.recusa) log('Fila recusou: ' + m);
@@ -1263,7 +1266,7 @@ function situacao() {
   if (!cfg || !cfg.chave) return { cor: 'vermelho', titulo: 'Instalação incompleta', texto: 'Falta ligar este programa à sua loja.', passos: ['Abra o painel do LiveFood neste computador.', 'Vá em Configurações > Aplicativos, escolha Impressora e toque em Baixar.', 'Abra o arquivo baixado.'] };
   if (!configurado(cfg) && soBalanca(cfg)) return { cor: 'vermelho', falta: true, titulo: 'Falta escolher a impressora', texto: 'Escolha a impressora da balança para as comandas saírem.', passos: [] };
   if (soBalanca(cfg)) { const x = est.saude[destinoDe(cfg, 'cozinha')]; return x && !x.ok ? { cor: 'vermelho', titulo: 'A impressora da balança não responde', texto: 'As comandas esperam e saem quando ela voltar.', passos: ['Veja se a impressora está ligada, com papel e com o cabo firme.'] } : { cor: 'verde', titulo: 'Tudo certo', texto: 'As comandas da balança saem nesta impressora. Pode fechar esta janela.', passos: [] }; }
-  if (!configurado(cfg)) return { cor: 'vermelho', falta: true, titulo: 'Falta escolher a impressora', texto: 'Escolha a impressora da cozinha para os pedidos começarem a sair.', passos: [] };
+  if (!configurado(cfg)) return { cor: 'vermelho', falta: true, titulo: 'Falta escolher a impressora', texto: souCaixa(cfg) > 1 ? 'Escolha a impressora do Caixa ' + souCaixa(cfg) + '.' : 'Escolha a impressora da cozinha para os pedidos começarem a sair.', passos: [] };
   if (est.recusa === 'chave') return { cor: 'vermelho', titulo: 'A loja não aceitou este computador', texto: 'A chave de impressão não confere.', passos: ['Abra o painel > Configurações > Aplicativos > Impressora.', 'Baixe o instalador de novo e abra. As impressoras continuam salvas.'] };
   const ruins = setoresDaLoja(cfg).filter(s => { const x = est.saude[destinoDe(cfg, s)]; return x && !x.ok && (s !== 'fiscal' || cfg.impressoras.fiscal); });
   if (est.semNet) return { cor: 'vermelho', titulo: 'Sem internet', texto: atendCfgPc(cfg).on ? 'Os pedidos lançados no Atendimento deste computador continuam saindo. Os outros saem quando a internet voltar.' : 'Os pedidos ficam guardados e saem quando a internet voltar.', passos: ['Veja se este computador abre outros sites.', 'Desligue o roteador, espere 30 segundos e ligue de novo.'] };
@@ -1280,7 +1283,7 @@ function estadoTela() {
   return {
     ok: true, versao: VERSAO, loja: cfg.cli || '', empresa: est.empresa || '', situacao: situacao(),
     balanca: telaBal(cfg),
-    caixas: soBalanca(cfg) ? 0 : qtdCaixas(cfg), setores: (soBalanca(cfg) ? ['cozinha'] : setoresDaLoja(cfg)).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, nome: soBalanca(cfg) ? 'Impressora da balança' : NOMES[s], destino: d, tipo: d ? tipoDe(d) : '', propria: !!imp[s], imagem: !!(d && cfg.imagem && cfg.imagem[d]), segue: imp[s] ? '' : ((s === 'fiscal' || ehCaixaN(s)) && imp.caixa ? 'Caixa' : 'Cozinha'), saude: !d || !h ? '' : (h.ok ? 'ok' : 'falha') }; }),
+    souCaixa: soBalanca(cfg) ? 0 : souCaixa(cfg), caixas: soBalanca(cfg) || souCaixa(cfg) > 1 ? 0 : qtdCaixas(cfg), setores: (soBalanca(cfg) ? ['cozinha'] : setoresDaLoja(cfg)).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, nome: soBalanca(cfg) ? 'Impressora da balança' : souCaixa(cfg) > 1 ? 'Impressora do Caixa ' + souCaixa(cfg) : NOMES[s], destino: d, tipo: d ? tipoDe(d) : '', propria: !!imp[s], imagem: !!(d && cfg.imagem && cfg.imagem[d]), segue: imp[s] ? '' : ((s === 'fiscal' || ehCaixaN(s)) && imp.caixa ? 'Caixa' : 'Cozinha'), saude: !d || !h ? '' : (h.ok ? 'ok' : 'falha') }; }),
     ultimo: est.ultimo, busca, atendimento: atendCfgPc(cfg), esperando: locais.fila.length, linhas: ultimasLinhas(8)
   };
 }
@@ -1392,6 +1395,12 @@ async function rotaTela(req, res, u) {
     cfg.telaBalanca = Object.assign(balPcCfg(cfg), { iniciar: !!b.iniciar }); gravarCfg(cfg);
     const r = await atalhoBalanca(); return fim(r.ok ? { ok: true } : { ok: false, mensagem: r.erro });
   }
+  if (u.pathname === '/app/sou-caixa') {   /* v17: qual caixa é este computador */
+    if (!cfg) return fim({ ok: false, mensagem: 'Baixe o instalador no painel da loja.' });
+    const n = parseInt(b.n, 10) || 1;
+    if (n < 1 || n > CAIXAS_MAX) return fim({ ok: false, mensagem: 'O máximo são ' + CAIXAS_MAX + ' caixas.' });
+    cfg.souCaixa = n; gravarCfg(cfg); log(n > 1 ? 'Este computador agora é o Caixa ' + n + ': imprime só o que é dele.' : 'Este computador voltou a ser o principal.'); return fim({ ok: true });
+  }
   if (u.pathname === '/app/caixas') {   /* v13: + Adicionar caixa / Remover o último */
     if (!cfg) return fim({ ok: false, mensagem: 'Baixe o instalador no painel da loja.' });
     const n = qtdCaixas(cfg) + (b.tirar ? -1 : 1);
@@ -1488,6 +1497,7 @@ textarea{width:100%;height:230px;font-family:Consolas,monospace;font-size:12px;b
 <section id="status" class="status amarelo"><div class="t"><div class="i">…</div><div><h1>Ligando…</h1></div></div></section>
 <div id="setores"></div>
 <div id="maisCx"></div>
+<div id="qualPc"></div>
 <div id="atend"></div>
 <div id="bal"></div>
 <div class="acoes">
@@ -1529,9 +1539,9 @@ function pintar(){
   var s=E.situacao;
   var h='<div class="t"><div class="i">'+(s.cor==='verde'?'✓':(s.cor==='amarelo'?'…':'!'))+'</div><div><h1>'+esc(s.titulo)+'</h1><p>'+esc(s.texto)+'</p></div></div>';
   if(s.passos&&s.passos.length) h+='<ol>'+s.passos.map(function(p){ return '<li>'+esc(p)+'</li>'; }).join('')+'</ol>';
-  if(s.falta) h+='<button onclick="trocar(\'cozinha\',true)">Escolher a impressora</button>';
+  if(s.falta) h+='<button onclick="trocar(\''+(E.souCaixa>1?'caixa':'cozinha')+'\',true)">Escolher a impressora</button>';
   if(s.cor==='verde'&&E.ultimo) h+='<p style="margin-top:12px">Último impresso: pedido '+esc(E.ultimo.lab)+' às '+new Date(E.ultimo.quando).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+'</p>';
-  var tela=s.cor+h+JSON.stringify(E.setores);
+  var tela=s.cor+h+E.souCaixa+JSON.stringify(E.setores);
   if(tela!==ultimaTela){
     ultimaTela=tela;
     $('status').className='status '+s.cor; $('status').innerHTML=h;
@@ -1543,13 +1553,14 @@ function pintar(){
       return '<div class="setor"><div class="n"><h2><i class="ponto '+x.saude+'"></i>'+esc(x.nome)+'</h2><div class="d '+x.saude+'">'+esc(d)+'</div></div>'
         +(x.destino?'<label class="img" style="font-size:13px;color:#666;display:flex;gap:6px;align-items:center;margin-right:8px" title="Use se a letra sai muito pequena ou com simbolos soltos"><input type="checkbox" '+(x.imagem?'checked ':'')+'onchange="modoImagem(\''+x.id+'\',this.checked)">Imprimir como imagem</label>':'')+'<button '+(x.destino?'':'disabled')+' onclick="testar(\''+x.id+'\',this)">Imprimir teste</button><button class="pri" onclick="trocar(\''+x.id+'\')">'+(x.destino?'Trocar':'Escolher')+'</button></div>';
     }).join('');
-    $('maisCx').innerHTML=E.caixas?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px">'+(E.caixas<6?'<button onclick="caixas(0)">+ Adicionar caixa</button>':'')+(E.caixas>1?'<button onclick="caixas(1)">Remover o Caixa '+E.caixas+'</button>':'')+'</div>':'';
+    $('qualPc').innerHTML=E.souCaixa?qualPc():'';
+  $('maisCx').innerHTML=E.caixas?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px">'+(E.caixas<6?'<button onclick="caixas(0)">+ Adicionar caixa</button>':'')+(E.caixas>1?'<button onclick="caixas(1)">Remover o Caixa '+E.caixas+'</button>':'')+'</div>':'';
   }
   pintarAtend(); pintarBal();
   $('loja').innerHTML=esc(E.empresa||(E.loja?'Loja '+E.loja:''))+'<br>versão '+E.versao;
   $('linhas').innerHTML=E.linhas.slice().reverse().map(function(l){ return '<div>'+esc(l)+'</div>'; }).join('');
   if(setor) pintarBusca();
-  if(s.falta&&!abriuSozinho){ abriuSozinho=true; trocar('cozinha',true); }
+  if(s.falta&&!abriuSozinho){ abriuSozinho=true; trocar(E.souCaixa>1?'caixa':'cozinha',true); }
 }
 var balTela='', balMsg='';
 function pintarBal(){
@@ -1615,6 +1626,8 @@ function mandarTeste(s,destino,bt){
   var corpo={setor:s}; if(destino) corpo.destino=destino;
   return api('teste',corpo).catch(function(){ return {ok:false,mensagem:'O programa não respondeu.'}; }).then(function(d){ bt.disabled=false; bt.textContent=antes; return d; });
 }
+function qualPc(){ var o='',i; for(i=1;i<=6;i++) o+='<option value="'+i+'"'+(E.souCaixa===i?' selected':'')+'>'+(i===1?'o computador principal (imprime tudo)':'o Caixa '+i+' (imprime só o que é dele)')+'</option>'; return '<label style="display:block;margin:4px 0 14px;font-size:14px">Este computador é <select onchange="souEu(this.value)" style="font:inherit;padding:6px">'+o+'</select></label>'; }
+function souEu(n){ api('sou-caixa',{n:n}).then(function(){ ultimaTela=''; }); }
 function caixas(tirar){ if(tirar&&!confirm('Remover o último caixa? A impressora dele deixa de ser usada.')) return; api('caixas',{tirar:tirar}).then(function(){ ultimaTela=''; }); }
 function modoImagem(s,on){ api('imagem',{setor:s,ligar:on}).then(function(){ ultimaTela=''; }); }
 function testar(s,bt){

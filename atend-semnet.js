@@ -120,7 +120,7 @@ function ouve(r){ if(!r) return; if(r._h===0) SN.falhas++; else if(r._h>0) SN.fa
 
 /* ── impressão pelo programa deste computador ── */
 function progVe(){
-  return fetch(LOCAL+'estado').then(function(r){ return r.json(); }).then(function(d){ SN.prog=d&&d.ok?d:false; pinta(); }).catch(function(){ SN.prog=false; pinta(); });
+  return fetch(LOCAL+'estado').then(function(r){ return r.json(); }).then(function(d){ SN.prog=d&&d.ok?d:false; if(d&&d.ok){ window.lfCaixaPC=d.loja===CLI?Number(d.souCaixa)||0:0; try{ cxPinta(); }catch(e){} } pinta(); }).catch(function(){ SN.prog=false; pinta(); });
 }
 function imprimeAqui(p,via){
   var l=fila(), it=l.filter(function(x){ return x.lab===p.num; })[0]; if(!it) return;
