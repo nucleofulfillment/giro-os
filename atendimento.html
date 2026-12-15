@@ -3006,10 +3006,30 @@ function cxfPinta(){
     return '<div style="border-top:1px solid rgba(128,128,128,.25);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px'+(d.excluida?';text-decoration:line-through;opacity:.6':'')+'"><span>'+d.num+'. '+esc(d.descricao)+(d.recebedor?' <small>('+esc(d.recebedor)+')</small>':'')+'</span><b style="white-space:nowrap">'+brl(d.valor_centavos/100)+'</b></div><div style="font-size:12.5px;color:var(--mu2)">'+new Date(d.criado).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+esc(d.usuario)+(d.excluida?' · excluída por '+esc(d.excl_por):'')+'</div>'
       +(d.excluida?'':'<div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="bt mini s" onclick="despVia('+i+')">Reimprimir</button><button type="button" class="bt mini r" onclick="despExcluir('+i+',this)">Excluir</button></div>')+'</div>';
   }).join(''):'<div style="color:var(--mu2);font-size:13px">Nenhuma despesa no período.</div>')+'</div>';
-  h+='<div class="vdR">'+ln('Dinheiro das vendas',brl(r.dinheiro))+ln('Despesas','- '+brl(r.totalDespesas))+ln('Dinheiro no caixa',(r.sobra<0?'- ':'')+brl(Math.abs(r.sobra)),r.sobra<0?'var(--er)':'')+'</div>';
+  /* (522) troco inicial e conferência do dinheiro: esperado = troco inicial + dinheiro das vendas - despesas; o operador conta e vê se bate */
+  var sg=function(v){ return (v<0?'- ':'')+brl(Math.abs(v)); }, ci='display:block;width:100%;margin-top:4px;font-size:18px';
+  h+='<div class="vdR"><div class="tt">Troco inicial</div>'+(r.umDia?'<div style="font-size:13px;color:var(--mu2);margin-bottom:6px">Dinheiro deixado no caixa para dar troco'+(r.fundoPor?' · lançado por '+esc(r.fundoPor):'')+'</div><div style="display:flex;gap:8px"><input id="cxfFundo" inputmode="decimal" placeholder="0,00" value="'+(r.fundo>0?String(r.fundo.toFixed(2)).replace('.',','):'')+'" style="flex:1;font-size:18px"><button type="button" class="bt mini" id="cxfFundoB" onclick="cxfFundoSalva()">Salvar</button></div><div class="er" id="cxfFundoE"></div>':'<div class="vv">'+brl(r.fundo)+'</div><div style="font-size:13px;color:var(--mu2)">Soma dos dias do período. Para lançar ou alterar, escolha um dia só.</div>')+'</div>';
+  h+='<div class="vdR"><div class="tt">Dinheiro no caixa</div>'+ln('Troco inicial',brl(r.fundo))+ln('Dinheiro das vendas','+ '+brl(r.dinheiro))+ln('Despesas','- '+brl(r.totalDespesas))+ln('Esperado no caixa',sg(r.esperado),r.esperado<0?'var(--er)':'');
+  if(r.umDia){
+    h+='<label style="display:block;margin:12px 0 0;font-size:14px;color:var(--mu2)">Dinheiro contado agora<input id="cxfCont" inputmode="decimal" placeholder="0,00" value="'+(r.contado!=null?String(r.contado.toFixed(2)).replace('.',','):'')+'" style="'+ci+'"></label><button type="button" class="bt" id="cxfContB" style="margin:8px 0 0" onclick="cxfContaSalva()">Conferir</button><div class="er" id="cxfContE"></div>';
+    if(r.contado!=null){ var df=r.diferenca; h+='<div style="margin-top:10px;padding:12px;border-radius:12px;font-weight:800;font-size:17px;text-align:center;background:'+(df===0?'rgba(46,160,67,.15)':'rgba(220,60,40,.14)')+';color:'+(df===0?'#1a7f37':'var(--er)')+'">'+(df===0?'Confere: o caixa bate com o esperado':(df>0?'Sobra de '+brl(df):'Falta de '+brl(-df)))+'</div><div style="font-size:12.5px;color:var(--mu2);margin-top:4px;text-align:center">Contado '+brl(r.contado)+(r.contadoPor?' por '+esc(r.contadoPor):'')+(r.contadoEm?' · '+new Date(r.contadoEm).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'')+'</div>'; }
+  } else h+='<div style="font-size:13px;color:var(--mu2);margin-top:8px">Para contar o dinheiro, escolha um dia só.</div>';
+  h+='</div>';
   h+='<button type="button" class="bt" id="cxfImp" onclick="cxfImprime()">Imprimir fechamento</button>';
   $('cxfB').innerHTML=h;
 }
+function cxfGrava(rota,inpId,btnId,errId,rot){
+  var v=dvNum($(inpId).value), b=$(btnId), e=$(errId); e.textContent='';
+  if(!(v>=0)||String($(inpId).value||'').trim()===''){ e.textContent='Informe o valor (pode ser 0,00).'; return; }
+  b.disabled=true; b.textContent='Salvando…';
+  api(rota,{dia:CXF.ini,valor:v}).then(function(r){
+    if(r._h===401){ fecha(); mostraLogin('Entre de novo.'); return; }
+    if(!r.ok){ b.disabled=false; b.textContent=rot; e.textContent=r._h===0?'Sem rede: toque de novo.':(r.mensagem||'Publique o Worker 522.'); return; }
+    CXF.r=r; cxfPinta(); toast(rot==='Salvar'?'Troco inicial salvo':'Conferência salva');
+  });
+}
+function cxfFundoSalva(){ cxfGrava('/painel/atend-caixa-fundo','cxfFundo','cxfFundoB','cxfFundoE','Salvar'); }
+function cxfContaSalva(){ cxfGrava('/painel/atend-caixa-contagem','cxfCont','cxfContB','cxfContE','Conferir'); }
 function cxfImprime(){
   var b=$('cxfImp'); b.disabled=true; b.textContent='Enviando…';
   api('/painel/atend-caixa-imprimir',{ini:CXF.ini,fim:CXF.fim,empresa:D.empresa||''}).then(function(r){
