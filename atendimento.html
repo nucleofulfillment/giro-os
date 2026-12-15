@@ -3001,7 +3001,10 @@ function cxfBusca(){
 }
 function cxfPinta(){
   var r=CXF.r, ln=function(a,b,c){ return '<div class="ln"'+(c?' style="color:'+c+'"':'')+'><span>'+a+'</span><b>'+b+'</b></div>'; };
-  var h='<div class="vdR"><div class="tt">Total vendido</div><div class="vv">'+brl(r.total)+'</div>'+Object.keys(r.formas||{}).sort(function(a,b){ return r.formas[b]-r.formas[a]; }).map(function(f){ return ln(CXF_FP[f]||esc(f),brl(r.formas[f])); }).join('')+'</div>';
+  var hh=function(ms){ return new Date(ms).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }, ehHoje=CXF.ini===CXF.fim&&CXF.ini===diaBR(0);
+  /* (524) cada "Fechar caixa" encerra um grupo; o que entra depois cai num grupo novo. Aqui em cima fica sempre o grupo ABERTO */
+  var h=(r.umDia&&r.desdeFecho?'<div style="margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(232,100,32,.12);font-weight:800;font-size:15px">Grupo '+r.grupoAtual+' (aberto) · desde '+hh(r.de)+'<div style="font-weight:600;font-size:12.5px;color:var(--mu2)">O que foi vendido antes do último fechamento está nos grupos fechados, mais abaixo.</div></div>':'')
+    +'<div class="vdR"><div class="tt">Total vendido</div><div class="vv">'+brl(r.total)+'</div>'+Object.keys(r.formas||{}).sort(function(a,b){ return r.formas[b]-r.formas[a]; }).map(function(f){ return ln(CXF_FP[f]||esc(f),brl(r.formas[f])); }).join('')+'</div>';
   h+='<div class="vdR"><div class="tt">Despesas do caixa</div><div class="vv">'+brl(r.totalDespesas)+'</div>'+(r.despesas.length?r.despesas.map(function(d,i){
     return '<div style="border-top:1px solid rgba(128,128,128,.25);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px'+(d.excluida?';text-decoration:line-through;opacity:.6':'')+'"><span>'+d.num+'. '+esc(d.descricao)+(d.recebedor?' <small>('+esc(d.recebedor)+')</small>':'')+'</span><b style="white-space:nowrap">'+brl(d.valor_centavos/100)+'</b></div><div style="font-size:12.5px;color:var(--mu2)">'+new Date(d.criado).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+esc(d.usuario)+(d.excluida?' · excluída por '+esc(d.excl_por):'')+'</div>'
       +(d.excluida?'':'<div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="bt mini s" onclick="despVia('+i+')">Reimprimir</button><button type="button" class="bt mini r" onclick="despExcluir('+i+',this)">Excluir</button></div>')+'</div>';
@@ -3015,7 +3018,17 @@ function cxfPinta(){
     if(r.contado!=null){ var df=r.diferenca; h+='<div style="margin-top:10px;padding:12px;border-radius:12px;font-weight:800;font-size:17px;text-align:center;background:'+(df===0?'rgba(46,160,67,.15)':'rgba(220,60,40,.14)')+';color:'+(df===0?'#1a7f37':'var(--er)')+'">'+(df===0?'Confere: o caixa bate com o esperado':(df>0?'Sobra de '+brl(df):'Falta de '+brl(-df)))+'</div><div style="font-size:12.5px;color:var(--mu2);margin-top:4px;text-align:center">Contado '+brl(r.contado)+(r.contadoPor?' por '+esc(r.contadoPor):'')+(r.contadoEm?' · '+new Date(r.contadoEm).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'')+'</div>'; }
   } else h+='<div style="font-size:13px;color:var(--mu2);margin-top:8px">Para contar o dinheiro, escolha um dia só.</div>';
   h+='</div>';
-  h+='<button type="button" class="bt" id="cxfImp" onclick="cxfImprime()">Imprimir fechamento</button>';
+  if(ehHoje) h+='<button type="button" class="bt" id="cxfFecha" style="margin:0 0 8px" onclick="cxfFecha(this)">Fechar caixa (encerrar este grupo)</button><div style="font-size:12.5px;color:var(--mu2);margin:-2px 0 10px">Guarda o troco inicial e a contagem deste grupo e imprime. O que for vendido depois entra num grupo novo, sem mexer neste.</div>';
+  h+='<button type="button" class="bt s" id="cxfImp" onclick="cxfImprime()">Imprimir '+(r.umDia&&r.desdeFecho?'este grupo':'fechamento')+'</button>';
+  if(r.umDia&&(r.grupos||[]).length){
+    h+='<div style="font-weight:800;font-size:15px;margin:18px 0 6px">Grupos fechados</div>'+r.grupos.slice().reverse().map(function(g){
+      var df=g.diferenca;
+      return '<div class="vdR"><div class="tt">Grupo '+g.num+' · '+hh(g.de)+' às '+hh(g.ate)+(g.por?' · '+esc(g.por):'')+'</div><div class="vv">'+brl(g.total)+'</div>'
+        +ln('Dinheiro das vendas',brl(g.dinheiro))+ln('Troco inicial',brl(g.fundo))+ln('Despesas','- '+brl(g.totalDespesas))+ln('Esperado no caixa',(g.esperado<0?'- ':'')+brl(Math.abs(g.esperado)))
+        +(g.contado!=null?ln('Contado',brl(g.contado))+'<div style="margin-top:6px;padding:8px;border-radius:10px;text-align:center;font-weight:800;background:'+(df===0?'rgba(46,160,67,.15)':'rgba(220,60,40,.14)')+';color:'+(df===0?'#1a7f37':'var(--er)')+'">'+(df===0?'Confere':(df>0?'Sobra de '+brl(df):'Falta de '+brl(-df)))+'</div>':'<div style="font-size:12.5px;color:var(--mu2);margin-top:6px">Sem contagem neste grupo.</div>')
+        +'<button type="button" class="bt mini s" style="margin-top:8px" onclick="cxfImprimeG('+g.num+')">Reimprimir</button></div>';
+    }).join('');
+  }
   $('cxfB').innerHTML=h;
 }
 function cxfGrava(rota,inpId,btnId,errId,rot){
@@ -3030,6 +3043,23 @@ function cxfGrava(rota,inpId,btnId,errId,rot){
 }
 function cxfFundoSalva(){ cxfGrava('/painel/atend-caixa-fundo','cxfFundo','cxfFundoB','cxfFundoE','Salvar'); }
 function cxfContaSalva(){ cxfGrava('/painel/atend-caixa-contagem','cxfCont','cxfContB','cxfContE','Conferir'); }
+/* (524) fecha o grupo aberto: dois toques (não fecha sem querer); depois imprime o grupo que acabou de fechar */
+function cxfFecha(b){
+  if(!b.dataset.ok){ b.dataset.ok=1; b.textContent='Toque de novo para fechar o caixa'; setTimeout(function(){ if(b&&b.isConnected&&b.dataset.ok){ delete b.dataset.ok; b.textContent='Fechar caixa (encerrar este grupo)'; } },6000); return; }
+  b.disabled=true; b.textContent='Fechando…';
+  api('/painel/atend-caixa-fechar',{dia:CXF.ini}).then(function(r){
+    if(r._h===401){ fecha(); mostraLogin('Entre de novo.'); return; }
+    if(!r.ok){ b.disabled=false; delete b.dataset.ok; b.textContent='Fechar caixa (encerrar este grupo)'; toast(r._h===0?'Sem rede: toque de novo.':(r.mensagem||'Publique o Worker 524.')); if(r._h===409) cxfBusca(); return; }
+    CXF.r=r; cxfPinta(); toast('Caixa fechado: grupo '+r.fechou);
+    cxfImprimeG(r.fechou);
+  });
+}
+function cxfImprimeG(n){
+  api('/painel/atend-caixa-imprimir',{ini:CXF.ini,fim:CXF.fim,grupo:n,empresa:D.empresa||''}).then(function(r){
+    if(!r.ok){ toast(r._h===0?'Sem rede.':(r.mensagem||'Não consegui imprimir.')); return; }
+    reciboVeio(r.recibo); if(r.recibo&&r.recibo.agente) toast('Grupo '+n+' enviado para a impressora');
+  });
+}
 function cxfImprime(){
   var b=$('cxfImp'); b.disabled=true; b.textContent='Enviando…';
   api('/painel/atend-caixa-imprimir',{ini:CXF.ini,fim:CXF.fim,empresa:D.empresa||''}).then(function(r){
