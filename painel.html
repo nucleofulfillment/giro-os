@@ -1224,7 +1224,7 @@ html.loja-p .cd-dest{display:none!important}
           <h3><span class="lft">Vendas por garçom</span></h3>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
             <input type="date" class="inp" id="ga-ini" onchange="gaDatas()" style="width:150px"><span style="color:var(--muted);font-size:12px">até</span><input type="date" class="inp" id="ga-fim" onchange="gaDatas()" style="width:150px">
-            <span style="color:var(--muted);font-size:12px;margin-left:6px" title="Só vale para o Excel das vendas. Deixe em branco para o dia inteiro. Para evento de madrugada, use o dia de início, o dia de fim e os horários (ex.: 20:00 até 06:00).">Horário (Excel):</span><input type="time" class="inp" id="ga-hi" style="width:112px" aria-label="Horário inicial"><span style="color:var(--muted);font-size:12px">até</span><input type="time" class="inp" id="ga-hf" style="width:112px" aria-label="Horário final">
+            <span style="color:var(--muted);font-size:12px;margin-left:6px" title="Só vale para o Excel das vendas. Horário de 0 a 23 (ex.: 20 ou 20:00). Deixe em branco para o dia inteiro. Para evento de madrugada, use o dia de início, o dia de fim e os horários (ex.: 20:00 até 06:00).">Horário (Excel):</span><input type="time" class="inp ptbr-h" id="ga-hi" style="width:112px" aria-label="Horário inicial"><span style="color:var(--muted);font-size:12px">até</span><input type="time" class="inp ptbr-h" id="ga-hf" style="width:112px" aria-label="Horário final">
             <span class="vertodos" onclick="gaPeriodo('hoje')">Hoje</span><span class="vertodos" onclick="gaPeriodo('7')">7 dias</span><span class="vertodos" onclick="gaPeriodo('mes')">Mês</span><span class="vertodos" onclick="gaCarregar()" title="Atualizar">↻</span><button class="btn sec sm" id="ga-xls-bt" style="margin-left:auto" onclick="gaExcel('')" title="Vendas dos garçons no período, com itens, valor, data e hora. Com um grupo escolhido, sai só o grupo.">⬇ Excel das vendas</button>
           </div>
           <div class="tb-wrap"><table class="tb" id="ga-tabela">
@@ -13772,6 +13772,28 @@ function cfSeqGrava(id){
 <script src="espaco.js"></script>
 <script>/* câmera no cadastro do cardápio (mesmo leitor da Mesa) */
 function cdBiparBarras(){ if(!window.Bipador) return; Bipador.abrir({titulo:"Código de barras do produto", aoLer:function(c){ var i=document.getElementById("cd-barras"); if(i){ i.value=c; i.dispatchEvent(new Event("input",{bubbles:true})); } return true; }}); }
+</script>
+<script>
+/* (524) campos de HORA em 24 horas, sem AM/PM (o seletor do navegador segue o idioma do computador). class="ptbr-h": o campo vira texto com máscara HH:MM.
+   Digitou só a hora (8 ou 20), vira 08:00 / 20:00 ao sair do campo. .value continua "HH:MM" (ou vazio se estiver incompleto/inválido). */
+(function(){
+  var nat=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value');
+  function p2(n){ return ('0'+n).slice(-2); }
+  function norm(s){ var d=String(s).replace(/\D/g,'').slice(0,4), h, m, c=/^(\d{1,2}):(\d{1,2})$/.exec(String(s).trim());
+    if(c){ h=+c[1]; m=+c[2]; return h<24&&m<60?p2(h)+':'+p2(m):''; }
+    if(!d) return ''; if(d.length<=2){ h=+d; m=0; } else if(d.length===3){ h=+d.slice(0,1); m=+d.slice(1); } else { h=+d.slice(0,2); m=+d.slice(2); }
+    return h<24&&m<60?p2(h)+':'+p2(m):''; }
+  function liga(el){
+    if(el.__h) return; el.__h=1; var ini=el.value;
+    el.type='text'; el.setAttribute('inputmode','numeric'); el.setAttribute('autocomplete','off'); el.maxLength=5; el.placeholder='hh:mm';
+    Object.defineProperty(el,'value',{configurable:true,get:function(){ return norm(nat.get.call(el)); },set:function(v){ var m=/^(\d{1,2}):(\d{2})/.exec(String(v==null?'':v)); nat.set.call(el,m?p2(+m[1])+':'+m[2]:''); }});
+    el.addEventListener('input',function(){ var s=nat.get.call(el), d=s.replace(/\D/g,'').slice(0,4), m=d.length>2?d.slice(0,2)+':'+d.slice(2):d; if(m!==s) nat.set.call(el,m); });
+    el.addEventListener('blur',function(){ var s=nat.get.call(el), n=norm(s); if(n) nat.set.call(el,n); el.style.outline=(s&&!n)?'2px solid #d33':''; });
+    if(ini) el.value=ini;
+  }
+  function todos(){ var l=document.querySelectorAll('input.ptbr-h'), i; for(i=0;i<l.length;i++) liga(l[i]); }
+  todos(); document.addEventListener('DOMContentLoaded',todos);
+})();
 </script>
 </body>
 </html>
