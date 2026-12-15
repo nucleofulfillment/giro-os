@@ -9678,7 +9678,8 @@ function clForm(s,novo){
 function clNovo(){ el('sh-cli').querySelector('h3').textContent='Novo cliente'; el('cl-corpo').innerHTML=clForm({},true); abrir('sh-cli'); clSugere(); }
 /* cadastro novo já vem com o número seguinte ao maior em uso; dá para trocar. Salvar com um número existente gravaria por cima, por isso a lista é lida de novo */
 var CL_SUG='';
-function clProximo(l){ var m=0; l.forEach(function(s){ var j=String(s.joia); if(/^\d{1,11}$/.test(j)) m=Math.max(m,Number(j)); }); return String(m+1); }
+/* (ATEND-147) loja sem clientes começa em 00001 (5 dígitos); onde já há número com zeros à esquerda, segue o mesmo tamanho; onde os números são simples (1, 2, 3), continua simples */
+function clProximo(l){ var m=0, z=!l.length, w=5; l.forEach(function(s){ var j=String(s.joia); if(/^\d{1,11}$/.test(j)){ m=Math.max(m,Number(j)); if(j.length>1&&j.charAt(0)==='0'){ z=true; w=Math.max(w,j.length); } } }); var n=String(m+1); return z?('0000000000000'+n).slice(-Math.max(w,n.length)):n; }
 function clLista(){ return clApi('/painel/atend-socios').then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui conferir os números'); return d.socios||[]; }); }
 function clSugere(){
   var c=el('cl-j'); CL_SUG=''; if(!c) return;
@@ -9860,6 +9861,7 @@ function clLerPlanilha(inp){
 }
 function clImportar(){
   var bt=el('cl-imp-go'); bt.disabled=true; bt.textContent='Importando…'; var res=el('cl-imp-res'), novos=0, atu=0, errs=[], te=0, pos=0, lote=500, ends=0, so=el('cl-imp-so')&&el('cl-imp-so').checked?1:0;
+  var baseI=CL.lista.concat(CL_IMP.filter(function(x){ return x.joia; })); CL_IMP.forEach(function(x){ if(!x.joia&&x.nome){ x.joia=clProximo(baseI); baseI.push({joia:x.joia}); } });   /* (ATEND-147) linha sem número recebe o próximo */
   function prox(){
     if(pos>=CL_IMP.length){ var h='<div style="background:#e8f7ee;color:#14753A;border-radius:10px;padding:10px 12px;font-weight:700;margin-bottom:10px">✔ '+novos+' novo'+(novos===1?'':'s')+' · '+atu+' atualizado'+(atu===1?'':'s')+(ends?' · '+ends+' receber'+(ends===1?'u':'am')+' endereço':'')+'</div>';
       if(te) h+='<div style="color:var(--red);font-size:13px"><b>'+te+' linha'+(te>1?'s':'')+' não entrou'+(te>1?'ram':'')+':</b><br>'+errs.map(function(e){ return 'Linha '+(e.linha+1)+': '+esc(e.motivo); }).join('<br>')+(te>errs.length?'<br>…':'')+'</div>';
