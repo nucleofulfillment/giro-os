@@ -1224,6 +1224,7 @@ html.loja-p .cd-dest{display:none!important}
           <h3><span class="lft">Vendas por garçom</span></h3>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
             <input type="date" class="inp" id="ga-ini" onchange="gaDatas()" style="width:150px"><span style="color:var(--muted);font-size:12px">até</span><input type="date" class="inp" id="ga-fim" onchange="gaDatas()" style="width:150px">
+            <span style="color:var(--muted);font-size:12px;margin-left:6px" title="Só vale para o Excel das vendas. Deixe em branco para o dia inteiro. Para evento de madrugada, use o dia de início, o dia de fim e os horários (ex.: 20:00 até 06:00).">Horário (Excel):</span><input type="time" class="inp" id="ga-hi" style="width:112px" aria-label="Horário inicial"><span style="color:var(--muted);font-size:12px">até</span><input type="time" class="inp" id="ga-hf" style="width:112px" aria-label="Horário final">
             <span class="vertodos" onclick="gaPeriodo('hoje')">Hoje</span><span class="vertodos" onclick="gaPeriodo('7')">7 dias</span><span class="vertodos" onclick="gaPeriodo('mes')">Mês</span><span class="vertodos" onclick="gaCarregar()" title="Atualizar">↻</span><button class="btn sec sm" id="ga-xls-bt" style="margin-left:auto" onclick="gaExcel('')" title="Vendas dos garçons no período, com itens, valor, data e hora. Com um grupo escolhido, sai só o grupo.">⬇ Excel das vendas</button>
           </div>
           <div class="tb-wrap"><table class="tb" id="ga-tabela">
@@ -9950,18 +9951,20 @@ function gaXlsItem(l){ var d=[], n=(l.sab||[]).length; if(l.tam) d.push(l.tam); 
 function gaExcel(uid){
   if(typeof XLSX==='undefined'){ aviso('O gerador de Excel não carregou. Confira a internet e recarregue a página.'); return; }
   var ini=GA.ini, fim=GA.fim; if(!ini||!fim){ aviso('Escolha o período primeiro.'); return; }
+  var hi=(el('ga-hi')&&el('ga-hi').value)||'', hf=(el('ga-hf')&&el('ga-hf').value)||'', qh=(hi?'&hi='+hi:'')+(hf?'&hf='+hf:'');   /* (523) horário opcional: do dia inicial a partir de hi até hf do dia final */
+  if(ini===fim&&hi&&hf&&hf<hi){ aviso('O horário final fica antes do inicial. Para evento de madrugada, escolha o dia seguinte em até.'); return; }
   if((Date.parse(fim)-Date.parse(ini))/86400000>61){ aviso('Para o Excel, escolha no máximo 62 dias.'); return; }
   var g=uid?gaG(uid):null;
   /* grupo escolhido nos botões (ex.: Salão de Festas): o Excel de todos sai só com os garçons dele, inclusive os que já foram excluídos (o id continua no grupo) */
   var grp=!uid&&GA.sel?(GA.grupos||[]).filter(function(x){ return x.id===GA.sel; })[0]:null;
   if(grp) g={nome:grp.nome};
   aviso('Gerando o Excel'+(grp?' do grupo '+esc(grp.nome):'')+'…');
-  var busca=function(u){ return mzApi('/painel/atend-vendas?ini='+ini+'&fim='+fim+(u?'&uid='+encodeURIComponent(u):'')).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui buscar as vendas.'); return d; }); };
+  var busca=function(u){ return mzApi('/painel/atend-vendas?ini='+ini+'&fim='+fim+qh+(u?'&uid='+encodeURIComponent(u):'')).then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui buscar as vendas.'); return d; }); };
   /* (Worker 501) grupo: uma busca só, já com os pedidos de conta ainda aberta (garçom que só lança deixa a conta para o caixa fechar) */
-  var tudo=grp?mzApi('/painel/atend-vendas?ini='+ini+'&fim='+fim+'&grupo='+encodeURIComponent(grp.id)+'&abertos=1').then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui buscar as vendas.'); return d; }):busca(uid);
+  var tudo=grp?mzApi('/painel/atend-vendas?ini='+ini+'&fim='+fim+qh+'&grupo='+encodeURIComponent(grp.id)+'&abertos=1').then(function(d){ if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não consegui buscar as vendas.'); return d; }):busca(uid);
   tudo.then(function(d){
     var vs=(d.vendas||[]).slice().sort(function(a,b){ return a.criado-b.criado||a.num-b.num; });   /* do pedido mais antigo para o mais novo; por garçom, use o filtro da coluna ou a aba Resumo */
-    if(!vs.length){ aviso('Nenhuma venda '+(g?(grp?'do grupo ':'de ')+esc(g.nome)+' ':'')+'nesse período.'); return; }
+    if(!vs.length){ aviso('Nenhuma venda '+(g?(grp?'do grupo ':'de ')+esc(g.nome)+' ':'')+'nesse período'+(hi||hf?' e horário':'')+'.'); return; }
     var dt=function(ms){ var x=new Date(ms); return x.toLocaleDateString('pt-BR'); }, hr=function(ms){ var x=new Date(ms); return x.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); };
     var sit=function(v){ return v.status==='novo'?'Em aberto':v.status==='estornado'?'Estornado':v.status==='marcado'?'Fiado (não pago)':'Pago'; };
     var ped=function(v){ return v.num+(v.sub>1?'-'+v.sub:''); };
@@ -9987,7 +9990,7 @@ function gaExcel(uid){
     var wb=XLSX.utils.book_new();
     var opL=function(m){ return Object.keys(m).map(function(k){ return [k,m[k].q,m[k].v]; }).sort(function(a,b){ return b[2]-a[2]||(a[0]<b[0]?-1:1); }); }, opSum=function(ls,i){ return r2(ls.reduce(function(n,x){ return n+x[i]; },0)); };
     var lV=opL(opV), lE=opL(opE), brD=function(s){ return s.split('-').reverse().join('/'); };
-    var opA=[['Resumo da operação'+(g?' · '+g.nome:'')],['Período',ini===fim?brD(ini):brD(ini)+' a '+brD(fim)],[],['Pedidos vendidos',opT.n],['Total vendido','',opT.tot],['Pedidos estornados',opT.en],['Total estornado (fora da soma)','',opT.et],[],['VENDAS POR ITEM'],['Item','Quantidade','Valor total']].concat(lV).concat([['Total',opSum(lV,1),opSum(lV,2)]]);
+    var opA=[['Resumo da operação'+(g?' · '+g.nome:'')],['Período',(ini===fim&&!hi&&!hf?brD(ini):brD(ini)+(hi?' '+hi:'')+' a '+brD(fim)+(hf?' '+hf:''))],[],['Pedidos vendidos',opT.n],['Total vendido','',opT.tot],['Pedidos estornados',opT.en],['Total estornado (fora da soma)','',opT.et],[],['VENDAS POR ITEM'],['Item','Quantidade','Valor total']].concat(lV).concat([['Total',opSum(lV,1),opSum(lV,2)]]);
     if(lE.length) opA=opA.concat([[],['PEDIDOS ESTORNADOS (não entram na soma acima)'],['Item','Quantidade','Valor total']]).concat(lE).concat([['Total estornado',opSum(lE,1),opSum(lE,2)]]);
     var wsO=XLSX.utils.aoa_to_sheet(opA); wsO['!cols']=[{wch:46},{wch:12},{wch:16}]; for(var rO=0;rO<opA.length;rO++){ var cO=wsO[XLSX.utils.encode_cell({r:rO,c:2})]; if(cO&&typeof cO.v==='number') cO.z='"R$" #,##0.00'; }
     XLSX.utils.book_append_sheet(wb,wsO,'Resumo');
@@ -9996,7 +9999,7 @@ function gaExcel(uid){
     var colsR=['Garçom','Pedidos','Consumo','Taxa do garçom','Total'].concat(fms).concat(['Estornado']), mR=[]; for(var q=2;q<colsR.length;q++) mR.push(q);
     XLSX.utils.book_append_sheet(wb,aba(colsR,resL,mR,colsR.map(function(c,i){ return i===0?20:14; })),'Por garçom');
     var nm=(g?g.nome:'garcons').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-    XLSX.writeFile(wb,'vendas-'+nm+'-'+ini+(fim!==ini?'_a_'+fim:'')+'.xlsx');
+    XLSX.writeFile(wb,'vendas-'+nm+'-'+ini+(hi?'-'+hi.replace(':','h'):'')+(fim!==ini?'_a_'+fim:'')+(hf?'-'+hf.replace(':','h'):'')+'.xlsx');
     aviso('Excel baixado: '+peds.length+(peds.length===1?' pedido':' pedidos')+(d.mais?' (limite de '+(grp?'5.000':'1.500')+' pedidos: escolha um período menor para ver tudo)':''));
   }).catch(function(e){ aviso(esc(e.message||'Não consegui gerar o Excel.')); });
 }
