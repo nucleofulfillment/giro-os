@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 17;   /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 18;  /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -236,10 +236,13 @@ function etiqueta(p, cfg) {
   const ehCmd = String(p.mg || '') === 'COMANDA' && p.modo !== 'balcao';
   const mesaEnt = ehCmd ? ((/Entregar na mesa ([A-Z0-9]+)/.exec(String(p.obs || '')) || [])[1] || '') : '';
   if (mesaEnt) {
+    /* (v18) invertido: a COMANDA vem pequena no alto e a MESA de entrega é o número grande no bloco preto */
     const rot = 'ENTREGAR NA MESA  ';
-    b.align(1).bold(true).size(1, 2);
-    if (rot.length + mesaEnt.length * 4 <= COLS) b.txt(rot).size(4, 4).txt(mesaEnt).size(1, 1).bold(false).raw(10);
-    else b.ln(rot.trim()).size(4, 4).ln(mesaEnt).size(1, 1).bold(false);
+    b.align(1).bold(true);
+    if (String(p.mesa || '')) b.size(2, 2).ln('COMANDA ' + String(p.mesa));
+    b.size(1, 2);
+    if (rot.length + (mesaEnt.length + 2) * 4 <= COLS) b.txt(rot).inv(true).size(4, 4).txt(' ' + mesaEnt + ' ').inv(false).size(1, 1).bold(false).raw(10);
+    else b.ln(rot.trim()).inv(true).size(4, 4).ln(' ' + mesaEnt + ' ').inv(false).size(1, 1).bold(false);
     b.align(0).ln('='.repeat(COLS));
   }
   /* QR do WhatsApp do cliente no ALTO da comanda, longe do QR do pedido (rodapé), para a maquininha não ler o código errado.
@@ -264,6 +267,8 @@ function etiqueta(p, cfg) {
     else b.inv(true).bold(true).size(4, 4).ln(' ' + nAp + ' ').inv(false).size(1, 2).ln(tAp).size(1, 1).bold(false);
     if (p.apNome) { b.bold(true).size(2, 2); quebra(String(p.apNome).toUpperCase(), Math.floor(COLS / 2)).forEach(l => b.ln(l)); b.size(1, 1).bold(false); }
     b.align(0);
+  } else if (ehCmd && nMesa && mesaEnt) {
+    /* (v18) a comanda já saiu no alto, pequena: aqui não repete o bloco preto */
   } else if (ehCmd && nMesa && nMesa.length <= 4) {
     /* (v16) a palavra vem à esquerda e o número no bloco preto */
     b.align(1).size(1, 2).bold(true).txt('COMANDA  ').inv(true).size(4, 4).txt(' ' + nMesa + ' ').inv(false).size(1, 1).bold(false).raw(10).align(0);
@@ -284,10 +289,11 @@ function etiqueta(p, cfg) {
   (p.l || []).forEach(l => {
     const m = p.fechamento ? /(?:^| - )(R\$ [\d.,]+)$/.exec(String(l.tam || '')) : null, preco = m ? m[1] : String(l.preco || ''), tam = m ? String(l.tam).slice(0, m.index) : l.tam;
     const pre = l.qty + 'x ', nm = quebra(String(l.nome).toUpperCase(), COLS - pre.length - (preco ? preco.length + 1 : 0)), um = pre + nm[0];
-    b.bold(true).ln(preco ? um + ' '.repeat(Math.max(1, COLS - um.length - preco.length)) + preco : um); nm.slice(1).forEach(x => b.ln(' '.repeat(pre.length) + x)); b.bold(false);
+    /* (v18) item e adicionais em letra mais alta (mesma largura, não muda a quebra de linha); o COPO/observação vem logo abaixo do item, ANTES dos adicionais */
+    b.bold(true).size(1, 2).ln(preco ? um + ' '.repeat(Math.max(1, COLS - um.length - preco.length)) + preco : um); nm.slice(1).forEach(x => b.ln(' '.repeat(pre.length) + x)); b.size(1, 1).bold(false);
+    if (l.obs) { b.bold(true).size(1, 2); quebra('>> ' + String(l.obs).toUpperCase(), COLS - 3).forEach(x => b.ln('   ' + x)); b.size(1, 1).bold(false); }
     const n = (l.sab || []).length, det = [tam].concat((l.sab || []).map(x => (n > 1 ? '1/' + n + ' ' : '') + x), l.borda ? 'Borda: ' + l.borda : '', (l.adds || []).map(a => '+ ' + a)).filter(Boolean).join(', ');
-    if (det) quebra(det, COLS - 3).forEach(x => b.ln('   ' + x));
-    if (l.obs) { b.bold(true); quebra('>> ' + String(l.obs).toUpperCase(), COLS - 3).forEach(x => b.ln('   ' + x)); b.bold(false); }
+    if (det) { b.bold(true).size(1, 2); quebra(det, COLS - 3).forEach(x => b.ln('   ' + x)); b.size(1, 1).bold(false); }
   });
   /* (v9) entrega e retirada num bloco próprio: quem, telefone e endereço, uma informação por linha */
   const e = p.ent;

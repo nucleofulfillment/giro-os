@@ -1002,7 +1002,10 @@ function chamAtendo(){
   api('/painel/atend-chamado-ok',{id:c.id}).then(function(d){ if(!d.ok){ delete CHM.meus[c.id]; toast(d.mensagem||'Não consegui avisar. Tente de novo.'); chamPoll(); return; } toast(d.ja?'Outro garçom já estava atendendo: '+chamNm(c):chamNm(c)+': você está atendendo'); });
 }
 function chamPoll(){
-  if(!TK||CHM.busy||$('app').classList.contains('hide')) return; CHM.busy=1;
+  if(!TK||CHM.busy||$('app').classList.contains('hide')) return;
+  /* (525) opção da loja: o aviso de chamada só aparece para o usuário Garçom (Caixa e balcão ficam sem aviso nem som) */
+  if(D&&D.cfg&&D.cfg.chamado_so_garcom&&D.perfil!=='garcom'){ if(CHM.lista.length){ CHM.lista=[]; chamPinta(); } return; }
+  CHM.busy=1;
   api('/painel/atend-chamados').then(function(d){ CHM.busy=0; if(!d.ok) return; if(d.agora) CHM.dif=d.agora-Date.now(); CHM.lista=(d.chamados||[]).filter(function(c){ return !CHM.meus[c.id]; }); chamPinta(); });
 }
 function chamInicia(){ chamPoll(); if(!CHM.tPoll) CHM.tPoll=setInterval(chamPoll,4000); }
@@ -3230,6 +3233,7 @@ function fcResumo(forma){
     +(sv>0?'<div class="rzt"><span>Serviço do garçom ('+String(srvPct()).replace('.',',')+'%)</span><span>'+brl(sv)+'</span></div>':'')
     +'<div class="rzT"><span>Total</span><b>'+brl(tot)+'</b></div>'
     +(forma==='misto'&&FC.partes?FC.partes.map(function(pt){ var y=FC_FORMAS[pt.f]||['','',''], tr=pt.f==='dinheiro'&&pt.rec>pt.v?' <small style="font-weight:600">(recebeu '+brl(pt.rec)+' · troco '+brl(Math.round((pt.rec-pt.v)*100)/100)+')</small>':''; return '<div class="rzf" style="justify-content:space-between"><span><span style="font-size:20px">'+y[0]+'</span> '+y[1]+tr+'</span><b>'+brl(pt.v)+'</b></div>'; }).join(''):'<div class="rzf"><span style="font-size:22px">'+x[0]+'</span>'+x[1]+'</div>')
+    +(forma==='dinheiro'?trHtml(tot):'')   /* (525) dinheiro: o caixa digita o que o cliente deu e vê o troco */
     +(forma==='cartao_cliente'&&FC.cartaoInfo?ccpLinha(FC.cartaoInfo,tot):'')
     +(FC.copos>0?'<div class="rzs" style="text-align:left;margin-top:8px">Copos: '+FC.copos+'</div>':'')
     +(FC.obs?'<div class="rzs" style="text-align:left;margin-top:8px">Obs.: '+esc(FC.obs)+'</div>':'')
@@ -4326,7 +4330,24 @@ function trocaFaz(para,juntar){
   });
 }
 /* (159) mesmo desenho das opções de pagamento do cliente na mesa: cartão com ícone, claro que dá para tocar */
-function fechaOpc(i,forma,ic,tit,sub){ return '<button type="button" class="pgop" onclick="fechaFazer('+i+',\''+forma+'\')"><span class="ic">'+ic+'</span><span class="n"><b>'+tit+'</b><small>'+sub+'</small></span><span class="ch">›</span></button>'; }
+/* (525) TROCO: Dinheiro pede quanto o cliente deu e mostra o troco antes de confirmar (só mostra; o caixa registra o valor da conta) */
+function trHtml(tot){
+  var ch=[10,20,50,100].map(function(n){ return '<button type="button" class="bt mini s" style="margin:0 6px 6px 0" onclick="trSet('+n+','+tot+')">'+n+'</button>'; }).join('');
+  return '<div style="margin:12px 0 6px"><label class="dsl" for="trRec">Cliente deu R$</label><input class="inp big" id="trRec" inputmode="decimal" autocomplete="off" placeholder="valor recebido (opcional)" oninput="trCalc('+tot+')"><div style="margin-top:8px"><button type="button" class="bt mini s" style="margin:0 6px 6px 0" onclick="trSet('+tot+','+tot+')">Exato</button>'+ch+'</div><div id="trOut" style="font-size:20px;font-weight:800;min-height:30px"></div></div>';
+}
+function trSet(v,tot){ var e=$('trRec'); if(!e) return; e.value=String(v).replace('.',','); trCalc(tot); }
+function trCalc(tot){
+  var e=$('trRec'), o=$('trOut'); if(!e||!o) return; var v=lcNum(e.value);
+  if(!v){ o.innerHTML=''; return; }
+  if(v+0.004<tot) o.innerHTML='<span style="color:var(--er)">Faltam '+brl(Math.round((tot-v)*100)/100)+'</span>';
+  else o.innerHTML='Troco: <span style="color:#16A34A;font-size:30px">'+brl(Math.round((v-tot)*100)/100)+'</span>';
+}
+function fechaDin(i){
+  var c=comAt(i); if(!c) return;
+  folha('Pagamento em dinheiro','<i id="fechaMk" data-k="'+esc(comChave(c))+'"></i><div style="font-size:15px;margin:6px 0 4px">'+esc(comTit(c)||'Conta')+'</div><div style="font-size:15px">Total <b style="font-size:24px;color:var(--pri)">'+brl(c.total)+'</b></div>'+trHtml(c.total)+'<div class="er" id="fcErr"></div>','<button class="bt" style="margin:0 0 8px" onclick="fechaFazer('+i+',\'dinheiro\')">Confirmar pagamento ✓</button><button class="bt s" style="margin:0" onclick="fechaForm('+i+')">Voltar</button>');
+  setTimeout(function(){ var e=$('trRec'); if(e) e.focus(); },200);
+}
+function fechaOpc(i,forma,ic,tit,sub){ return '<button type="button" class="pgop" onclick="'+(forma==='dinheiro'?'fechaDin('+i+')':'fechaFazer('+i+',\''+forma+'\')')+'"><span class="ic">'+ic+'</span><span class="n"><b>'+tit+'</b><small>'+sub+'</small></span><span class="ch">›</span></button>'; }
 function fechaForm(i){
   var c=comAt(i); if(!c) return; if(soCaixa()){ toast(SO_CAIXA_TX); if(i>=0&&!$('detMk')) comDet(i); return; } BD.trava=0; var h='<i id="fechaMk" data-k="'+esc(comChave(c))+'"></i><div style="font-size:15px;margin:6px 0 10px"><b>'+comTit(c)+(c.joia?' '+pill(c.joia):'')+'</b>'+(c.juntas?'<div style="margin:6px 0 2px">'+c.lista.map(function(x,ki){ return '<div style="padding:6px 0;border-bottom:1px solid var(--b2)"><div style="display:flex;justify-content:space-between;font-size:14.5px;font-weight:800"><span>'+(comTit(x)||esc(comRot(x).slice(0,2).join(' ')))+' · '+esc(contaQuem(x))+'</span><span>'+brl(x.total)+'</span></div>'+jtItensHtml(x,ki)+'</div>'; }).join('')+'</div>':c.ident?' · '+esc(c.ident):ehBalM(c.mesa)||ehSMM(c.mesa)?'':' · '+esc(c.nome||''))+(c.servico>0?'<div style="font-size:13.5px;color:var(--mu2);margin-top:6px">Consumo '+brl(Math.round((c.total-c.servico)*100)/100)+' + Serviço do garçom '+brl(c.servico)+'</div>':'<br>')+(c.desc>0?'<div style="font-size:13.5px;font-weight:800;color:#16A34A;margin:2px 0">Desconto − '+brl(c.desc)+' <span style="font-weight:600;color:var(--mu2)">(de '+brl(Math.round((c.total+c.desc)*100)/100)+')</span></div>':'')+'<span id="fcTot" style="font-size:22px;font-weight:800;color:var(--pri)">'+brl(c.total)+'</span></div>'+(dcPode(c)?'<button type="button" class="bt s" style="margin:0 0 10px" onclick="dcAbrir('+i+')">🏷️ '+(c.desc>0?'Mudar ou tirar o desconto':'Dar desconto ou mudar o valor')+'</button>':'')+(nfaPode()?'<label style="display:flex;align-items:center;font-weight:800;font-size:15px;margin:0 0 10px;padding:12px;border:1px solid var(--b2);border-radius:12px"><input type="checkbox" id="fcNf" style="width:22px;height:22px;margin:0 10px 0 0" '+(FNF===comChave(c)?'checked':'')+' onchange="FNF=this.checked?comChave(comAt('+i+')):\'\';$(\'fcDocB\').style.display=this.checked?\'block\':\'none\';if(this.checked)$(\'fcDoc\').focus()">🧾 Emitir nota fiscal desta conta</label><div id="fcDocB" style="display:'+(FNF===comChave(c)?'block':'none')+';margin:-2px 0 10px"><label class="dsl" for="fcDoc">CPF ou CNPJ na nota (opcional)</label><input class="inp" id="fcDoc" inputmode="numeric" maxlength="18" autocomplete="off" placeholder="Em branco: sem documento" value="'+esc(FDOC)+'" oninput="FDOC=this.value"></div>':'')+'<div class="sec">Forma de pagamento</div>';
   ((D.cfg.cartao_tipo&&D.cfg.dividir)?[['credito','Crédito','💳'],['debito','Débito','💳']]:[['cartao','Cartão','💳']]).concat([['pix','Pix','▦'],['dinheiro','Dinheiro','💵']]).forEach(function(f){ h+=fechaOpc(i,f[0],f[2],f[1],'Pagou agora'); });   /* (250) crédito e débito separados também aqui (exige Worker 250) */

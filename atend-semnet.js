@@ -53,7 +53,10 @@ function fila(){ try{ return JSON.parse(localStorage.getItem(chave())||'[]')||[]
 function grava(l){ try{ localStorage.setItem(chave(),JSON.stringify(l)); return true; }catch(e){ return false; } }
 function muda(env,fn){ var l=fila(); for(var i=0;i<l.length;i++) if(l[i].env===env){ if(fn(l[i])===false) l.splice(i,1); break; } grava(l); pinta(); }
 function numero(){ var d=new Date().toLocaleDateString('pt-BR'), x={}; try{ x=JSON.parse(localStorage.getItem('at_sn_num')||'{}')||{}; }catch(e){} if(x.d!==d) x={d:d,n:0}; x.n++; try{ localStorage.setItem('at_sn_num',JSON.stringify(x)); }catch(e){} return 'L'+x.n; }
-/* (524) \ return navigator.onLine===false||SN.falhas>=2; }
+function semRede(){ return navigator.onLine===false||SN.falhas>=2; }
+/* (524) "Esconder este aviso": neste computador o pedido já sai pela fila do servidor (a impressora funciona), só o navegador não enxerga o programa daqui. Vale só neste aparelho. */
+function calado(){ try{ return localStorage.getItem('at_sn_calar')==='1'; }catch(e){ return false; } }
+window.semNetCalar=function(){ try{ localStorage.setItem('at_sn_calar','1'); }catch(e){} fecha(); toast('Aviso escondido neste computador'); pinta(); };
 
 /* chamada com prazo: com o roteador ligado e a internet fora, o navegador pode esperar minutos */
 function comPrazo(rota,corpo,ms){
@@ -163,7 +166,7 @@ function sinc(){
 /* ── faixa no topo e lista dos guardados ── */
 function pinta(){
   var app=$('app'); if(!app||!CLI) return;
-  var b=$('snBar'), l=fila(), ruim=l.filter(function(x){ return x.erro; }).length, fora=semRede(), semProg=!calado()&&(SN.prog===false||(SN.prog&&(SN.prog.loja!==CLI||!SN.prog.pronto)));
+  var b=$('snBar'), l=fila(), ruim=l.filter(function(x){ return x.erro; }).length, fora=semRede(), semProg=SN.prog===false?!calado():!!(SN.prog&&(SN.prog.loja!==CLI||!SN.prog.pronto));
   var t='', cor='';
   if(ruim){ t='⚠️ '+ruim+(ruim===1?' pedido guardado precisa':' pedidos guardados precisam')+' de atenção. Toque aqui.'; cor='#B91C1C'; }
   else if(fora){ t='📴 Sem internet · '+(l.length?l.length+(l.length===1?' pedido guardado':' pedidos guardados'):(D&&D.cfg&&D.cfg.semnet?'pode lançar pedidos: eles saem na impressora daqui':'aguardando a conexão')); cor='#9A3412'; }
