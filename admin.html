@@ -1706,9 +1706,10 @@ function ppDesenha(l,hook){
     +'<div class="acoes" style="justify-content:flex-start"><button class="btn" id="pp-cb" onclick="ppCardapio()">Escolher produtos</button><button class="btn" id="pp-vb" onclick="ppVendas()">Ver vendas de hoje</button></div><div id="pp-card"></div><div id="pp-vend"></div>';
   ppLista();
 }
+function modOpts(v){ return [['livre','Livre (todos os módulos)'],['caixa','Caixa / Atendimento'],['garcom','Garçom / mesa'],['autoatendimento','Autoatendimento (comandas)'],['totem','Totem de toque']].map(function(o){ return '<option value="'+o[0]+'"'+((v||'livre')===o[0]?' selected':'')+'>'+o[1]+'</option>'; }).join(''); }
 function ppLista(){
   var d=el('pp-terms'); if(!d) return;
-  d.innerHTML='<label>Maquininhas desta loja</label>'+(PP_TERMS.length?PP_TERMS.map(function(t,i){ return '<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1">'+esc(t.nome||'Maquininha')+' <span class="sub2">nº '+esc(t.id)+'</span></span><select style="width:auto" onchange="PP_TERMS['+i+'].tipo=this.value"><option value="maquininha">Balcão</option><option value="totem"'+(t.tipo==='totem'?' selected':'')+'>Totem</option></select><button class="btn peq" onclick="PP_TERMS.splice('+i+',1);ppLista()">Remover</button></div>'; }).join(''):'<div class="sub2">Nenhuma. Cole o token, salve e clique em Buscar maquininhas.</div>');
+  d.innerHTML='<label>Maquininhas desta loja</label>'+(PP_TERMS.length?PP_TERMS.map(function(t,i){ return '<div style="display:flex;gap:8px;align-items:center;margin:4px 0"><span style="flex:1">'+esc(t.nome||'Maquininha')+' <span class="sub2">nº '+esc(t.id)+'</span></span><select style="width:auto" title="Módulo que usa esta maquininha" onchange="PP_TERMS['+i+'].modalidade=this.value">'+modOpts(t.modalidade)+'</select><select style="width:auto" onchange="PP_TERMS['+i+'].tipo=this.value"><option value="maquininha">Balcão</option><option value="totem"'+(t.tipo==='totem'?' selected':'')+'>Totem</option></select><button class="btn peq" onclick="PP_TERMS.splice('+i+',1);ppLista()">Remover</button></div>'; }).join(''):'<div class="sub2">Nenhuma. Cole o token, salve e clique em Buscar maquininhas.</div>');
   var s=el('pp-tt'); if(s) s.innerHTML=PP_TERMS.map(function(t){ return '<option value="'+esc(t.id)+'">'+esc(t.nome||t.id)+'</option>'; }).join('');
 }
 function ppSalva(depois){
@@ -1727,7 +1728,7 @@ function ppBusca(){
       if(!d.ok){ toast(d.mensagem||'Não consegui buscar.',true); return; }
       var novas=0;
       (d.dispositivos||[]).forEach(function(x){ if(!PP_TERMS.some(function(t){ return String(t.id)===x.id; })){ PP_TERMS.push({id:x.id,nome:x.nome||x.codigo,tipo:/totem/i.test(x.nome)?'totem':'maquininha'}); novas++; } });
-      ppLista(); toast((d.dispositivos||[]).length?(novas+' maquininha(s) nova(s). Escolha Balcão ou Totem e clique em Salvar.'):'O PinPDV não devolveu nenhuma maquininha para este token.');
+      ppLista(); toast((d.dispositivos||[]).length?(novas+' maquininha(s) nova(s). Escolha o módulo de cada uma (Caixa, Garçom, Autoatendimento, Totem) e clique em Salvar.'):'O PinPDV não devolveu nenhuma maquininha para este token.');
     }).catch(function(){ toast('Erro de conexão.',true); });
   });
 }
@@ -1842,9 +1843,9 @@ function abrirPayer(){
 function pyCarrega(){
   var cli=el('py-cli').value, b=el('py-loja'); if(!cli){ b.innerHTML=''; return; }
   chamar('GET','/admin/payer/loja?cli='+encodeURIComponent(cli)).then(function(d){
-    var l=d.loja||{}, tm=(l.terminais||[]).map(function(t){ return t.id+' ; '+(t.nome||'')+' ; '+(t.tipo||'maquininha'); }).join('\n');
+    var l=d.loja||{}, tm=(l.terminais||[]).map(function(t){ return t.id+' ; '+(t.nome||'')+' ; '+(t.tipo||'maquininha')+' ; '+(t.modalidade||'livre'); }).join('\n');
     b.innerHTML='<label>companyId</label><input id="py-co" value="'+esc(l.companyId||'')+'"><label>storeId</label><input id="py-st" value="'+esc(l.storeId||'')+'"><label>automationName</label><input id="py-au" value="'+esc(l.automationName||'')+'">'
-      +'<label>Terminais (um por linha: terminalId ; nome ; maquininha ou totem)</label><textarea id="py-tm" rows="4" placeholder="T001 ; Gertec balcão ; maquininha">'+esc(tm)+'</textarea>'
+      +'<label>Terminais (um por linha: terminalId ; nome ; maquininha ou totem ; módulo: livre, caixa, garcom, autoatendimento ou totem)</label><textarea id="py-tm" rows="4" placeholder="T001 ; Gertec balcão ; maquininha">'+esc(tm)+'</textarea>'
       +'<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="py-at"'+(l.ativo?' checked':'')+' style="width:auto"> Payer ligada nesta loja (aparece o botão Cobrar na maquininha)</label>'
       +'<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="py-sm"'+(l.simulado?' checked':'')+' style="width:auto"> <span><b>Modo simulação</b> (sem maquininha e sem a Payer): a cobrança aprova sozinha em 3 segundos e o cupom aparece na tela. Valor terminado em ,99 é recusado de propósito. Serve para demonstrar o totem e o garçom.</span></label>'
       +'<div class="acoes" style="justify-content:flex-start"><button class="btn pri" onclick="pySalva()">Salvar loja</button></div>'
@@ -1854,7 +1855,7 @@ function pyCarrega(){
   }).catch(function(){ b.textContent='Erro de conexão.'; });
 }
 function pySalva(){
-  var ts=el('py-tm').value.split('\n').map(function(s){ var p=s.split(';').map(function(x){ return x.trim(); }); return p[0]?{id:p[0],nome:p[1]||'',tipo:/totem/i.test(p[2]||'')?'totem':'maquininha'}:null; }).filter(Boolean);
+  var ts=el('py-tm').value.split('\n').map(function(s){ var p=s.split(';').map(function(x){ return x.trim(); }); return p[0]?{id:p[0],nome:p[1]||'',tipo:/totem/i.test(p[2]||'')?'totem':'maquininha',modalidade:/^(caixa|garcom|autoatendimento|totem)$/.test(p[3]||'')?p[3]:'livre'}:null; }).filter(Boolean);
   chamar('POST','/admin/payer/loja',{cli:el('py-cli').value,ativo:el('py-at').checked,simulado:el('py-sm').checked,companyId:el('py-co').value.trim(),storeId:el('py-st').value.trim(),automationName:el('py-au').value.trim(),terminais:ts}).then(function(d){
     if(!d.ok){ toast(d.mensagem||'Não salvou.',true); return; }
     toast(d.completa?(el('py-sm').checked?'Loja salva em modo simulação.':'Loja salva e pronta.'):(el('py-at').checked?'Salvo, mas faltam dados para ligar (companyId, storeId, automationName e um terminal).':'Loja salva (desligada).'),el('py-at').checked&&!d.completa);
