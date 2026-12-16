@@ -2957,7 +2957,7 @@ function reciboAqui(p){
   var par=function(a,b){ return '<div style="display:flex;justify-content:space-between;gap:8px"><span>'+esc(a)+'</span><b style="white-space:nowrap">'+esc(b||'')+'</b></div>'; }, traco='<div style="border-top:1px dashed #000;margin:6px 0"></div>';
   var h='<div style="text-align:center;font-weight:700"><div style="font-size:16px">'+esc(p.empresa||'')+'</div><div style="margin:4px 0">'+esc(p.titulo||'RECIBO')+(p.reimp?' · 2ª via':'')+'</div></div><div style="text-align:center">'+new Date(p.criado||Date.now()).toLocaleString('pt-BR')+'</div>'+traco
     +(p.info||[]).map(function(s){ return '<div>'+esc(s)+'</div>'; }).join('')
-    +((p.itens||[]).length?traco+p.itens.map(function(i){ return par(i.t,i.v); }).join(''):'')
+    +((p.itens||[]).length?traco+p.itens.map(function(i,n){ return i.sec?(n?traco:'')+'<div style="text-align:center;font-weight:700">'+esc(i.sec)+'</div>':par(i.t,i.v); }).join(''):'')
     +(p.total?traco+'<div style="font-size:16px">'+par(p.totalRot||'TOTAL',p.total)+'</div>':'')
     +(p.assina!=null?(p.rodape||[]).map(function(s){ return '<div>'+esc(s)+'</div>'; }).join('')+'<div style="text-align:center;margin-top:48px;border-top:1px solid #000;padding-top:3px">Assinatura<br><b>'+esc(p.assina||'')+'</b></div>':'');
   var doc=function(css){ return '<!doctype html><html><head><meta charset="utf-8"><style>'+css+'*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:12.5px;line-height:1.45}</style></head><body>'+h+'</body></html>'; };
@@ -3003,12 +3003,21 @@ function cxfBusca(){
     CXF.r=r; cxfPinta();
   });
 }
+/* (ATEND-167) igual ao comprovante: recebido por forma (as principais sempre, mesmo zeradas) e o marcado separado, em A receber */
+function cxfFormas(r,ln){
+  var F=r.formas||{}, fix=['dinheiro','debito','credito','pix','cartao_cliente'], rec=0;
+  var ks=fix.concat(Object.keys(F).filter(function(f){ return f!=='marcar'&&fix.indexOf(f)<0&&F[f]; }));
+  var li=ks.map(function(f){ rec+=Math.round((F[f]||0)*100); return ln(f==='cartao_cliente'?'Cartão do cliente':(CXF_FP[f]||esc(f)),brl(F[f]||0)); }).join('');
+  return '<div class="vdR"><div class="tt">Recebido no período</div><div class="vv">'+brl(rec/100)+'</div>'+li+'</div>'
+    +'<div class="vdR"><div class="tt">A receber</div>'+ln('Marcado na conta',brl(F.marcar||0))+'</div>'
+    +'<div class="vdR"><div class="tt">Total das vendas</div><div class="vv">'+brl(r.total)+'</div></div>';
+}
 function cxfPinta(){
   var r=CXF.r, ln=function(a,b,c){ return '<div class="ln"'+(c?' style="color:'+c+'"':'')+'><span>'+a+'</span><b>'+b+'</b></div>'; };
   var hh=function(ms){ return new Date(ms).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}); }, ehHoje=CXF.ini===CXF.fim&&CXF.ini===diaBR(0);
   /* (524) cada "Fechar caixa" encerra um grupo; o que entra depois cai num grupo novo. Aqui em cima fica sempre o grupo ABERTO */
   var h=(r.umDia&&r.desdeFecho?'<div style="margin:0 0 10px;padding:10px 12px;border-radius:12px;background:rgba(232,100,32,.12);font-weight:800;font-size:15px">Grupo '+r.grupoAtual+' (aberto) · desde '+hh(r.de)+'<div style="font-weight:600;font-size:12.5px;color:var(--mu2)">O que foi vendido antes do último fechamento está nos grupos fechados, mais abaixo.</div></div>':'')
-    +'<div class="vdR"><div class="tt">Total vendido</div><div class="vv">'+brl(r.total)+'</div>'+Object.keys(r.formas||{}).sort(function(a,b){ return r.formas[b]-r.formas[a]; }).map(function(f){ return ln(CXF_FP[f]||esc(f),brl(r.formas[f])); }).join('')+'</div>';
+    +cxfFormas(r,ln);
   h+='<div class="vdR"><div class="tt">Despesas do caixa</div><div class="vv">'+brl(r.totalDespesas)+'</div>'+(r.despesas.length?r.despesas.map(function(d,i){
     return '<div style="border-top:1px solid rgba(128,128,128,.25);padding:8px 0"><div style="display:flex;justify-content:space-between;gap:8px'+(d.excluida?';text-decoration:line-through;opacity:.6':'')+'"><span>'+d.num+'. '+esc(d.descricao)+(d.recebedor?' <small>('+esc(d.recebedor)+')</small>':'')+'</span><b style="white-space:nowrap">'+brl(d.valor_centavos/100)+'</b></div><div style="font-size:12.5px;color:var(--mu2)">'+new Date(d.criado).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' · '+esc(d.usuario)+(d.excluida?' · excluída por '+esc(d.excl_por):'')+'</div>'
       +(d.excluida?'':'<div style="display:flex;gap:8px;margin-top:6px"><button type="button" class="bt mini s" onclick="despVia('+i+')">Reimprimir</button><button type="button" class="bt mini r" onclick="despExcluir('+i+',this)">Excluir</button></div>')+'</div>';
