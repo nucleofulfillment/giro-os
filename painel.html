@@ -2209,6 +2209,20 @@ function veExtrato(){
   }
   return a;
 }
+/* (532) contas marcadas (pagar depois): aparecem no Fluxo como "A receber" no dia da venda, fora do EXTRATO (não editável) e sem somar em Entradas.
+   Quando a conta é paga, o pedido chega pelo foodImportar como entrada "Vendas" recebida e o a receber sai da lista. */
+var MARC_EXTRATO=[], MARC_T=0;
+function marcCarregar(){
+  if(!REAL||!DD_TOKEN||!DD_USER||(DD_USER.perfil!=='dono'&&DD_USER.perfil!=='gerente')) return;
+  if(Date.now()-MARC_T<15000) return; MARC_T=Date.now();
+  fetch(DELTADIS_API+'/painel/atend-marcados',{headers:{'Authorization':'Bearer '+DD_TOKEN},cache:'no-store'}).then(function(r){ return r.json(); }).then(function(d){
+    if(!d||!d.ok) return;
+    MARC_EXTRATO=(d.pedidos||[]).map(function(x){ return {id:'mk_'+x.id,sistema:true,marcado:true,fdid:x.id,tp:'in',categoria:'Vendas',data:ymdLocal(new Date(Number(x.criado))),vl:Number(x.total)||0,status:'pendente',tt:(Number(x.total)<0?'Crédito do cliente':'Conta marcada')+(x.nome?' · '+x.nome:'')+(x.num?' · pedido #'+x.num+(x.sub?'-'+x.sub:''):'')+(x.faturado?' (faturado)':'')}; });
+    if(MARC_EXTRATO.length&&CATEGORIAS_FC.indexOf('Vendas')<0) CATEGORIAS_FC.push('Vendas');
+    try{ pintarFiltrosFC(); pintarFluxoCaixa(); }catch(e){}
+  }).catch(function(){});
+}
+function marcExtrato(){ if(!MARC_EXTRATO.length) return []; var t={},i; for(i=0;i<EXTRATO.length;i++) if(EXTRATO[i].fdid!=null) t[String(EXTRATO[i].fdid)]=1; return MARC_EXTRATO.filter(function(x){ return !t[String(x.fdid)]; }); }   /* já virou entrada: não repete */
 function fatCarregar(){
   if(!REAL||!DD_TOKEN||!DD_USER||DD_USER.perfil!=='dono') return;
   if(Date.now()-FAT_T<60000) return; FAT_T=Date.now();
@@ -8398,7 +8412,7 @@ function ccExcel(){
   }catch(e){ aviso('Não consegui gerar o Excel.'); }
 }
 function pintarFinanceiro(){
-  fatCarregar(); veFcCarregar();
+  fatCarregar(); veFcCarregar(); marcCarregar();
   try{ ccIniciar(); }catch(e){}
   if(REAL) pintarFinanceiroReal();
   var gmv=0,repasse=0,i;
@@ -8452,7 +8466,7 @@ function salvarNovaCategoria(){
 }
 
 function filtrarEXTRATO(){
-  var lista=[],i,all=EXTRATO.concat(FAT_EXTRATO,veExtrato());
+  var lista=[],i,all=EXTRATO.concat(FAT_EXTRATO,veExtrato(),marcExtrato());
   for(i=0;i<all.length;i++){var e=all[i];
     if(FC_DATA_INI && e.data<FC_DATA_INI) continue;
     if(FC_DATA_FIM && e.data>FC_DATA_FIM) continue;
@@ -8656,18 +8670,20 @@ function verificarPix(id,silencioso){
   }).catch(function(){ if(!silencioso) aviso('Sem conexão com o serviço agora'); });
 }
 function pintarFluxoCaixa(){
-  var lista=filtrarEXTRATO(), entradas=0, saidas=0, aut=0, i;
-  for(i=0;i<lista.length;i++){ if(lista[i].tp==='in') entradas+=lista[i].vl; else { saidas+=lista[i].vl; if(aguardandoAsaas(lista[i])) aut+=lista[i].vl; } }
+  var lista=filtrarEXTRATO(), entradas=0, saidas=0, aut=0, marc=0, nMarc=0, i;
+  for(i=0;i<lista.length;i++){ if(lista[i].marcado){ marc+=lista[i].vl; nMarc++; } else if(lista[i].tp==='in') entradas+=lista[i].vl; else { saidas+=lista[i].vl; if(aguardandoAsaas(lista[i])) aut+=lista[i].vl; } }
   var saldoPeriodo=entradas-saidas;
   var corSaldo = saldoPeriodo<0 ? 'color:var(--red)' : (saldoPeriodo>0 ? 'color:var(--green)' : '');
   el('fc-periodo').innerHTML=
     '<div class="kpi"><div class="lb">Entradas no período</div><div class="vl">'+moeda(entradas)+'</div></div>'+
     '<div class="kpi"><div class="lb cr">Saídas no período</div><div class="vl vr">'+moeda(saidas)+'</div></div>'+
     '<div class="kpi"><div class="lb cb">Aguardando aprovação</div><div class="vl vb">'+moeda(aut)+'</div></div>'+
-    '<div class="kpi"><div class="lb">Saldo no período</div><div class="vl" style="'+corSaldo+'">'+moeda(saldoPeriodo)+'</div></div>';
+    '<div class="kpi"><div class="lb">Saldo no período</div><div class="vl" style="'+corSaldo+'">'+moeda(saldoPeriodo)+'</div></div>'+
+    (nMarc?'<div class="kpi" style="grid-column:1/-1"><div class="lb">A receber (contas marcadas)</div><div class="vl">'+moeda(marc)+'</div><div class="dl">entra no saldo quando o cliente pagar</div></div>':'');
 
   var h='', nSel=0, tSel=0, nSelecionaveis=0;
   for(i=0;i<lista.length;i++){var e=lista[i], ok=fcSelecionavel(e); if(ok) nSelecionaveis++; if(ok && FC_SEL[e.id]){ nSel++; tSel+=Number(e.vl)||0; }
+    if(e.marcado){ h+='<tr><td></td><td>'+dataBR(e.data)+'</td><td><b>'+esc(e.tt)+'</b><br><span class="fc-tag">'+esc(e.categoria)+'</span></td><td style="font-weight:800;color:var(--muted2)">'+moeda(e.vl)+'</td><td><span class="badge b-in">A receber</span></td><td><div class="fc-acoes"><button title="Lançamento automático: vira Recebido quando a conta for paga" style="cursor:default">🔒</button></div></td></tr>'; continue; }
     if(e.sistema){ h+='<tr><td></td><td>'+dataBR(e.data)+'</td><td><b>'+esc(e.tt)+'</b><br><span class="fc-tag">'+esc(e.categoria||'Tecnologia')+'</span></td><td style="font-weight:800;color:var(--red)">- '+moeda(e.vl)+'</td><td>'+badgeStatus(e.status)+'</td><td><div class="fc-acoes">'+(/^v[md]_/.test(e.id)?'<button onclick="fcPagarVeiculo(\''+esc(e.id)+'\')" title="Marcar como pago (pagamento feito por fora)" style="color:var(--green)">✔</button>':'')+'<button title="Lançamento automático do sistema: não pode ser alterado" style="cursor:default">🔒</button>'+(e.link&&e.status!=='pago'?'<a href="'+esc(e.link)+'" target="_blank" rel="noopener" title="Abrir fatura"><button>🔗</button></a>':'')+'</div></td></tr>'; continue; }
     h+='<tr><td>'+(ok?('<input type="checkbox" '+(FC_SEL[e.id]?'checked ':'')+'onchange="fcMarcar('+e.id+',this.checked)">'):'')+'</td><td>'+dataBR(e.data)+'</td>'+
        '<td><b>'+esc(e.tt)+'</b><br><span class="fc-tag">'+esc(e.categoria)+'</span>'+(e.pix?(' <span style="font-size:11px;color:var(--muted)">Pix: '+esc(e.pix)+'</span>'):'')+'</td>'+
