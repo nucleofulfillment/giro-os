@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 18;  /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 19;  /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -403,6 +403,20 @@ function comandaBuffet(p, cfg) {
 
 /* (378) CUPOM DA NFC-e (DANFE NFC-e): os dados vêm prontos do servidor, tirados do XML autorizado. Sai na impressora do setor escolhido pela loja
    (cozinha, bar, caixa ou "fiscal", a impressora própria da nota). O QR Code vai pelo comando próprio da impressora, porque o endereço é comprido demais para a imagem. */
+/* (19) código de barras da chave da NF-e (Code 128 C), desenhado ponto a ponto. Pelo comando da impressora não serve: a chave tem bytes zero,
+   que algumas impressoras entendem como fim do código (barras incompletas e o resto como texto), e o modo imagem escrevia os bytes como letras.
+   277 módulos de 2 pontos = 554 dos 576 pontos da bobina. */
+const BARRAS128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
+function barrasChave(b, k44) {
+  const v = [105].concat(k44.match(/\d\d/g).map(Number)); let soma = 105; for (let i = 1; i < v.length; i++) soma += v[i] * i;
+  v.push(soma % 103, 106);
+  const LARG = COLS * 12, BYTES = LARG / 8, ALT = 80, mod = v.reduce((a, c) => a + (c === 106 ? 13 : 11), 0), lin = new Array(BYTES).fill(0);
+  let x = Math.floor((LARG - mod * 2) / 2);
+  v.forEach(c => BARRAS128[c].split('').forEach((n, i) => { for (let k = 0; k < n * 2; k++, x++) if (i % 2 === 0) lin[x >> 3] |= 0x80 >> (x & 7); }));
+  b.align(0).raw(10, 0x1D, 0x76, 0x30, 0, BYTES & 255, BYTES >> 8, ALT & 255, ALT >> 8);
+  for (let y = 0; y < ALT; y++) b.raw(...lin);
+  return b.raw(10);
+}
 function cupomNfce(p, cfg) {
   const b = new Buf(cfg), tr = '-'.repeat(COLS), par = (a, d) => { a = String(a); d = String(d); return a + ' '.repeat(Math.max(1, COLS - a.length - d.length)) + d; };
   const centro = s => quebra(String(s || ''), COLS).forEach(l => b.ln(l));
@@ -429,7 +443,7 @@ function cupomNfce(p, cfg) {
   b.ln(tr).bold(true).ln(par('FORMA PAGAMENTO', 'VALOR PAGO R$')).bold(false);
   (p.pg || []).forEach(x => b.ln(par(x.f || '', x.v || '')));
   b.ln(par('Troco R$', p.troco || '0,00')).ln(tr);
-  b.align(1).bold(true).ln('Consulte pela Chave de Acesso em:').bold(false); centro(p.url);
+  b.align(1).bold(true).ln('Consulte pela Chave de Acesso em:').bold(false); centro(p.url || (nfe ? 'www.nfe.fazenda.gov.br/portal' : ''));   /* (19) o XML da NF-e não traz o endereço de consulta */
   const ch = String(p.chave || '').replace(/\D/g, '').replace(/(\d{4})(?=\d)/g, '$1 '); if (ch) { b.ln(ch.slice(0, 29).trim()); if (ch.length > 29) b.ln(ch.slice(29).trim()); }
   if (nfe) { const d = p.dest || {}; b.ln(tr).bold(true).ln('DESTINATARIO').bold(false); centro(d.nome); b.ln('CPF/CNPJ ' + (p.cons || '') + (d.ie ? '  IE ' + d.ie : '')); if (d.end) centro(d.end); b.ln(tr); }
   else b.ln(tr).bold(true).ln(p.cons ? 'CONSUMIDOR - CPF/CNPJ ' + p.cons : 'CONSUMIDOR NAO IDENTIFICADO').bold(false);
@@ -446,7 +460,7 @@ function cupomNfce(p, cfg) {
     b.raw(0x1D, 0x28, 0x6B, 3, 0, 0x31, 0x51, 0x30).raw(10);     /* imprime */
   }
   const k44 = String(p.chave || '').replace(/\D/g, '');
-  if (nfe && k44.length === 44) { const pares = k44.match(/\d\d/g).map(Number); b.align(1).raw(10, 0x1D, 0x68, 70, 0x1D, 0x77, 2, 0x1D, 0x48, 0, 0x1D, 0x6B, 73, pares.length + 2, 0x7B, 0x43, ...pares).raw(10); }
+  if (nfe && k44.length === 44) barrasChave(b, k44);
   if (p.info) { b.align(0).ln(tr); quebra(String(p.info), COLS).forEach(l => b.ln(l)); }
   b.align(0).raw(10, 10, 10, 0x1D, 0x56, 66, 3);   /* avança e corta */
   return Buffer.from(b.b);
