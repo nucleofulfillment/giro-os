@@ -29,7 +29,7 @@
   // Abrir na hora: o cardápio e as configurações do painel ficam guardados neste aparelho.
   // Com cópia guardada, o totem abre com ela (sem esperar os 2 a 3 s do servidor) e confere a versão
   // do servidor por trás. Se algo mudou no painel, guarda a nova e recarrega a página assim que o
-  // totem estiver livre (tela de espera, sem a janela do operador aberta). Confere de novo a cada 10 min.
+  // totem estiver livre (tela de espera, sem a janela do operador aberta). Confere de novo a cada 3 min.
   // Preço não tem risco: o pedido é sempre recalculado pelo servidor.
   // ---------------------------------------------------------------------------
   const kConfig = 'live-painel-' + codigo;
@@ -410,9 +410,9 @@
     M.enviarPedido = enviarPedido;
     M.consultarPedido = consultarPedido;
     M.mesa = mesaTablet;
-    // confere o servidor por trás (logo depois de abrir, sem disputar a rede com os scripts) e a cada 10 min
+    // confere o servidor por trás (logo depois de abrir, sem disputar a rede com os scripts) e a cada 3 min
     setTimeout(conferirServidor, 1500);
-    setInterval(conferirServidor, 10 * 60000);
+    setInterval(conferirServidor, 3 * 60000);
     // pega o token do totem quando o cliente começa (vale 11 h); no fechamento sobra só o envio do pedido
     M.prepararEnvio = () => { if (M.cli) tokenTotem(false).catch((e) => console.warn('Token do totem:', e)); };
     window.LIVEFOOD = M;

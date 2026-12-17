@@ -13,7 +13,7 @@
 <title>Cardápio · LiveFood</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-<!-- LIVEFOOD-46 --><meta name="versao" content="LIVEFOOD-46">
+<!-- LIVEFOOD-47 --><meta name="versao" content="LIVEFOOD-47">
 <style>
 :root{--bg:#0b0b0d;--tx:#fff;--mut:rgba(255,255,255,.68);--pri:#FF5A00;--pri2:#FF5A00;--glass:rgba(18,18,22,.62);--line:rgba(255,255,255,.16)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -853,7 +853,7 @@ if(!CLI){ vazio('Bem-vindo ao LiveFood','Escaneie o QR Code da sua mesa ou abra 
     if(d.cfg&&d.cfg.logoTam) document.documentElement.style.setProperty('--logo-h',d.cfg.logoTam+'px');
     if(d.cfg&&d.cfg.logoBranca) document.documentElement.classList.add('lf-lgb');   /* (208) prévia com logo recortada: sai toda branca por cima do vídeo */
     if(primeira){ D=d; CLI=d.cli||CLI; sacLer(); setTimeout(pdVoltou,900); aplicaTema(); navOn('inicio'); temaAplica(); wizPill(); mesaInit(); document.title=(d.empresa||'Cardápio'); $('emp').innerHTML=((d.cfg&&d.cfg.logo)?'<img class="lg" src="'+API+'/food/foto/'+encodeURIComponent(d.cli||CLI)+'/_logo?v='+(d.cfg.v||0)+'" alt="'+esc(d.empresa)+'" onerror="this.outerHTML=\''+esc(d.empresa).replace(/'/g,'')+'\'">':esc(d.empresa))+'<small id="stt"></small>'; pintaStatus(); try{ if(!estaAberto()&&!sessionStorage.getItem('lf_fcm_'+(d.cli||CLI))){ sessionStorage.setItem('lf_fcm_'+(d.cli||CLI),'1'); setTimeout(abreFechado,600); } }catch(e){} manifesto(); iniciar(); clbInit(); catAplica(); try{ previaAviso(d); }catch(ePv){} var rtP=(ROTA.r||Q.get('r')||'').replace(/[^a-f0-9]/g,''); if(rtP) setTimeout(function(){ rpAbre(rtP); },300); }
-    else { novoD=d; if(D&&d.cfg){ D.cfg=d.cfg; temaAplica(); pintaStatus(); } }   /* horário salvo no painel vale sem o cliente recarregar a página */
+    else { novoD=d; if(D&&d.cfg){ D.cfg=d.cfg; temaAplica(); pintaStatus(); } novoAplica(); }   /* horário salvo no painel vale sem o cliente recarregar a página */
   }).catch(function(){ if(primeira) vazio('Sem conexão','Não consegui abrir o cardápio. Tente de novo.'); });
 }
 /* (195) conta de prévia do Marketing: faixa no topo avisando que é uma prévia (cardápio lido) ou uma amostra (exemplo da linha de produtos) */
@@ -901,6 +901,20 @@ function semOfertas(abre){
   if(!tem){ vazio(catNome()+' em breve','Ainda não há ofertas no ar. Volte daqui a pouco.'); return; }
   vazio('Cadastre suas ofertas','Cadastre suas ofertas no painel para exibir aqui. Enquanto isso, '+(catEhCardapio()?'o cardápio já está disponível':catNome()+' já está disponível')+'.'); $('vzB').style.display='block'; if(!catEhCardapio()) $('vzB').textContent='Ver '+catNome();
   if(abre) setTimeout(function(){ try{ abreMenu(); }catch(e){} },300);
+}
+/* (LIVEFOOD-47) produto editado no painel aparece com o cardápio aberto. Antes a novidade só entrava na virada dos vídeos de oferta:
+   loja sem oferta, ou com uma só, ficava com o cardápio antigo até recarregar a página. Espera o cliente parar de mexer e não troca nada com produto, sacola ou busca abertos */
+var NOVO_TQ=0; ['pointerdown','touchmove','wheel','keydown'].forEach(function(e){ document.addEventListener(e,function(){ NOVO_TQ=Date.now(); },{passive:true,capture:true}); });
+function novoSig(d){ return JSON.stringify([d.produtos,d.cats,d.clube]); }
+function novoAplica(){
+  if(!novoD||!D||PREV3D) return;
+  var menu=tqAberto(), aberta=$('sheet').classList.contains('on');
+  if((aberta&&!menu)||TQ.q||Date.now()-NOVO_TQ<5000){ clearTimeout(novoAplica.t); novoAplica.t=setTimeout(novoAplica,5000); return; }
+  var n=novoD, mudou=novoSig(n)!==novoSig(D), ofs=JSON.stringify(n.ofertas)!==JSON.stringify(D.ofertas);
+  if(mudou){ D.produtos=n.produtos; D.cats=n.cats; D.clube=n.clube; }
+  if(ofs&&ordem.length<2){ D=n; novoD=null; ordem=D.ofertas.slice(); if(ordem.length){ $('vazio').style.display='none'; atualizaSom(); segs(); cur=1-cur; tocar(0); } else { vs.forEach(function(x){ x.pause(); }); clearTimeout(IMG.t); semOfertas(false); } }
+  else { if(!ofs) novoD=null; if(mudou&&ordem.length&&ordem[idx]) cartoes(ordem[idx]); else if(mudou&&!ordem.length) semOfertas(false); }
+  if(mudou&&menu){ var l=$('tq-lista'), y=l?l.scrollTop:0; abreMenu(); l=$('tq-lista'); if(l){ l.scrollTop=y; tqRola(); } }
 }
 function iniciar(){
   if(Q.get('prev3d')==='1'){ vs.forEach(function(x){ x.muted=true; x.pause(); }); return; }   /* (180) prévia 3D do salão no painel: sem vídeo e sem som das ofertas */

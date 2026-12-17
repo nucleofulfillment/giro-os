@@ -816,6 +816,28 @@ function atualizaDados(d){
   if(!(COM.mesa||COM.joia||COM.avulso)){ sgAplica(); modo(COM.modo); }
   if(mudouCfg){ try{ abaComNome(); bpBotoes(); balBxPinta(); }catch(e){} }
 }
+/* (ATEND-168) produto, preço ou categoria editado no painel chega nesta tela sem precisar fechar e abrir: confere a cada 3 minutos e quando a tela volta a ser usada.
+   Nunca no meio de um pedido, de uma janela aberta ou de uma busca: nesse caso espera ficar livre */
+var DADOS_T=Date.now(), DADOS_BUSCA=false, VCAT='';
+var DADOS_TQ=0; ['pointerdown','keydown','input','wheel','touchmove'].forEach(function(e){ document.addEventListener(e,function(){ DADOS_TQ=Date.now(); },{passive:true,capture:true}); });
+function dadosLivre(){
+  if(!TK||!D||!D.cli||document.hidden||navigator.onLine===false||Date.now()-DADOS_TQ<5000) return false;
+  if(CART.length||COM.mesa||COM.joia||COM.avulso||COM.deliv||$('sh').style.display==='flex'||$('rz')||$('pyz')||document.querySelector('.bpd')) return false;
+  var a=document.activeElement; return !$('bProd').value&&!$('iMesa').value&&!$('iJoia').value&&!(a&&/^(INPUT|TEXTAREA)$/.test(a.tagName)&&a.value);
+}
+function dadosConfere(min){
+  if(DADOS_BUSCA||Date.now()-DADOS_T<min||!dadosLivre()) return;
+  DADOS_BUSCA=true; var tk=TK;
+  api('/painel/atend-dados').then(function(d){
+    DADOS_BUSCA=false; DADOS_T=Date.now();
+    if(!d||!d.ok||!Array.isArray(d.prods)||tk!==TK) return;
+    dadosGuarda(d); if(!dadosLivre()){ DADOS_T=0; return; }
+    atualizaDados(d);
+    if(VCAT&&!$('p-prods').classList.contains('hide')){ var y=window.scrollY; verCat(VCAT); window.scrollTo(0,y); }
+  });
+}
+setInterval(function(){ dadosConfere(180000); },15000);
+document.addEventListener('visibilitychange',function(){ if(!document.hidden) dadosConfere(30000); });
 function montaApp(d){
     carregaAbertas();
     D=d; try{ (D.prods||[]).sort(function(a,b){ return String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR',{sensitivity:'base',numeric:true}); }); }catch(e){} CLI=d.cli; try{ window.GiroMarca&&GiroMarca.set(CLI); }catch(e){} GEST=!!d.gestor; try{ setTimeout(nfaVe,0); }catch(e){} try{ setTimeout(garBarra,0); }catch(e){} CLIS=(d.clientes&&d.clientes.length<5000)?d.clientes:null; tema(d.cor);
@@ -2291,7 +2313,7 @@ function addRapido(id,d){
 }
 function verCats(){ $('p-ident').classList.add('hide'); $('p-prods').classList.add('hide'); $('p-cats').classList.remove('hide'); cartBar(); window.scrollTo(0,0); }
 function menorPreco(p){ var t=(p.tamanhos||[]).map(function(x){ return x.preco; }).filter(function(x){ return x>0; }); return t.length?{v:Math.min.apply(null,t),de:t.length>1}:{v:p.preco||0,de:false}; }
-function verCat(id){
+function verCat(id){ VCAT=id;
   var g=grupos().filter(function(x){ return x.id===id; })[0]; if(!g) return; CATSEL=id;
   if(g.ps.length===1&&(g.ps[0].sabores||[]).length){ itemSheet(g.ps[0].id); return; }
   $('tCat').textContent=g.nome; var h='';
