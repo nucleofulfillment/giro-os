@@ -13,7 +13,7 @@
 <title>Cardápio · LiveFood</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
-<!-- LIVEFOOD-47 --><meta name="versao" content="LIVEFOOD-47">
+<!-- LIVEFOOD-48 --><meta name="versao" content="LIVEFOOD-48">
 <style>
 :root{--bg:#0b0b0d;--tx:#fff;--mut:rgba(255,255,255,.68);--pri:#FF5A00;--pri2:#FF5A00;--glass:rgba(18,18,22,.62);--line:rgba(255,255,255,.16)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -850,6 +850,8 @@ if(!CLI){ vazio('Bem-vindo ao LiveFood','Escaneie o QR Code da sua mesa ou abra 
     if(!d||!d.ok){ if(primeira) vazio('Cardápio não encontrado',(d&&d.mensagem)||'Confira o link.'); return; }
     /* (316) produto marcado "fora do delivery" só aparece com mesa (QR da mesa); entrega, retirada e WhatsApp não mostram */
     if(!MESA&&d.produtos){ Object.keys(d.produtos).forEach(function(k){ if(d.produtos[k]&&d.produtos[k].nodel) delete d.produtos[k]; }); }
+    /* (LIVEFOOD-48) Cardápio personalizado: com a opção da loja ligada, o cliente vê só os produtos marcados. Sem nenhum marcado, vê tudo (o cardápio nunca fica vazio por engano) */
+    if(d.cfg&&d.cfg.cardPers&&d.produtos){ var kp=Object.keys(d.produtos); if(kp.some(function(k){ return d.produtos[k]&&d.produtos[k].pers; })) kp.forEach(function(k){ if(!d.produtos[k].pers) delete d.produtos[k]; }); }
     if(d.cfg&&d.cfg.logoTam) document.documentElement.style.setProperty('--logo-h',d.cfg.logoTam+'px');
     if(d.cfg&&d.cfg.logoBranca) document.documentElement.classList.add('lf-lgb');   /* (208) prévia com logo recortada: sai toda branca por cima do vídeo */
     if(primeira){ D=d; CLI=d.cli||CLI; sacLer(); setTimeout(pdVoltou,900); aplicaTema(); navOn('inicio'); temaAplica(); wizPill(); mesaInit(); document.title=(d.empresa||'Cardápio'); $('emp').innerHTML=((d.cfg&&d.cfg.logo)?'<img class="lg" src="'+API+'/food/foto/'+encodeURIComponent(d.cli||CLI)+'/_logo?v='+(d.cfg.v||0)+'" alt="'+esc(d.empresa)+'" onerror="this.outerHTML=\''+esc(d.empresa).replace(/'/g,'')+'\'">':esc(d.empresa))+'<small id="stt"></small>'; pintaStatus(); try{ if(!estaAberto()&&!sessionStorage.getItem('lf_fcm_'+(d.cli||CLI))){ sessionStorage.setItem('lf_fcm_'+(d.cli||CLI),'1'); setTimeout(abreFechado,600); } }catch(e){} manifesto(); iniciar(); clbInit(); catAplica(); try{ previaAviso(d); }catch(ePv){} var rtP=(ROTA.r||Q.get('r')||'').replace(/[^a-f0-9]/g,''); if(rtP) setTimeout(function(){ rpAbre(rtP); },300); }
