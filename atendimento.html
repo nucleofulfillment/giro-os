@@ -646,18 +646,68 @@ function nfaPinta(foco){
     h+='<div style="margin-top:10px;padding:12px;border:1px solid var(--b2);border-radius:12px"><div style="display:flex;gap:8px;align-items:baseline;flex-wrap:wrap"><b style="font-size:15px">Pedido '+esc(String(p.num))+(p.sub?'.'+esc(String(p.sub)):'')+'</b><span style="font-size:12.5px;color:var(--mu)">'+('0'+hr.getHours()).slice(-2)+':'+('0'+hr.getMinutes()).slice(-2)+' · '+esc(NFA_FORMA[p.forma]||p.forma||'')+(p.nome?' · '+esc(p.nome):'')+(p.doc?' · '+esc(nfaDocFmt(p.doc)):'')+'</span><b style="margin-left:auto;font-size:15px">'+brl(p.total)+'</b></div>'
      +'<div style="margin-top:6px;font-size:13px;font-weight:800;color:'+(st?st[1]:'var(--mu)')+'">'+(st?(f.modelo==='55'?'NF-e · ':'')+esc(st[0])+(f.numero?' · nº '+esc(f.numero):'')+(f.producao?'':' · teste'):(p.doc&&p.doc.length===14?'Sem nota · sai como NF-e':'Sem nota'))+'</div>'
      +((f&&f.mensagem&&s!=='CONCLUIDO')?'<div style="font-size:12px;color:var(--mu);margin-top:4px;line-height:1.4">'+esc(f.mensagem)+'</div>':'')
+     +((!f||s==='REJEITADO'||s==='FALHOU'||s==='CANCELADO')?'<input class="inp" style="margin-top:8px;font-size:13px" maxlength="300" autocomplete="off" placeholder="Observação na nota (opcional)" value="'+esc(p.obs||'')+'" oninput="NFA.l['+i+'].obs=this.value">':'')   /* (ATEND-169) */
      +'<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px">'+bt+'</div><div id="nfa-m-'+i+'" style="font-size:12.5px;font-weight:700;line-height:1.4"></div></div>';
   });
   if(!n) h+='<div style="margin-top:14px;font-size:14px;color:var(--mu)">'+(NFA.l.length?'Nenhuma venda com essa busca.':'Nenhuma venda paga hoje.')+'</div>';
   $('shB').innerHTML=h; if(foco){ var b=$('nfaQ'); b.focus(); try{ b.setSelectionRange(b.value.length,b.value.length); }catch(e){} }
 }
+/* ══ (ATEND-169) NOTA ÚNICA: na conta do cliente, o caixa marca as comandas fechadas (pagas ou marcadas, de qualquer dia) que entram numa nota só,
+   escreve a observação e emite. O que fica desmarcado continua separado. Worker 534 (emitir com juntar:[ids] e obs). ══ */
+var NU={joia:'',l:[],sel:{},obs:'',indo:0,ped:'',fim:0};
+function nuAberta(){ return $('sh').style.display!=='none'&&$('shT').textContent==='Nota única'; }
+function nuAbrir(joia){
+  NU={joia:joia,l:[],sel:{},obs:'',indo:0,ped:'',fim:0}; folha('Nota única','<p style="color:var(--mu2)">Carregando…</p>','');
+  api('/painel/nfce/pedidos?joia='+encodeURIComponent(joia)).then(function(d){
+    if(!nuAberta()) return; if(!d.ok){ $('shB').innerHTML='<div class="er">'+esc(d.mensagem||'Não consegui abrir as comandas.')+'</div>'; return; }
+    NU.l=(d.pedidos||[]).filter(function(p){ var s=p.nf?p.nf.status:''; return !s||s==='REJEITADO'||s==='FALHOU'; }); NU.l.forEach(function(p){ NU.sel[p.id]=1; }); nuPinta();
+  });
+}
+function nuSel(){ return NU.l.filter(function(p){ return NU.sel[p.id]; }); }
+function nuPinta(){
+  if(!NU.l.length){ $('shB').innerHTML='<p style="color:var(--mu2)">Este cliente não tem comanda fechada sem nota.</p>'; $('shF').innerHTML='<button class="bt s" onclick="clienteDet(\''+esc(NU.joia)+'\')">Voltar</button>'; return; }
+  var sit={pago:'Pago',faturado:'Cobrança em aberto',pendurado:'Pendurado'}, h='<div style="font-size:13px;color:var(--mu2);line-height:1.45;margin-bottom:8px">Marque as comandas que entram na mesma nota. As que ficarem de fora continuam separadas.</div>';
+  NU.l.forEach(function(p,i){ h+='<label class="cm" style="display:flex;gap:10px;align-items:center;cursor:pointer"><input type="checkbox" '+(NU.sel[p.id]?'checked':'')+' onchange="nuMarca('+i+',this.checked)" style="width:20px;height:20px;flex:none"><span style="flex:1;min-width:0"><b>Pedido '+esc(String(p.num))+(p.sub?'.'+esc(String(p.sub)):'')+'</b> · '+new Date(p.hora).toLocaleDateString('pt-BR')+' <span style="color:var(--mu2);font-size:12.5px">'+esc(sit[p.sit]||'')+(p.nf?' · nota recusada':'')+'</span></span><b>'+brl(p.total)+'</b></label>'; });
+  h+='<label class="l">Observação na nota (opcional)</label><textarea class="inp" id="nuObs" maxlength="300" rows="3" placeholder="Ex.: Consumo de dezembro" oninput="NU.obs=this.value">'+esc(NU.obs)+'</textarea><div id="nuDoc" style="font-size:12.5px;color:var(--mu2);margin-top:8px"></div><div id="nuMsg" style="font-size:13.5px;font-weight:700;line-height:1.4;margin-top:8px"></div>';
+  $('shB').innerHTML=h; nuRod();
+}
+function nuMarca(i,on){ if(NU.indo||NU.fim) return; var p=NU.l[i]; if(on) NU.sel[p.id]=1; else delete NU.sel[p.id]; nuRod(); }
+function nuRod(){
+  var l=nuSel(), t=0, doc=''; l.forEach(function(p){ t+=p.total; if(!doc&&p.doc) doc=p.doc; });
+  var e=$('nuDoc'); if(e) e.textContent=l.length?(doc?'Documento na nota: '+nfaDocFmt(doc)+(doc.length===14?' (sai como NF-e)':''):'Sem CPF/CNPJ na nota. Para sair com documento, ponha o CPF/CNPJ no cadastro do cliente.'):'';
+  $('shF').innerHTML='<button class="bt" id="nuBt" '+(l.length?'':'disabled')+' onclick="nuEmitir()">'+(l.length>1?'Emitir nota única · '+l.length+' comandas · '+brl(t):l.length?'Emitir nota · '+brl(t):'Marque ao menos uma comanda')+'</button>';
+}
+function nuMsg(t,bom){ var m=$('nuMsg'); if(m){ m.style.color=bom?'#15803d':'#b91c1c'; m.textContent=t; } }
+function nuTrava(on){ [].forEach.call($('shB').querySelectorAll('input[type=checkbox],textarea'),function(x){ x.disabled=!!on; }); }
+function nuEmitir(){
+  var l=nuSel(), ids=l.map(function(p){ return p.id; }), t=0; if(!l.length||NU.indo) return; l.forEach(function(p){ t+=p.total; });
+  if(!window.confirm(l.length>1?'Emitir UMA nota com '+l.length+' comandas, total '+brl(t)+'?':'Emitir a nota do pedido '+l[0].num+', de '+brl(t)+'?')) return;
+  NU.indo=1; nuTrava(1); var b=$('nuBt'); if(b){ b.disabled=true; b.textContent='Enviando…'; } nuMsg('Enviando a nota…',1);
+  api('/painel/nfce/emitir',{pedido:ids[0],juntar:ids.length>1?ids:undefined,obs:NU.obs}).then(function(d){
+    if(!nuAberta()) return; NU.indo=0;
+    if(!d.ok){ nuTrava(0); nuRod(); nuMsg((d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'Não emitiu.'); if(d.erro==='falta_destinatario') nfEmpresaAbrir(function(r,c){ return api(r,c); },d.doc,function(){ nuAbrir(NU.joia); }); return; }
+    if(ids.length>1&&!d.pedido){ nuMsg('O servidor ainda não junta comandas (falta o Worker 534): saiu só a nota do primeiro pedido.'); return; }
+    NU.ped=d.pedido||ids[0]; NU.fim=1; $('shF').innerHTML=''; nuMsg('Nota enviada. Aguardando a autorização…',1); setTimeout(function(){ nuStatus(1); },700);
+  });
+}
+function nuStatus(vez){
+  if(!nuAberta()||!NU.ped) return;
+  api('/painel/nfce/status?pedido='+encodeURIComponent(NU.ped)).then(function(d){
+    if(!nuAberta()) return; var f=d&&d.nf, s=f?f.status:'';
+    if(s==='CONCLUIDO'){ nuMsg((f.modelo==='55'?'NF-e':'Nota')+' autorizada'+(f.numero?' · nº '+f.numero:'')+(f.producao?'':' · teste'),1); $('shF').innerHTML='<button class="bt" onclick="nuImprimir()">Imprimir a nota</button><button class="bt s" style="margin-top:8px" onclick="clienteDet(\''+esc(NU.joia)+'\',true)">Voltar à conta do cliente</button>'; return; }
+    if(s==='REJEITADO'||s==='DENEGADO'||s==='FALHOU'){ nuMsg('A nota não foi aceita: '+(f.mensagem||'')); $('shF').innerHTML='<button class="bt s" onclick="nuAbrir(\''+esc(NU.joia)+'\')">Tentar de novo</button>'; return; }
+    if(vez<24) setTimeout(function(){ nuStatus(vez+1); },vez<6?1000:vez<14?2000:4000);
+    else { nuMsg('A nota ainda está em processamento. Ela aparece em Notas quando for autorizada.',1); $('shF').innerHTML='<button class="bt s" onclick="nuStatus(1)">Atualizar</button>'; }
+  });
+}
+function nuImprimir(){ api('/painel/nfce/imprimir',{pedido:NU.ped}).then(function(d){ toast(d.ok?'Nota enviada para a impressora':(d.mensagem||'Não imprimiu')); }); }
 /* (415) com CNPJ a venda sai como NF-e: dados da empresa que recebe */
 function nfaDest(i,doc,aviso){ nfEmpresaAbrir(function(r,c){ return api(r,c); },doc||NFA.l[i].doc,function(){ nfaMsg(i,aviso||'Dados guardados. Agora é só emitir a nota.',1); }); }
 function nfaDestConfere(i,doc){ if(String(doc).length!==14) return; api('/painel/nfce/destinatario?doc='+doc).then(function(x){ if(x.ok&&(x.falta||!x.salvo)&&nfaAberta()) nfaDest(i,doc); }); }
 function nfaMsg(i,t,bom){ var m=$('nfa-m-'+i); if(m){ m.style.color=bom?'#15803d':'#b91c1c'; m.style.marginTop=t?'8px':'0'; m.textContent=t; } }
 function nfaEmitir(i,direto){
   var p=NFA.l[i]; if(!direto&&!window.confirm('Emitir a nota do pedido '+p.num+', de '+brl(p.total)+(p.doc?', com o documento '+nfaDocFmt(p.doc)+(p.doc.length===14?' (NF-e)':''):', sem CPF')+'?')) return; nfaMsg(i,'Enviando…',1);
-  api('/painel/nfce/emitir',{pedido:p.id}).then(function(d){ if(d.nf) p.nf=d.nf; if(!nfaAberta()) return; nfaPinta(); if(!d.ok){ nfaMsg(i,(d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'Não emitiu'); if(d.erro==='falta_destinatario') nfaDest(i,d.doc); return; } setTimeout(function(){ nfaStatus(i,1); },700); });   /* (383) confere mais cedo: a nota costuma ser autorizada em poucos segundos · (ATEND-134) primeira consulta em 0,7 s */
+  api('/painel/nfce/emitir',{pedido:p.id,obs:p.obs}).then(function(d){ if(d.nf) p.nf=d.nf; if(!nfaAberta()) return; nfaPinta(); if(!d.ok){ nfaMsg(i,(d.erros&&d.erros.length?d.erros.join(' '):d.mensagem)||'Não emitiu'); if(d.erro==='falta_destinatario') nfaDest(i,d.doc); return; } setTimeout(function(){ nfaStatus(i,1); },700); });   /* (383) confere mais cedo: a nota costuma ser autorizada em poucos segundos · (ATEND-134) primeira consulta em 0,7 s */
 }
 function nfaStatus(i,vez){
   var p=NFA.l[i]; if(!p||!nfaAberta()) return;
@@ -4772,6 +4822,7 @@ function clienteDet(joia,fresh){
      +'<div class="row2" style="gap:8px;margin-bottom:6px"><div class="cm" style="margin:0"><small>Pendurado</small><br><b style="color:#B4540A">'+brl(pd)+'</b></div><div class="cm" style="margin:0"><small>Cobrança aberta</small><br><b style="color:var(--er)">'+brl(cb)+'</b></div><div class="cm" style="margin:0"><small>Pago</small><br><b style="color:var(--ok)">'+brl(pg)+'</b></div></div>'
      +(ab>0?'<div class="aviso am">Comanda em aberto agora: '+brl(ab)+'</div>':'');
     var jm=REC.marcados.filter(function(m){ return String(m.joia)===String(c.joia); })[0];
+    if(nfaPode()) h+='<button class="bt s" style="margin:10px 0 0" onclick="nuAbrir(\''+esc(c.joia)+'\')">🧾 Nota única das comandas</button>';   /* (ATEND-169) */
     if(jm) h+='<button class="bt" style="margin:10px 0 0" onclick="geraCob(\''+esc(c.joia)+'\')">Gerar cobrança · '+brl(jm.total)+'</button>';
     var cbs=REC.cobrancas.filter(function(x){ return String(x.joia)===String(c.joia); });
     if(cbs.length){ h+='<div class="dia">Cobranças</div>'; cbs.forEach(function(x){ var pago=x.status==='pago'; h+='<div class="cm"><div class="h"><div><b>'+brl(x.total)+'</b> <span class="tag '+(pago?'g':'r')+'">'+(pago?'paga':'em aberto')+'</span><div style="font-size:12.5px;color:var(--mu2)">'+x.n+' pedido'+(x.n>1?'s':'')+' · gerada em '+new Date(x.criado).toLocaleDateString('pt-BR')+(x.enviado&&!pago?' · cobrança enviada':'')+'</div></div></div>'+(pago?'':'<div class="ac"><button class="bt s" onclick="enviaCob(\''+esc(x.id)+'\')">📲 WhatsApp</button><button class="bt g" onclick="pagoForm(\''+esc(x.id)+'\')">Recebi</button></div>')+'</div>'; }); }
