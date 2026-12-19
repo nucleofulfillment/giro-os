@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 19;  /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 20;  /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -222,6 +222,8 @@ function qrZap(b, url) {
 }
 
 const QR_PEDIDO = false;
+/* (v20) comanda compactada: a opção vem do servidor a cada consulta da fila e fica guardada no config.json (vale também sem internet e no teste) */
+const compacta = cfg => !(cfg && cfg.compacta === false);
 function etiqueta(p, cfg) {
   const b = new Buf(cfg), tr = '-'.repeat(COLS), setor = p.setor === 'bar' ? 'BAR' : (p.setor === 'caixa' ? 'CAIXA' : (ehCaixaN(p.setor) ? 'CAIXA ' + p.setor.slice(5) : 'COZINHA'));
   b.raw(0x1B, 0x40, 0x1B, 0x74, cfg.codepage == null ? 3 : cfg.codepage);   /* inicia + tabela de caracteres */
@@ -284,16 +286,20 @@ function etiqueta(p, cfg) {
   if (p.nome && p.joia) { b.raw(10).bold(true).size(1, 2); quebra(p.nome + ' [' + p.joia + ']', COLS).forEach(l => b.ln(l)); b.size(1, 1).bold(false); }
   if (p.atend) b.ln('Atendente: ' + p.atend);
   b.ln(tr);
-  /* (v9) TODA comanda no mesmo padrão: um item por linha, letra normal, valor à direita (menos papel).
-     A observação do item fica em linha própria, em negrito, para a cozinha não perder. */
+  /* (v9) TODA comanda no mesmo padrão: um item por linha, valor à direita. A observação do item fica em linha própria, em negrito, para a cozinha não perder.
+     (v20) "Comanda compactada" é opção da loja (painel > Configurações do Atendimento):
+       ligada (padrão)  = letra normal, menos papel: item em negrito, adicionais em letra comum e a observação depois;
+       desligada        = letra mais alta no item, na observação e nos adicionais (mesma largura, não muda a quebra de linha), com a observação ANTES dos adicionais (v18). */
+  const comp = compacta(cfg), alto = () => { if (!comp) b.size(1, 2); }, baixo = () => { if (!comp) b.size(1, 1); };
   (p.l || []).forEach(l => {
     const m = p.fechamento ? /(?:^| - )(R\$ [\d.,]+)$/.exec(String(l.tam || '')) : null, preco = m ? m[1] : String(l.preco || ''), tam = m ? String(l.tam).slice(0, m.index) : l.tam;
     const pre = l.qty + 'x ', nm = quebra(String(l.nome).toUpperCase(), COLS - pre.length - (preco ? preco.length + 1 : 0)), um = pre + nm[0];
-    /* (v18) item e adicionais em letra mais alta (mesma largura, não muda a quebra de linha); o COPO/observação vem logo abaixo do item, ANTES dos adicionais */
-    b.bold(true).size(1, 2).ln(preco ? um + ' '.repeat(Math.max(1, COLS - um.length - preco.length)) + preco : um); nm.slice(1).forEach(x => b.ln(' '.repeat(pre.length) + x)); b.size(1, 1).bold(false);
-    if (l.obs) { b.bold(true).size(1, 2); quebra('>> ' + String(l.obs).toUpperCase(), COLS - 3).forEach(x => b.ln('   ' + x)); b.size(1, 1).bold(false); }
+    b.bold(true); alto(); b.ln(preco ? um + ' '.repeat(Math.max(1, COLS - um.length - preco.length)) + preco : um); nm.slice(1).forEach(x => b.ln(' '.repeat(pre.length) + x)); baixo(); b.bold(false);
+    const obsItem = () => { if (l.obs) { b.bold(true); alto(); quebra('>> ' + String(l.obs).toUpperCase(), COLS - 3).forEach(x => b.ln('   ' + x)); baixo(); b.bold(false); } };
     const n = (l.sab || []).length, det = [tam].concat((l.sab || []).map(x => (n > 1 ? '1/' + n + ' ' : '') + x), l.borda ? 'Borda: ' + l.borda : '', (l.adds || []).map(a => '+ ' + a)).filter(Boolean).join(', ');
-    if (det) { b.bold(true).size(1, 2); quebra(det, COLS - 3).forEach(x => b.ln('   ' + x)); b.size(1, 1).bold(false); }
+    if (!comp) obsItem();
+    if (det) { if (!comp) b.bold(true).size(1, 2); quebra(det, COLS - 3).forEach(x => b.ln('   ' + x)); if (!comp) b.size(1, 1).bold(false); }
+    if (comp) obsItem();
   });
   /* (v9) entrega e retirada num bloco próprio: quem, telefone e endereço, uma informação por linha */
   const e = p.ent;
@@ -1221,6 +1227,11 @@ async function umaRodada(cfg) {
     est.recusa = r._h === 401 ? 'chave' : m; return;
   }
   est.recusa = ''; est.consulta = Date.now();
+  /* (v20) servidor antigo não manda o campo: fica como está */
+  if (typeof r.compacta === 'boolean' && r.compacta !== compacta(cfg)) {
+    cfg.compacta = r.compacta; const c = lerCfg(); if (c) { c.compacta = r.compacta; gravarCfg(c); }
+    log('Comanda compactada ' + (r.compacta ? 'ligada: itens em letra normal.' : 'desligada: itens em letra maior.'));
+  }
   if (avisos.some(x => !x.avisado)) { avisos.forEach(x => { if (!x.avisado) x.avisado = Date.now(); }); gravarLocais(); }
   const baixa = [], porDestino = new Map();
   for (const j of r.jobs || []) {
