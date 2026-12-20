@@ -368,6 +368,7 @@ html,body{background:var(--hx-bg)}
         <a class="hx-card" href="#app"><span class="ic c4">🛵</span><h3>App do motorista</h3><p>Motoristas que assinam o app, preços e promoção.</p><div class="rod"><span id="hc-app">…</span><i>→</i></div></a>
         <a class="hx-card" href="#servicos"><span class="ic c7">🧾</span><h3>Serviços e publicidade</h3><p>Taxas e preços dos serviços do motorista e os banners de publicidade.</p><div class="rod"><span id="hc-srv">…</span><i>→</i></div></a>
         <a class="hx-card" href="#fest"><span class="ic c6">🎟️</span><h3>LiveFest</h3><p>Ingressos com divisão automática: comissão e casas que vendem.</p><div class="rod"><span>Configurar</span><i>→</i></div></a>
+        <a class="hx-card" href="#impressao"><span class="hx-alerta" id="hc-imp-al" hidden></span><span class="ic c7">🖨️</span><h3>Impressão</h3><p>Programa de impressão de cada loja: ligado, desligado e pedidos esperando papel.</p><div class="rod"><span id="hc-imp">…</span><i>→</i></div></a>
         <a class="hx-card" href="#downloads"><span class="ic c8">📲</span><h3>Apps para download</h3><p>Enviar e trocar os arquivos dos apps que o site entrega.</p><div class="rod"><span>Motorista e Mesa</span><i>→</i></div></a>
       </div>
       <div class="hx-sec">Pagamentos e integrações</div>
@@ -468,6 +469,12 @@ html,body{background:var(--hx-bg)}
         <h3><span>LiveFest</span><span class="dir"><span class="lnk" onclick="abrirFest()">Configurar</span><a class="lnk" href="livefest.html" target="_blank" rel="noopener" style="text-decoration:none">Abrir o app</a></span></h3>
         <div class="sub2" id="fest-resumo">Ingressos com split: comissão e casas que vendem.</div>
       </div>
+    </section>
+
+    <!-- ═════ IMPRESSÃO (ADMIN-IMP, Worker 539): o programa de impressão de cada loja está ligado? ═════ -->
+    <section class="pg" data-pg="impressao">
+      <div class="hx-bloco" id="imp-resumo"></div>
+      <div class="hx-painel"><div id="imp-lista"><div class="vazio">Carregando...</div></div></div>
     </section>
 
     <!-- ═════ APPS PARA DOWNLOAD ═════ -->
@@ -2221,6 +2228,7 @@ var PAGINAS={
   app:{n:'App do motorista',s:'Motoristas que assinam o app, preços e promoção',b:'<button class="hx-bt esc" onclick="abrirAppCfg()">Preços e promoção</button>'},
   servicos:{n:'Serviços e publicidade',s:'Recarga, consulta de multa e banners do app do motorista'},
   fest:{n:'LiveFest',s:'Ingressos com divisão automática',b:'<button class="hx-bt esc" onclick="abrirFest()">Configurar</button>'},
+  impressao:{n:'Impressão',s:'Programa de impressão de cada loja',b:'<button class="hx-bt br" onclick="impCarregar(1)">↻ Atualizar</button>'},
   downloads:{n:'Apps para download',s:'Arquivos dos apps que o site entrega'},
   pagamentos:{n:'Pagamentos',s:'Pagamentos na mesa e na maquininha',b:'<button class="hx-bt esc" onclick="abrirPaytime()">Testar conexão</button>'}
 };
@@ -2229,10 +2237,48 @@ function irPara(pg){
   if(!PAGINAS[pg]) pg='inicio'; if(pg==='cliente'&&!CLI_ABERTO) pg='clientes';
   PG_ATUAL=pg;
   if(pg==='cobranca') carregarCobrancas();
+  if(pg==='impressao'||pg==='inicio') impCarregar();
   document.querySelectorAll('#app .pg').forEach(function(x){ x.classList.toggle('on',x.getAttribute('data-pg')===pg); });
   atualizarTopo(); scrollTo(0,0);
 }
 function rotaHash(){ irPara((location.hash||'#inicio').slice(1)); }
+/* ── (ADMIN-IMP, Worker 539) Impressão: lista de todas as lojas com o programa de impressão ligado ou desligado.
+   Ligado = o programa consultou o servidor nos últimos 40 s. "Sem impressão" = desligado e a loja teve pedido na última hora (ou tem pedido esperando papel). ── */
+var IMP_T=null, IMP_D=null;
+function impHora(t){ if(!t) return '—'; var d=new Date(t), z=function(n){ return ('0'+n).slice(-2); }, h=z(d.getHours())+':'+z(d.getMinutes()); return d.toDateString()===new Date().toDateString()?h:z(d.getDate())+'/'+z(d.getMonth()+1)+' '+h; }
+function impHa(ms){ var s=Math.max(0,Math.round(ms/1000)); if(s<90) return s+' s'; var m=Math.round(s/60); if(m<90) return m+' min'; var h=Math.floor(m/60); if(h<48) return h+' h'+(m%60&&h<10?' '+(m%60)+' min':''); return Math.round(h/24)+' dias'; }
+function impEstado(x,ag){
+  if(!x.visto) return {k:3,cls:'of',txt:'Nunca ligou'};
+  if(x.ligado) return {k:2,cls:'ok',txt:'Ligado'};
+  var mov=x.esperando>0||(x.ult_ped&&ag-x.ult_ped<3600000);
+  return mov?{k:0,cls:'er',txt:'SEM IMPRESSÃO'}:{k:1,cls:'of',txt:'Desligado'};
+}
+function impCarregar(avisa){
+  clearTimeout(IMP_T); if(!TOKEN) return;
+  chamar('GET','/admin/impressoras').then(function(d){
+    if(!d||!d.ok){ if(el('imp-lista')&&PG_ATUAL==='impressao') el('imp-lista').innerHTML='<div class="vazio">'+esc((d&&d.mensagem)||'Esta tela precisa do Worker 539.')+'</div>'; if(el('hc-imp')) el('hc-imp').textContent='Abrir'; return; }
+    IMP_D=d; impDesenha(); if(avisa) toast('Atualizado.');
+  }).catch(function(){ if(el('imp-lista')&&PG_ATUAL==='impressao'&&!IMP_D) el('imp-lista').innerHTML='<div class="vazio">Sem conexão. Tente de novo.</div>'; })
+  .then(function(){ if(PG_ATUAL==='impressao') IMP_T=setTimeout(impCarregar,20000); });
+}
+function impDesenha(){
+  var d=IMP_D; if(!d) return; var ag=d.agora||Date.now(), l=(d.lojas||[]).map(function(x){ x._e=impEstado(x,ag); return x; });
+  var com=l.filter(function(x){ return x.visto; }), lig=com.filter(function(x){ return x.ligado; }).length, sem=l.filter(function(x){ return x._e.k===0; });
+  if(el('hc-imp')) el('hc-imp').textContent=lig+' de '+com.length+' ligados';
+  var al=el('hc-imp-al'); if(al){ al.hidden=!sem.length; al.textContent=sem.length+' sem impressão'; }
+  if(!el('imp-lista')) return;
+  el('imp-resumo').innerHTML='<div style="display:flex;gap:12px;flex-wrap:wrap">'+hxKpi('Ligados',lig+' de '+com.length,'programa consultando agora',lig===com.length?'up':'')+hxKpi('Sem impressão',String(sem.length),sem.length?'desligado com pedido na última hora':'nenhuma loja com pedido sem papel')+hxKpi('Pedidos esperando',String(l.reduce(function(t,x){ return t+x.esperando; },0)),'lançados com o programa desligado')+'</div><p class="sub" style="margin:10px 2px 0">Ligado = o programa da loja consultou o servidor nos últimos 40 segundos. Atualiza sozinho a cada 20 segundos. Conferido às '+impHora(ag)+'.</p>';
+  l.sort(function(a,b){ return a._e.k-b._e.k||String(a.nome).localeCompare(String(b.nome)); });
+  el('imp-lista').innerHTML=l.length?l.map(function(x){
+    var e=x._e, det=[];
+    if(x.visto) det.push(x.ligado?'consultou há '+impHa(ag-x.visto):'última consulta '+impHora(x.visto)+' (há '+impHa(ag-x.visto)+')'); else det.push('programa de impressão nunca foi ligado nesta loja');
+    det.push(x.ult_ped?'último pedido '+impHora(x.ult_ped):'sem pedido nas últimas 24 h');
+    if(x.caixas&&x.caixas.length) det.push('Caixa '+x.caixas.join(', ')+' também ligado');
+    var av=[]; if(x.esperando) av.push('<b style="color:var(--hx-er)">'+x.esperando+' pedido'+(x.esperando===1?'':'s')+' esperando papel</b>'); if(x.fila) av.push('<b style="color:var(--hx-av)">'+x.fila+' papel'+(x.fila===1?'':'éis')+' na fila</b>');
+    var q=(x.quedas||[]).slice().reverse().map(function(p){ return impHora(p[0])+' a '+impHora(p[1])+' ('+impHa(p[1]-p[0])+')'; });
+    return '<div style="padding:14px 18px;border-top:1px solid var(--hx-ln);display:flex;gap:12px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap"><div style="min-width:220px;flex:1"><b>'+esc(x.nome)+'</b>'+(x.ativo?'':' <span class="tag off">cliente desativado</span>')+'<div class="sub" style="margin:3px 0 0">'+det.join(' · ')+'</div>'+(av.length?'<div style="margin-top:4px;font-size:13px">'+av.join(' · ')+'</div>':'')+(q.length?'<div class="sub" style="margin:4px 0 0">Ficou fora: '+q.join('; ')+'</div>':'')+'</div><span class="st '+e.cls+'">'+e.txt+'</span></div>';
+  }).join(''):'<div class="vazio">Nenhuma loja.</div>';
+}
 window.addEventListener('hashchange',rotaHash);
 /* (ADMIN-CERT) valor de implantação da loja: total, parcelas e quanto já entrou */
 function setupKpi(c){
