@@ -334,10 +334,14 @@ html,body{background:var(--hx-bg)}
 .ip-card.al{border-color:#F3B4B4;box-shadow:0 0 0 3px var(--hx-erb)}
 .ip-lg{position:relative;width:68px;height:68px;border-radius:16px;background:#1C1C1E;color:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;flex:none}
 .ip-lg b{font-size:22px;font-weight:800;letter-spacing:-.02em}
-.ip-lg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:7px;background:#fff;opacity:0}.ip-lg.tem{background:#fff;border:1px solid var(--hx-ln)}.ip-lg.tem img{opacity:1}.ip-lg.esc,.ip-lg.esc img{background:#1C1C1E;border-color:#1C1C1E}
+.ip-lg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:7px;background:#fff;opacity:0}.ip-lg.tem{background:#fff;border:1px solid var(--hx-ln)}.ip-lg.tem img{opacity:1}.ip-lg.esc,.ip-lg.esc img{background:#FF5A00;border-color:#FF5A00}
 .ip-nm{font-size:13.5px;font-weight:800;line-height:1.2;max-width:100%;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:2.4em}
 .ip-tg{font-size:11px;font-weight:800;letter-spacing:.06em;padding:4px 10px;border-radius:99px;color:#fff;white-space:nowrap}.ip-tg.ok{background:var(--hx-ok)}.ip-tg.er{background:var(--hx-er)}.ip-tg.of{background:#C7C7CC}
 .ip-card small{font-size:11.5px;font-weight:700;color:var(--hx-mu)}
+.ip-card{cursor:pointer;transition:transform .15s,box-shadow .15s}.ip-card:hover{transform:translateY(-3px)}.ip-card.on{border-color:#FF5A00;box-shadow:0 0 0 3px #FFE1CF}
+.ip-st{display:grid;grid-template-columns:110px 1fr auto;gap:6px 14px;align-items:center;padding:12px 0;border-top:1px solid var(--hx-ln);font-size:14px}
+.ip-st b{font-weight:800}.ip-st span{font-weight:600;color:var(--hx-mu)}.ip-st i{font-style:normal}
+@media(max-width:700px){.ip-st{grid-template-columns:1fr auto}.ip-st span{grid-column:1/-1;grid-row:2}}
 /* ranking recolhido na altura da coluna ao lado */
 .ds-bl.rk{position:relative;min-height:300px;padding:0}
 .rk-in{position:absolute;inset:0;overflow:hidden;padding:18px 20px 0}
@@ -529,6 +533,7 @@ html,body{background:var(--hx-bg)}
       <div id="ds-corpo"><div class="hx-bloco"><div class="vazio">Carregando as vendas...</div></div></div>
       <div class="ds-sec">Programa de impressão <span id="imp-resumo"></span></div>
       <div class="ip-grade" id="imp-lista"><div class="vazio">Carregando...</div></div>
+      <div id="imp-det"></div>
     </section>
 
     <!-- ═════ APPS PARA DOWNLOAD ═════ -->
@@ -2316,6 +2321,35 @@ function ipLogo(im){
     for(i=0;i<d.length;i+=4) if(d[i+3]>40){ s+=(d[i]*299+d[i+1]*587+d[i+2]*114)/1000; n++; }
     if(n&&s/n>215) p.classList.add('esc'); }catch(e){}
 }
+/* (Worker 541) situação de cada setor de impressão da loja. O programa ainda não diz se a impressora está ligada: o que dá para ver é o que cada setor imprimiu.
+   Papel parado há mais de 3 min = impressora daquele setor desligada ou sem papel (ou o programa desligado). */
+var IMP_SEL='';
+function impSetorNome(s){ var m=/^caixa(\d)$/.exec(s); return m?'Caixa '+m[1]:s==='cozinha'?'Cozinha':s==='bar'?'Bar':s==='caixa'?'Caixa':s?s.charAt(0).toUpperCase()+s.slice(1):'Sem setor'; }
+function impSetores(x,ag){
+  return (x.setores||[]).map(function(s){
+    var parado=s.pend>0&&s.desde&&ag-s.desde>180000, r={s:s.s,nome:impSetorNome(s.s),pend:s.pend,perd:s.perd};
+    if(parado){ r.k='er'; r.tag='PAPEL PARADO'; r.txt=dsPl(s.pend,'papel','papéis')+' na fila desde '+impHora(s.desde)+' (há '+impHa(ag-s.desde)+'). '+(x.ligado?'A impressora deste setor pode estar desligada ou sem papel.':'Esperando o programa voltar.'); }
+    else if(s.ult&&ag-s.ult<24*3600000){ r.k='ok'; r.tag='OK'; r.txt='último papel '+impHora(s.ult)+' · '+dsPl(s.n24,'papel','papéis')+' nas últimas 24 h'+(s.pend?' · '+s.pend+' saindo agora':''); }
+    else { r.k='of'; r.tag='SEM USO'; r.txt=s.ult?'último papel '+impHora(s.ult)+' · nada nas últimas 24 h':'nenhum papel saiu nos últimos 7 dias'; }
+    if(s.perd) r.txt+=' · '+dsPl(s.perd,'papel não saiu','papéis não saíram')+' em 7 dias';
+    return r;
+  }).sort(function(a,b){ return (a.k==='er'?0:a.k==='ok'?1:2)-(b.k==='er'?0:b.k==='ok'?1:2)||a.nome.localeCompare(b.nome); });
+}
+function impSel(c){ IMP_SEL=IMP_SEL===c?'':c; impDesenha(); if(IMP_SEL&&el('imp-det')) el('imp-det').scrollIntoView({behavior:'smooth',block:'nearest'}); }
+function impDetalhe(){
+  var b=el('imp-det'); if(!b) return; var d=IMP_D, x=d&&IMP_SEL?(d.lojas||[]).filter(function(y){ return y.cli===IMP_SEL; })[0]:null;
+  if(!x){ b.innerHTML=''; return; }
+  var ag=d.agora||Date.now(), e=impEstado(x,ag), st=impSetores(x,ag), prog=[];
+  prog.push(!x.visto?'o programa de impressão nunca foi ligado nesta loja':x.ligado?'programa ligado, consultou há '+impHa(ag-x.visto):'programa desligado desde '+impHora(x.visto)+' (há '+impHa(ag-x.visto)+')');
+  prog.push(x.ult_ped?'último pedido '+impHora(x.ult_ped):'sem pedido nas últimas 24 h');
+  if(x.caixas&&x.caixas.length) prog.push('Caixa '+x.caixas.join(', ')+' também ligado');
+  var q=(x.quedas||[]).slice().reverse().map(function(p){ return impHora(p[0])+' a '+impHora(p[1])+' ('+impHa(p[1]-p[0])+')'; });
+  b.innerHTML='<div class="ds-bl" style="margin-top:12px"><h3>'+esc(x.nome)+' <span>'+prog.join(' · ')+'</span><span style="flex:1"></span><button class="hx-bt lin pq" onclick="impSel(\''+esc(x.cli)+'\')">Fechar ✕</button></h3>'
+    +(x.esperando?'<div class="ds-al er"><span class="ic">🖨️</span><div><b>'+dsPl(x.esperando,'pedido esperando','pedidos esperando')+' papel.</b> Foram lançados com o programa desligado e saem quando ele voltar.</div></div>':'')
+    +(st.length?st.map(function(s){ return '<div class="ip-st"><b>'+esc(s.nome)+'</b><span>'+s.txt+'</span><i class="ip-tg '+s.k+'">'+s.tag+'</i></div>'; }).join(''):'<div class="vazio">Nenhum papel desta loja nos últimos 7 dias.</div>')
+    +(q.length?'<p class="sub" style="margin:12px 0 0"><b>Programa ficou fora:</b> '+q.join('; ')+'</p>':'')
+    +'<p class="sub" style="margin:10px 0 0">O programa ainda não informa se cada impressora está ligada. Aqui aparece o que cada setor imprimiu: papel parado na fila é o sinal de impressora desligada ou sem papel.</p></div>';
+}
 function impCarregar(avisa){
   clearTimeout(IMP_T); if(!TOKEN) return;
   chamar('GET','/admin/impressoras').then(function(d){
@@ -2342,9 +2376,11 @@ function impDesenha(){
     /* um card por loja, com a logo do painel (rota pública /food/foto/<loja>/_logop); sem logo, ficam as iniciais */
     var ini=String(x.nome||'?').split(/\s+/).filter(function(p){ return p.length>2; }).slice(0,2).map(function(p){ return p.charAt(0).toUpperCase(); }).join('')||'?';
     var tg=e.k===2?['ok','LIGADO']:e.k===3?['of','SEM PROGRAMA']:['er','DESLIGADO'];
-    var lin=x.esperando?'<b style="color:var(--hx-er)">'+x.esperando+' esperando papel</b>':x.fila?'<b style="color:var(--hx-av)">'+x.fila+' na fila</b>':!x.visto?'nunca foi ligado':x.ligado?'visto há '+impHa(ag-x.visto):'desde '+impHora(x.visto);
-    return '<div class="ip-card'+(e.k===0?' al':'')+'" title="'+esc(det.join(' · ')+(q.length?' · Ficou fora: '+q.join('; '):''))+'"><span class="ip-lg"><b>'+esc(ini)+'</b><img src="'+API+'/food/foto/'+encodeURIComponent(x.cli)+'/_logop" alt="" crossorigin="anonymous" onload="ipLogo(this)" onerror="this.remove()"></span><span class="ip-nm">'+esc(x.nome)+'</span><span class="ip-tg '+tg[0]+'">'+tg[1]+'</span><small>'+lin+'</small></div>';
+    var par=impSetores(x,ag).filter(function(s){ return s.k==='er'; });
+    var lin=par.length&&!x.esperando?'<b style="color:var(--hx-er)">'+esc(par.map(function(s){ return s.nome; }).join(', ').toLowerCase())+': papel parado</b>':x.esperando?'<b style="color:var(--hx-er)">'+x.esperando+' esperando papel</b>':x.fila?'<b style="color:var(--hx-av)">'+x.fila+' na fila</b>':!x.visto?'nunca foi ligado':x.ligado?'visto há '+impHa(ag-x.visto):'desde '+impHora(x.visto);
+    return '<div class="ip-card'+(e.k===0||par.length?' al':'')+(IMP_SEL===x.cli?' on':'')+'" role="button" tabindex="0" onclick="impSel(\''+esc(x.cli)+'\')" onkeydown="if(event.key===\'Enter\')impSel(\''+esc(x.cli)+'\')" title="'+esc(det.join(' · ')+(q.length?' · Ficou fora: '+q.join('; '):''))+'"><span class="ip-lg"><b>'+esc(ini)+'</b><img src="'+API+'/food/foto/'+encodeURIComponent(x.cli)+'/_logop" alt="" crossorigin="anonymous" onload="ipLogo(this)" onerror="this.remove()"></span><span class="ip-nm">'+esc(x.nome)+'</span><span class="ip-tg '+tg[0]+'">'+tg[1]+'</span><small>'+lin+'</small></div>';
   }).join(''):'<div class="vazio">Nenhuma loja.</div>';
+  impDetalhe();
   if(PG_ATUAL==='dash'&&DS.r) dsDesenha();   /* o ranking e os alertas do Dash usam o estado da impressão */
 }
 /* ── (ADMIN-DASH, Worker 540) Dash: vendas de todas as lojas. A rota /admin/dash devolve as somas por dia, loja e canal e por dia, loja e hora;
@@ -2447,7 +2483,8 @@ function dsAlertas(R){
   var a=[], h=R.h, h3=dsSoma(h,-3);
   if(IMP_D) (IMP_D.lojas||[]).forEach(function(x){ var e=impEstado(x,IMP_D.agora||Date.now());
     if(e.k===0) a.push({er:1,ic:'🖨️',t:'<b>'+esc(x.nome)+'</b> está com o programa de impressão desligado e teve pedido na última hora'+(x.esperando?' ('+dsPl(x.esperando,'pedido esperando','pedidos esperando')+' papel)':'')+'.'});
-    else if(x.esperando) a.push({er:1,ic:'🖨️',t:'<b>'+esc(x.nome)+'</b> tem '+dsPl(x.esperando,'pedido esperando','pedidos esperando')+' papel.'}); });
+    else if(x.esperando) a.push({er:1,ic:'🖨️',t:'<b>'+esc(x.nome)+'</b> tem '+dsPl(x.esperando,'pedido esperando','pedidos esperando')+' papel.'});
+    if(x.ligado) impSetores(x,IMP_D.agora||Date.now()).forEach(function(s){ if(s.k==='er') a.push({er:1,ic:'🧾',t:'<b>'+esc(x.nome)+'</b>: '+dsPl(s.pend,'papel parado','papéis parados')+' no setor <b>'+esc(s.nome)+'</b> com o programa ligado. A impressora pode estar desligada ou sem papel.'}); }); });
   Object.keys(R.loj).forEach(function(k){ var l=R.loj[k]; if(!R.ativo[k]) return;
     if(l.ult&&l.ult<=h3&&l.nd>=3) a.push({ic:'⏸️',t:'<b>'+esc(l.nome)+'</b> não vende desde '+dsCurto(l.ult)+' ('+Math.round((Date.parse(h)-Date.parse(l.ult))/86400000)+' dias parada).'});
     else if(l.p7>=30000&&l.d7<l.p7*0.65) a.push({ic:'📉',t:'<b>'+esc(l.nome)+'</b> vendeu '+dsC(l.d7)+' nos últimos 7 dias, '+Math.round((1-l.d7/l.p7)*100)+'% a menos que nos 7 anteriores ('+dsC(l.p7)+').'});
