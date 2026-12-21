@@ -11,7 +11,8 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
-const ehFoto = (u) => u.origin === API && u.pathname.startsWith('/food/foto/');
+// imagens de fundo da entrada moram junto dos vídeos (/food/video/); a tela pede com ?f=1 para entrarem aqui como foto
+const ehFoto = (u) => u.origin === API && (u.pathname.startsWith('/food/foto/') || (u.pathname.startsWith('/food/video/') && u.searchParams.get('f') === '1'));
 const ehFonte = (u) => u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com';
 const ehTela = (u) => u.origin === self.location.origin && (u.pathname.startsWith('/totem/') || u.pathname.startsWith('/site/'))
   && !/\.(mp4|webm|mov|zip|apk|exe)$/i.test(u.pathname);

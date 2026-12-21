@@ -12,8 +12,8 @@
   const API = M.api, HDR = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jwt };
   const el = (id) => document.getElementById(id);
   const esc = (t) => String(t == null ? '' : t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const PADRAO = { ativo: 0, formato: 'v', frase: '', modo: 'ambos', cat: 'esq', capa: 1, topo: 1, rotulo: '', ofs: [], troca: 5, princ: 1, cobrar: 'totem', pg: ['caixa'], ajuda: 1, video: '', cols: 0, pgPos: 'baixo', tktVia: 'maquininha', pedeNome: 0, pedeDoc: 0, chBipe: 0, chSom: 1, chVoz: 0, chMin: 10 };
-  const LADO = 400;
+  const PADRAO = { ativo: 0, formato: 'v', frase: '', modo: 'ambos', cat: 'esq', capa: 1, topo: 1, rotulo: '', ofs: [], troca: 5, princ: 1, cobrar: 'totem', pg: ['caixa'], ajuda: 1, video: '', fundos: [], fundoSeg: 6, cols: 0, pgPos: 'baixo', tktVia: 'maquininha', pedeNome: 0, pedeDoc: 0, chBipe: 0, chSom: 1, chVoz: 0, chMin: 10 };
+  const LADO = 400, MAX_FUNDOS = 8;
   let D = null, C = {}, PRODS = [], salvo = '';
 
   fetch(API + '/painel/live-config', { headers: HDR }).then((r) => r.json()).then((d) => {
@@ -47,6 +47,15 @@
   #tq-ofs label { display: flex; gap: 8px; align-items: center; font-size: 13px; padding: 5px 0; cursor: pointer; }
   #tq-ofs input { width: 16px; height: 16px; flex: none; accent-color: #FF5A00; }
   #tq-ofs small { color: #8E8E93; font-size: 11.5px; }
+  #tq-funs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 8px; }
+  #tq-funs .tq-fun { position: relative; border: 1px solid #DFDFE4; border-radius: 10px; overflow: hidden; background: #F3F3F5; }
+  #tq-funs .tq-fun img { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; }
+  #tq-funs .tq-fun i { position: absolute; left: 6px; top: 6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: rgba(28, 28, 30, .72); color: #fff; font: 800 11.5px/20px 'Manrope', sans-serif; text-align: center; }
+  #tq-funs .tq-fun div { display: flex; border-top: 1px solid #DFDFE4; background: #fff; }
+  #tq-funs .tq-fun button { flex: 1; height: 30px; border: 0; background: none; font: 800 14px 'Manrope', sans-serif; color: #1C1C1E; cursor: pointer; }
+  #tq-funs .tq-fun button + button { border-left: 1px solid #DFDFE4; }
+  #tq-funs .tq-fun button:disabled { color: #C7C7CC; cursor: default; }
+  #tq-funs .tq-fun button:focus-visible { outline: 2px solid #1C1C1E; outline-offset: -2px; }
   #tq-volta { display: none; position: fixed; left: 10px; top: 10px; z-index: 71; }
   body.tq-aberto { background: #D9D9DE; }
   /* tela estreita (o painel aberto no celular): as configurações ocupam a tela e um botão alterna com o totem */
@@ -64,7 +73,7 @@
     v.style.cssText = 'border:1px solid #DFDFE4;border-radius:10px;background:#fff;font:700 13.5px Manrope,sans-serif;padding:10px 14px;cursor:pointer';
     const c = (D.cfg && D.cfg.toque) || {};
     for (const k in PADRAO) C[k] = (c[k] === undefined || c[k] === null) ? PADRAO[k] : c[k];
-    C.ofs = (C.ofs || []).slice(); C.pg = (C.pg || ['caixa']).slice();
+    C.ofs = (C.ofs || []).slice(); C.pg = (C.pg || ['caixa']).slice(); C.fundos = (Array.isArray(C.fundos) ? C.fundos : []).slice(0, MAX_FUNDOS);
     salvo = JSON.stringify(C);
     PRODS = T.produtos().sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR'));
     document.body.classList.add('tq-aberto');
@@ -108,6 +117,7 @@
         + (C.video ? '<button type="button" class="btn" id="tq-vid-tira">Remover vídeo</button><span style="font-size:12.5px;font-weight:700;color:#16A34A">Vídeo no fundo da entrada.</span>' : '')
       + '</div>'
       + nota('MP4, WebM ou MOV, até 90 MB. Roda sem som e em repetição atrás da tela de entrada; a frase fica branca por cima. Um vídeo curto (10 a 20 segundos), no mesmo formato da tela, fica melhor. Só vale depois de Salvar.')
+      + blocoFundos()
       + tit('Ofertas')
       + chk('capa', 'Banner de ofertas na tela de entrada')
       + chk('topo', 'Banner de ofertas no topo do cardápio')
@@ -164,6 +174,64 @@
       + nota('Em outros aparelhos, abra o link no navegador, em tela cheia. Para tablet de mesa, acrescente <b>&amp;mesa=12</b> no fim do link (troque 12 pelo número da mesa). Não compartilhe o link.')
       + nota('No aparelho do totem não fique logado no painel: com o login do dono, estas configurações aparecem. Se aparecerem lá, toque em Ocultar.');
   }
+  // imagens de fundo da entrada: miniaturas na ordem em que passam no totem, com mover e remover
+  const urlFundo = (id) => API + '/food/video/' + encodeURIComponent(D.cli) + '/' + encodeURIComponent(id);
+  function blocoFundos() {
+    const n = C.fundos.length;
+    return rot('Imagens de fundo da entrada')
+      + (n ? '<div id="tq-funs">' + C.fundos.map((id, i) => `<div class="tq-fun"><img src="${esc(urlFundo(id))}" alt="Imagem de fundo ${i + 1}" loading="lazy"><i>${i + 1}</i><div>`
+          + `<button type="button" data-fun-move="${i}" data-para="-1" aria-label="Mover a imagem ${i + 1} para antes"${i ? '' : ' disabled'}>&larr;</button>`
+          + `<button type="button" data-fun-move="${i}" data-para="1" aria-label="Mover a imagem ${i + 1} para depois"${i < n - 1 ? '' : ' disabled'}>&rarr;</button>`
+          + `<button type="button" data-fun-tira="${i}" aria-label="Remover a imagem ${i + 1}">&times;</button></div></div>`).join('') + '</div>' : '')
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">'
+        + (n < MAX_FUNDOS ? `<label class="btn" style="cursor:pointer">${n ? 'Adicionar imagens' : 'Escolher imagens'}<input type="file" id="tq-fun-arq" accept="image/jpeg,image/png,image/webp" multiple hidden></label>` : '')
+        + (n ? `<span style="font-size:12.5px;font-weight:700;color:#16A34A">${n === 1 ? '1 imagem no fundo da entrada.' : n + ' imagens passando no fundo da entrada.'}</span>` : '')
+      + '</div>'
+      + nota('JPG, PNG ou WebP, até ' + MAX_FUNDOS + ' imagens de até 15 MB cada (são reduzidas antes de enviar). Com uma imagem, ela fica parada no fundo da entrada; com mais de uma, elas vão passando em sequência, na ordem acima, e a frase fica branca por cima. Imagens no mesmo formato da tela ficam melhores. Se também houver vídeo, o vídeo tem prioridade: as imagens só aparecem sem vídeo ou se ele não carregar. Só vale depois de Salvar.')
+      + (n > 1 ? rot('Trocar de imagem a cada (segundos)') + `<input class="inp" data-tx="fundoSeg" type="number" min="3" max="60" value="${C.fundoSeg || 6}" style="width:110px">` : '');
+  }
+  // reduz a imagem no navegador (lado maior até 1920, JPEG), como o painel faz com as fotos de produto: o totem baixa rápido
+  function reduzImagem(arq) {
+    return new Promise((ok, erro) => {
+      const u = URL.createObjectURL(arq), im = new Image();
+      im.onload = () => {
+        URL.revokeObjectURL(u);
+        const w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, 1920 / Math.max(w, h, 1));
+        if (!w || !h) return erro(new Error('vazia'));
+        const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+        cv.toBlob((b) => (b ? ok(b) : erro(new Error('sem imagem'))), 'image/jpeg', 0.85);
+      };
+      im.onerror = () => { URL.revokeObjectURL(u); erro(new Error('ilegivel')); };
+      im.src = u;
+    });
+  }
+  // envia uma imagem de cada vez para o mesmo armazenamento do vídeo (/painel/video-upload, que também aceita imagem)
+  let enviandoFundos = false;
+  async function enviaFundos(lista) {
+    let arqs = Array.from(lista || []); if (!arqs.length || enviandoFundos) return;
+    const cabem = MAX_FUNDOS - C.fundos.length; let aviso = '';
+    if (arqs.length > cabem) { arqs = arqs.slice(0, cabem); aviso = ' O limite é de ' + MAX_FUNDOS + ' imagens; as que passaram disso ficaram de fora.'; }
+    enviandoFundos = true; let foram = 0; const falhas = [];
+    for (let i = 0; i < arqs.length; i++) {
+      const a = arqs[i];
+      diz('Enviando a imagem ' + (i + 1) + ' de ' + arqs.length + '…');
+      try {
+        if (!/^image\/(jpeg|png|webp)$/.test(a.type)) throw new Error('não é JPG, PNG nem WebP');
+        if (a.size > 15000000) throw new Error('passa de 15 MB');
+        let b; try { b = await reduzImagem(a); } catch (e) { throw new Error('não consegui abrir a imagem'); }
+        const r = await fetch(API + '/painel/video-upload', { method: 'POST', headers: { Authorization: 'Bearer ' + jwt, 'Content-Type': 'image/jpeg' }, body: b });
+        let j = {}; try { j = await r.json(); } catch (e) { /* resposta inesperada */ }
+        if (!j.ok || !j.vid) throw new Error(j.mensagem || 'o servidor recusou (' + r.status + ')');
+        C.fundos.push(j.vid); foram++; form(); T.aplica(C);
+      } catch (e) { falhas.push((a.name || 'imagem') + ': ' + String((e && e.message) || e)); }
+    }
+    enviandoFundos = false;
+    form(); mudou();
+    if (falhas.length) diz((foram ? foram + (foram === 1 ? ' imagem enviada (toque em Salvar para valer). ' : ' imagens enviadas (toque em Salvar para valer). ') : '') + 'Não entrou: ' + falhas.join('; ') + '.' + aviso, '#DC2626');
+    else diz((foram === 1 ? 'Imagem enviada.' : foram + ' imagens enviadas.') + ' Toque em Salvar para valer no totem.' + aviso, aviso ? '#B45309' : '#16A34A');
+  }
+
   function diz(tx, cor) { const m = el('tq-m'); m.textContent = tx || ''; m.style.color = cor || '#8E8E93'; }
   function mudou() { T.aplica(C); diz(JSON.stringify(C) === salvo ? '' : 'Mudanças ainda não salvas.'); }
 
@@ -189,6 +257,7 @@
   function mudouCampo(ev) {
     const t = ev.target, d = t.dataset || {};
     if (t.id === 'tq-vid-arq') { enviaVideo(t.files && t.files[0]); t.value = ''; return; }
+    if (t.id === 'tq-fun-arq') { const fs = Array.from(t.files || []); t.value = ''; enviaFundos(fs); return; }
     if (d.sel) { C[d.sel] = d.sel === 'cols' ? (parseInt(t.value, 10) || 0) : t.value; if (d.sel === 'cobrar') form(); }
     else if (d.ck) C[d.ck] = t.checked ? 1 : 0;
     else if (d.pg) { const i = C.pg.indexOf(d.pg); if (t.checked && i < 0) C.pg.push(d.pg); if (!t.checked && i >= 0) C.pg.splice(i, 1); }
@@ -202,6 +271,7 @@
   function texto(ev) {
     const k = ev.target.dataset && ev.target.dataset.tx; if (!k) return;
     C[k] = k === 'troca' ? Math.max(2, Math.min(60, parseInt(ev.target.value, 10) || 5))
+      : k === 'fundoSeg' ? Math.max(3, Math.min(60, parseInt(ev.target.value, 10) || 6))
       : k === 'chMin' ? Math.max(2, Math.min(60, parseInt(ev.target.value, 10) || 10))
       : String(ev.target.value).slice(0, k === 'frase' ? 40 : 30);
     mudou();
@@ -222,6 +292,12 @@
     const b = ev.target.closest('button'); if (!b) return;
     if (b.id === 'tq-salvar') return salvar();
     if (b.id === 'tq-vid-tira') { C.video = ''; form(); mudou(); return; }
+    if (b.dataset.funTira) { C.fundos.splice(parseInt(b.dataset.funTira, 10), 1); form(); mudou(); return; }
+    if (b.dataset.funMove) {
+      const i = parseInt(b.dataset.funMove, 10), j = i + parseInt(b.dataset.para, 10);
+      if (j >= 0 && j < C.fundos.length) { const x = C.fundos[i]; C.fundos[i] = C.fundos[j]; C.fundos[j] = x; form(); mudou(); const nb = document.querySelector('#tq-funs [data-fun-move="' + j + '"][data-para="' + b.dataset.para + '"]'); if (nb && !nb.disabled) nb.focus(); }
+      return;
+    }
     if (b.dataset.copia) { const i = el(b.dataset.copia); i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(() => document.execCommand('copy')).then(() => diz('Copiado.', '#16A34A')); return; }
     if (b.id === 'tq-alterna') { document.body.classList.add('tq-ver-totem'); return; }
     if (b.id === 'tq-ocultar') {
@@ -247,6 +323,7 @@
       if (c.pedeDoc && !g.pedeDoc) throw new Error('Salvei, mas o servidor ainda não guarda o CPF/CNPJ na nota. Publique o Worker 506 e salve de novo.');
       if (c.pgPos === 'topo' && g.pgPos !== 'topo') throw new Error('Salvei, mas o servidor ainda não guarda a posição do pagamento. Publique o Worker 299 e salve de novo.');
       if (c.cols && !g.cols) throw new Error('Salvei, mas o servidor ainda não guarda os produtos por linha. Publique o Worker 298 e salve de novo.');
+      if (c.fundos.length && !(g.fundos && g.fundos.length)) throw new Error('Salvei, mas o servidor ainda não guarda as imagens de fundo. Publique o Worker 542 e salve de novo.');
       if (c.video && !g.video) throw new Error('Salvei, mas o servidor ainda não guarda o vídeo de fundo. Publique o Worker 297 e salve de novo.');
       D.cfg = d.cfg; salvo = JSON.stringify(C);
       diz(g.ativo ? 'Salvo. Totem de toque ligado.' : 'Salvo. Totem desligado (modo teste).', '#16A34A');

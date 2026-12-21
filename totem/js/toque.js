@@ -13,16 +13,16 @@
 
   // ----- configuração do painel -----
   const S = M.servidor || null;
-  const C = Object.assign({ ativo: 0, formato: 'v', frase: '', modo: 'ambos', cat: 'esq', capa: 1, topo: 1, rotulo: '', ofs: [], troca: 5, princ: 1, cobrar: 'totem', pg: ['caixa'], ajuda: 1, video: '', cols: 0, pgPos: 'baixo', pedeNome: 0, pedeDoc: 0 }, (S && S.toque) || {});
+  const C = Object.assign({ ativo: 0, formato: 'v', frase: '', modo: 'ambos', cat: 'esq', capa: 1, topo: 1, rotulo: '', ofs: [], troca: 5, princ: 1, cobrar: 'totem', pg: ['caixa'], ajuda: 1, video: '', fundos: [], fundoSeg: 6, cols: 0, pgPos: 'baixo', pedeNome: 0, pedeDoc: 0 }, (S && S.toque) || {});
   const Q = new URLSearchParams(location.search);
   if (/^[vh]$/.test(Q.get('formato') || '')) C.formato = Q.get('formato'); // para conferir o outro formato sem mexer no painel
   // pré-visualização: sem a chave do totem (ou seja, sempre em modo teste) o link aceita ...&demo={"cat":"topo","pg":["caixa","pix"]} para ver uma configuração antes de salvar no painel
-  if (!S && Q.get('demo')) { try { Object.assign(C, JSON.parse(Q.get('demo')), { ativo: 0 }); if (!Array.isArray(C.pg) || !C.pg.length) C.pg = ['caixa']; if (!Array.isArray(C.ofs)) C.ofs = []; } catch (e) { /* demo inválido: fica o padrão */ } }
+  if (!S && Q.get('demo')) { try { Object.assign(C, JSON.parse(Q.get('demo')), { ativo: 0 }); if (!Array.isArray(C.pg) || !C.pg.length) C.pg = ['caixa']; if (!Array.isArray(C.ofs)) C.ofs = []; if (!Array.isArray(C.fundos)) C.fundos = []; } catch (e) { /* demo inválido: fica o padrão */ } }
   const MESA = M.mesa || '';                 // tablet de mesa: o pedido entra na conta da mesa
   let ENVIA = !!(M.cli && S && C.ativo);     // senão: modo teste
   let EDITANDO = false;                      // dono logado com o painel de configurações aberto ao lado: nada é enviado
   const FORMAS = ['caixa', 'dinheiro', 'pix', 'credito', 'debito'];   // 'dinheiro': o cliente escolhe Dinheiro e paga no caixa (exige Worker 504)
-  function arrumaCfg() { C.pg = (Array.isArray(C.pg) ? C.pg : []).filter((p) => FORMAS.includes(p)); if (!C.pg.length) C.pg = ['caixa']; if (!Array.isArray(C.ofs)) C.ofs = []; }
+  function arrumaCfg() { C.pg = (Array.isArray(C.pg) ? C.pg : []).filter((p) => FORMAS.includes(p)); if (!C.pg.length) C.pg = ['caixa']; if (!Array.isArray(C.ofs)) C.ofs = []; if (!Array.isArray(C.fundos)) C.fundos = []; }
   arrumaCfg();
   const frase = () => C.frase || (M.ehRest === false ? 'Faça seu pedido aqui' : 'Bateu a fome?');
   const rotulo = () => C.rotulo || 'Oferta de hoje';
@@ -219,6 +219,10 @@
     st.textContent = `
       /* z-index negativo: o vídeo e o véu ficam atrás de tudo o que já existe na entrada, sem mexer na posição de nada */
       #inicio-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; background: #111; }
+      /* imagens de fundo: duas camadas no mesmo lugar do vídeo; a que entra aparece por cima da que está, sem clarão no meio da troca */
+      #inicio > .inicio-foto { position: absolute; inset: 0; z-index: -1; background: #111 center / cover no-repeat; opacity: 0; transition: opacity 1.4s ease; pointer-events: none; }
+      #inicio > .inicio-foto.on { opacity: 1; }
+      @media (prefers-reduced-motion: reduce) { #inicio > .inicio-foto { transition: none; } }
       #inicio.com-video::after { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(rgba(0, 0, 0, .52), rgba(0, 0, 0, .34) 45%, rgba(0, 0, 0, .62)); pointer-events: none; }
       #inicio.com-video > .loja-logo { color: #fff; }
       #inicio.com-video > .loja-logo img { background: #fff; border-radius: 36px; padding: 16px 30px; box-sizing: content-box; } /* a logo ganha uma placa branca para aparecer sobre o vídeo */
@@ -230,15 +234,18 @@
     document.head.appendChild(st);
   })();
   let videoRuim = '';
+  const urlMidia = (id) => `${M.api}/food/video/${encodeURIComponent(M.cli)}/${encodeURIComponent(id)}`;
   function fundoVideo() {
     const ini = $('#inicio'); let v = $('#inicio-video');
-    const url = C.video && M.cli ? `${M.api}/food/video/${encodeURIComponent(M.cli)}/${encodeURIComponent(C.video)}` : '';
-    if (!url || url === videoRuim) { if (v) v.remove(); ini.classList.remove('com-video'); return; }
+    const url = C.video && M.cli ? urlMidia(C.video) : '';
+    // sem vídeo (ou vídeo que não carrega): entram as imagens de fundo, se houver. Com vídeo, ele tem prioridade.
+    if (!url || url === videoRuim) { if (v) v.remove(); fundoFotos(); return; }
+    limpaFotos();
     if (!v) {
       v = document.createElement('video'); v.id = 'inicio-video';
       v.muted = true; v.loop = true; v.autoplay = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('aria-hidden', 'true'); v.preload = 'auto';
       // vídeo apagado ou que não carrega: volta ao fundo normal e não tenta de novo esse mesmo vídeo
-      v.addEventListener('error', () => { videoRuim = v.getAttribute('src') || ''; v.remove(); ini.classList.remove('com-video'); });
+      v.addEventListener('error', () => { videoRuim = v.getAttribute('src') || ''; v.remove(); ini.classList.remove('com-video'); fundoFotos(); });
       ini.prepend(v);
     }
     if (v.getAttribute('src') !== url) v.src = url;
@@ -247,8 +254,64 @@
   }
   function tocaFundo() {
     try { tocaVideos(); } catch (e) { /* a lista ainda não foi desenhada */ } // os vídeos da lista seguem a mesma regra: só tocam no cardápio
+    rodaFotos();
     const v = $('#inicio-video'); if (!v) return;
     if (totem.classList.contains('em-cardapio')) v.pause(); else v.play().catch(() => {});
+  }
+
+  // ----- imagens de fundo da tela de entrada -----
+  // Enviadas pelo dono nas configurações (C.fundos, na ordem dele). Uma imagem fica parada; com mais de uma, passam em
+  // sequência e em repetição, com o mesmo véu escuro e a frase branca do vídeo. Só entra na tela a imagem que já chegou:
+  // a que não carrega é pulada, e sem nenhuma a entrada fica com o fundo normal. A troca para enquanto o cliente está no cardápio.
+  // O ?f=1 no endereço é só para o sw.js saber que é imagem e guardar no aparelho (o totem abre sem internet).
+  const urlFoto = (id) => urlMidia(id) + '?f=1';
+  const fotoOk = {}, fotoRuim = {};
+  let FUN = { chave: '', urls: [], i: -1, t: null, tSome: null, seg: 0, cima: null };
+  function limpaFotos() {
+    clearInterval(FUN.t); clearTimeout(FUN.tSome);
+    $$('#inicio > .inicio-foto').forEach((x) => x.remove());
+    FUN = { chave: '', urls: [], i: -1, t: null, tSome: null, seg: 0, cima: null };
+  }
+  function fundoFotos() {
+    const ini = $('#inicio');
+    const urls = (M.cli && Array.isArray(C.fundos) ? C.fundos : []).filter(Boolean).map(urlFoto).filter((u) => !fotoRuim[u]);
+    if (!urls.length) { limpaFotos(); ini.classList.remove('com-video'); return; }
+    const chave = urls.join('|');
+    if (chave !== FUN.chave) {
+      const naTela = FUN.i >= 0 ? FUN.urls[FUN.i] : '';
+      FUN.chave = chave; FUN.urls = urls; FUN.i = urls.indexOf(naTela); // a lista mudou (painel aberto): a imagem que está na tela continua, se ainda existir
+      urls.forEach((u) => {
+        if (fotoOk[u]) return;
+        const im = new Image();
+        im.onload = () => { fotoOk[u] = 1; if (FUN.i < 0 && FUN.urls.indexOf(u) >= 0) fundoFotos(); };
+        im.onerror = () => { fotoRuim[u] = 1; if (FUN.urls.indexOf(u) >= 0) fundoFotos(); };
+        im.src = u;
+      });
+    }
+    if (FUN.i < 0) { const p = urls.findIndex((u) => fotoOk[u]); if (p >= 0) mostraFoto(p); else $$('#inicio > .inicio-foto').forEach((x) => x.classList.remove('on')); }
+    ini.classList.toggle('com-video', FUN.i >= 0);
+    rodaFotos();
+  }
+  function mostraFoto(i) {
+    const ini = $('#inicio'); let cam = $$('#inicio > .inicio-foto');
+    while (cam.length < 2) { const d = document.createElement('div'); d.className = 'inicio-foto'; d.setAttribute('aria-hidden', 'true'); ini.prepend(d); cam = $$('#inicio > .inicio-foto'); }
+    const velha = FUN.cima, nova = cam[0] === velha ? cam[1] : cam[0];
+    nova.style.backgroundImage = 'url("' + FUN.urls[i] + '")';
+    if (velha) velha.after(nova); // a que entra fica por cima da que está
+    void nova.offsetWidth; nova.classList.add('on');
+    clearTimeout(FUN.tSome); if (velha) FUN.tSome = setTimeout(() => velha.classList.remove('on'), 1600);
+    FUN.cima = nova; FUN.i = i;
+  }
+  function proximaFoto() {
+    const n = FUN.urls.length; if (n < 2 || FUN.i < 0) return;
+    for (let k = 1; k < n; k++) { const j = (FUN.i + k) % n; if (fotoOk[FUN.urls[j]]) { mostraFoto(j); return; } }
+  }
+  function rodaFotos() {
+    const seg = Math.max(3, Math.min(60, parseInt(C.fundoSeg, 10) || 6));
+    const roda = FUN.urls.length > 1 && !totem.classList.contains('em-cardapio');
+    if (!roda) { clearInterval(FUN.t); FUN.t = null; return; }
+    if (FUN.t && FUN.seg === seg) return;
+    clearInterval(FUN.t); FUN.seg = seg; FUN.t = setInterval(proximaFoto, seg * 1000);
   }
 
   // ----- produtos por linha -----
@@ -1174,7 +1237,7 @@
     const guarda = () => navigator.serviceWorker.ready.then((reg) => {
       if (!reg.active || navigator.onLine === false) return;
       const arquivos = [location.href].concat(performance.getEntriesByType('resource').map((r) => r.name));
-      const fotos = Array.from(new Set(M.itens.map((i) => i.foto).concat(M.logo).filter((u) => u && u.indexOf('/food/foto/') > 0)));
+      const fotos = Array.from(new Set(M.itens.map((i) => i.foto).concat(M.logo).filter((u) => u && u.indexOf('/food/foto/') > 0).concat(M.cli && Array.isArray(C.fundos) ? C.fundos.filter(Boolean).map(urlFoto) : [])));
       reg.active.postMessage({ tipo: 'guardar', arquivos, fotos });
     }).catch(() => {});
     navigator.serviceWorker.register('sw.js').then(() => { setTimeout(guarda, 5000); setInterval(guarda, 600000); addEventListener('online', guarda); })
