@@ -228,9 +228,8 @@ function vSemCfg(){
  return '<div class="mid"><h1>Falta configurar a mesa deste evento</h1><p class="lead">'+(S.chefe?'Diga quais classes e serviços são vendidos na mesa, os preços e as formas de pagamento.':'Peça ao dono ou ao gerente para configurar as classes, os serviços e os preços.')+'</p>'+(S.chefe?'<button class="btn blue" data-act="cfg">Configurar a mesa</button>':'')+'</div>';
 }
 function vBipar(){
- return '<div class="mid"><div class="frame"></div><h1>Bipe o QR Code do atleta</h1><p class="lead">É o código do ingresso, em Meus ingressos no app. A ficha abre na hora, pronta para a pesagem.</p>'+
-  '<button class="btn blue" data-act="camera">Ler com a câmera</button>'+
-  '<form class="busca" id="busca"><input id="q" placeholder="Nome, CPF ou WhatsApp" autocomplete="off" aria-label="Buscar atleta por nome, CPF ou WhatsApp"><button class="btn" '+(S.busy?'disabled':'')+'>Buscar</button></form>'+
+ return '<div class="mid"><div class="frame"></div><h1>Bipe o ingresso do atleta</h1><p class="lead">Passe o QR Code do ingresso no leitor. A ficha abre na hora, pronta para a pesagem.</p>'+
+  '<form class="busca" id="busca"><input id="q" placeholder="Código do ingresso, nome, CPF ou WhatsApp" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Código do ingresso, nome, CPF ou WhatsApp do atleta"><button class="btn blue" '+(S.busy?'disabled':'')+'>Abrir</button></form><button class="link" data-act="camera" style="margin-top:12px">Sem leitor? Ler com a câmera</button>'+
   (S.lista?(S.lista.length?'<div class="rows pick">'+S.lista.map(function(x){ return '<button class="r" data-ing="'+esc(x.id)+'"><div class="g"><b>'+esc(x.nome)+'</b><small>'+esc([x.tipo,x.cpf].filter(Boolean).join(' · '))+'</small></div></button>'; }).join('')+'</div>':'<p class="lead">Ninguém com esse nome ou número neste evento.</p>'):'')+'</div>';
 }
 function iniciais(n){ var p=String(n||'').trim().split(/\s+/); return ((p[0]||'?')[0]+(p.length>1?p[p.length-1][0]:'')).toUpperCase(); }
@@ -372,6 +371,8 @@ document.addEventListener('submit',function(e){ e.preventDefault(); var f=e.targ
  if(f==='busca'){ var q=document.getElementById('q').value.trim(); if(q) buscar(q); }
  else if(f==='pesar'){ manda('pesar',{altura:document.getElementById('alt').value,peso:document.getElementById('pes').value},function(){ S.repesar=false; S.tab=1; }); }
  else if(f==='fcfg') salvaCfg(); });
+/* leitor de código (digita como teclado e dá Enter): o que for digitado fora de um campo cai no campo do atleta */
+document.addEventListener('keydown',function(e){ if(e.ctrlKey||e.metaKey||e.altKey||e.key.length!==1) return; var q=document.getElementById('q'), a=document.activeElement; if(!q||a===q||document.querySelector('.modal')||(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return; q.focus(); });
 document.addEventListener('change',function(e){ if(e.target.id==='term'){ S.term=e.target.value; try{ localStorage.setItem('lf_mesa_term',S.term); }catch(_){} render(); } });
 document.addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b||b.disabled||b.type==='submit'&&b.form) return; var d=b.dataset;
  if(d.ev){ abrir(d.ev); return; }
