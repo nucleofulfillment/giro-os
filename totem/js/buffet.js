@@ -398,7 +398,8 @@
   function voltaInicio() {
     pixVez++;
     if (TESTE && E.simKg > 0) { E.simKg = 0; E.kg = 0; }   // demonstração: o prato de mentira sai sozinho, pronto para a próxima
-    E.travado = E.online && E.kg >= NA_BALANCA; fase('espera');
+    // (BAL-22/12) com a balança sem resposta, vale a última leitura boa: se o prato estava lá, continua travado até ele sair de verdade
+    E.travado = E.online ? E.kg >= NA_BALANCA : !!E.ultTem; fase('espera');
   }
   async function abrePix() {
     const r = E.resp; if (!r || !r.conta) return;
@@ -450,6 +451,10 @@
   // passou (ou digitou) o cartão da comanda
   function cartaoLido(n) {
     if (!C.cartao || !n || E.fase === 'ligar') return;
+    // (BAL-22/12) o leitor às vezes lê o mesmo cartão duas vezes seguidas: a segunda leitura ficava guardada como "próximo" e a
+    // pesagem seguinte (o mesmo prato de novo, ou o prato de outro cliente) caía sozinha nesse cartão
+    if (E.fase === 'enviando' && n === E.card) return;
+    if (n === E.ultCard && Date.now() - (E.ultCardEm || 0) < 2500) return;
     bip(880); E.mexeu = Date.now(); E.contagem = 0; $('#erro').hidden = E.fase !== 'erro';
     if (E.fase === 'enviando') { E.prox = n; return; }   // a anterior ainda está indo: este é o próximo
     if (E.fase === 'fim' || E.fase === 'pago' || E.fase === 'pix') { voltaInicio(); }
@@ -524,6 +529,7 @@
         d.valor = r2(todas.reduce((s, x) => s + (x.valor != null ? Number(x.valor) : valorDe(liquido(E.fixo))), 0));
         d.impressora = todas.every((x) => x.impressora !== 0) ? todas[0].impressora : 0;
       }
+      E.ultCard = E.card || 0; E.ultCardEm = Date.now();   // (BAL-22/12) cartão que acabou de receber a pesagem (ver cartaoLido)
       E.resp = d; E.card = E.prox || 0; E.prox = 0; pintaFim(); fase('fim'); comemora($('#fim-live'));
       if (C.bebida) falaFixa('fim');   // sem a pergunta da bebida, essa frase já foi dita junto com o peso
     } catch (e) {
@@ -538,15 +544,18 @@
   function passo() {
     const agora = Date.now(), tem = E.online && E.kg >= NA_BALANCA;
     estaveis = E.online && E.estavel ? estaveis + 1 : 0;
-    if (tem) E.semPrato = 0; else if (!E.semPrato) E.semPrato = agora;
-    if (!tem) E.saiu = true;   // o prato saiu da balança desde o início desta pesagem (ver "fim")
+    // (BAL-22/12) PESAGEM EM DOBRO: leitura que falhou (balança ou programa sem resposta) contava como "prato saiu". Isso soltava a trava
+    // e o mesmo prato, ainda em cima da balança, era pesado e lançado de novo com o mesmo valor. Agora só leitura boa e vazia conta como saída.
+    if (E.online) { E.ultTem = tem; E.vazias = tem ? 0 : (E.vazias || 0) + 1; }
+    if (tem) E.semPrato = 0; else if (E.online && !E.semPrato) E.semPrato = agora;
+    if (E.online && !tem && E.vazias >= 2) E.saiu = true;   // o prato saiu da balança desde o início desta pesagem (ver "fim"): duas leituras boas e vazias seguidas
     // lojas com cartão ou bebida (ex.: Samar): liberam o prato mais cedo; as demais continuam como estavam
     const rapido = !!(C.cartao || C.bebida);
     const fora = E.semPrato && agora - E.semPrato > (rapido ? 800 : 1200);   // o prato saiu de verdade (não foi só uma leitura ruim)
     switch (E.fase) {
       case 'espera':
         // depois de uma pesagem a tela volta sozinha para o início; se o prato ainda está na balança, só aceita outro depois que ele sair
-        if (E.travado) { if (fora || !E.online) E.travado = false; }
+        if (E.travado) { if (fora) E.travado = false; }   // (BAL-22/12) balança sem resposta não solta mais a trava
         else if (tem) { fase('pesando'); break; }
         if (C.cartao && E.card && !tem && agora - E.cardEm > 60000) E.card = 0;   // passou o cartão e ninguém pesou
         // botão tocado e ninguém pesou: volta sozinho para o principal
