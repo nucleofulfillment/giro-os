@@ -177,6 +177,8 @@ td{padding:12px;border-bottom:1px solid var(--ln);vertical-align:middle}
   </div>
   <div id="aviso"></div>
 
+  <div class="bl" id="evoBl" style="margin-top:16px" hidden><h3>Evolução de vendas <span class="esp"></span><span id="evoPer" style="font-size:12.5px;font-weight:700;color:var(--mu2)"></span></h3><div id="evo"></div><div class="leg" id="evoLeg"></div></div>
+
   <div class="bl" style="margin-top:16px"><h3>Bruto, taxas e líquido</h3><div id="taxas"></div></div>
 
   <div class="g2">
@@ -277,6 +279,7 @@ function aplicar(d,a,p,comp){
     else aviso('','<b>Exemplo de como vai ficar.</b> Assim que a Vileve liberar a conexão da sua conta, aparecem aqui as vendas de verdade das suas maquininhas.');
   }
   mostrar();
+  try{ evolucao(); }catch(e){}
 }
 function carregar(silencioso){
   var p=periodo(EST.per), pedido=++EST.pedido; EST.de=p.de; EST.ate=p.ate; $('tTit').textContent=p.tit; EST.limite=25;
@@ -290,6 +293,48 @@ function carregar(silencioso){
     aplicar(d,rs[1],p,comp);
     if(d&&d.ok&&d.pronto&&!EST.pre){ EST.pre=1; setTimeout(function(){ ['ontem','7d'].forEach(function(x){ var q=periodo(x); respostaDe(q.de,q.ate).catch(function(){}); }); },1500); }
   }).catch(function(){ if(pedido===EST.pedido) aviso('er','Sem internet agora. Assim que voltar, os números atualizam.'); });
+}
+/* (546) gráfico diário de vendas do mês, igual ao do Dashboard do painel: os dois leem /painel/livebank?resumo=dia (venda aprovada e não estornada, no dia em que foi recebida) */
+var EVO={t:0,chave:'',dias:null,buscando:false};
+function evoDias(d){
+  if(!d||!d.ok||!d.pronto) return null;
+  if(d.dias) return d.dias;
+  if(!d.vendas) return null;
+  var m={}; d.vendas.forEach(function(v){ if(!valida(v)) return; var h=hBR(v.quando); if(!h) return; var k=h.toISOString().slice(0,10), o=m[k]||(m[k]={n:0,v:0}); o.n++; o.v+=(Number(v.valor)||0)-(Number(v.devolvido)||0); });   /* Worker anterior ao 546 */
+  return m;
+}
+function evolucao(){
+  var h=hoje(), de=h.slice(0,8)+'01', chave=de+'|'+h;
+  if(EST.demo){ $('evoBl').hidden=true; return; }
+  if(EVO.buscando||(EVO.chave===chave&&Date.now()-EVO.t<60000)) return;
+  EVO.buscando=true;
+  fetch(API+'/painel/livebank?resumo=dia&de='+de+'&ate='+h,{headers:{'Authorization':'Bearer '+TK},cache:'no-store'})
+    .then(function(r){ return r.json().catch(function(){ return null; }); })
+    .then(function(d){ var m=evoDias(d); if(m){ EVO.dias=m; EVO.chave=chave; EVO.t=Date.now(); evoPintar(de,h); } })
+    .catch(function(){})
+    .then(function(){ EVO.buscando=false; });
+}
+function evoPintar(de,ate){
+  var ds=[], s, i, m=EVO.dias||{};
+  for(s=de;s<=ate;s=somaDia(s,1)) ds.push({k:s,n:(m[s]||{}).n||0,v:(m[s]||{}).v||0});
+  var W=window.innerWidth<700?420:900, H=210, pL=42, pR=12, pT=14, pB=26, mx=0, tn=0, tv=0;
+  ds.forEach(function(x){ if(x.n>mx) mx=x.n; tn+=x.n; tv+=x.v; });
+  mx=mx<=10?10:mx<=50?Math.ceil(mx/10)*10:Math.ceil(mx/100)*100;
+  var sx=(W-pL-pR)/Math.max(1,ds.length-1), pts=ds.map(function(x,j){ return [pL+sx*j, pT+(H-pT-pB)*(1-x.n/mx)]; });
+  if(pts.length===1) pts[0][0]=W/2;
+  var ln='M'+pts[0][0].toFixed(1)+','+pts[0][1].toFixed(1);
+  for(i=0;i<pts.length-1;i++){ var p0=pts[i-1]||pts[i], p1=pts[i], p2=pts[i+1], p3=pts[i+2]||p2, y1=Math.min(H-pB,p1[1]+(p2[1]-p0[1])/6), y2=Math.min(H-pB,p2[1]-(p3[1]-p1[1])/6);
+    ln+=' C'+(p1[0]+(p2[0]-p0[0])/6).toFixed(1)+','+y1.toFixed(1)+' '+(p2[0]-(p3[0]-p1[0])/6).toFixed(1)+','+y2.toFixed(1)+' '+p2[0].toFixed(1)+','+p2[1].toFixed(1); }
+  var area=ln+' L'+pts[pts.length-1][0].toFixed(1)+','+(H-pB)+' L'+pts[0][0].toFixed(1)+','+(H-pB)+' Z', g='', lx='', cs='', cada=Math.max(1,Math.ceil(ds.length/(W<500?5:8)));
+  for(i=0;i<=4;i++){ var y=pT+(H-pT-pB)*(i/4); g+='<line x1="'+pL+'" y1="'+y.toFixed(1)+'" x2="'+(W-pR)+'" y2="'+y.toFixed(1)+'" stroke="#ECECEF"/><text x="'+(pL-8)+'" y="'+(y+3.5).toFixed(1)+'" text-anchor="end" font-size="10" fill="#8E8E93">'+Math.round(mx*(1-i/4))+'</text>'; }
+  for(i=0;i<ds.length;i+=cada) lx+='<text x="'+pts[i][0].toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" font-size="9.5" fill="#8E8E93">'+diaCurto(ds[i].k)+'</text>';
+  ds.forEach(function(x,j){ cs+='<circle data-i="'+j+'" cx="'+pts[j][0].toFixed(1)+'" cy="'+pts[j][1].toFixed(1)+'" r="'+(W<500?3:4)+'" fill="#fff" stroke="#FF3D5E" stroke-width="2" style="cursor:pointer"><title>'+diaCurto(x.k)+': '+x.n+(x.n===1?' venda':' vendas')+' · '+brl(x.v)+'</title></circle>'; });
+  $('evo').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" style="width:100%;height:210px;display:block"><defs><linearGradient id="evoA" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#FF3D5E" stop-opacity=".26"/><stop offset="100%" stop-color="#FF8A3D" stop-opacity="0"/></linearGradient><linearGradient id="evoL" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#FF6A3D"/><stop offset="100%" stop-color="#FF3D5E"/></linearGradient></defs>'+g+'<path d="'+area+'" fill="url(#evoA)"/><path d="'+ln+'" fill="none" stroke="url(#evoL)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>'+cs+lx+'</svg>';
+  var resumo='<span><b>'+tn.toLocaleString('pt-BR')+'</b>'+(tn===1?' venda':' vendas')+' · <b>'+brl(tv)+'</b> recebido no mês</span><span>Toque num ponto para ver o dia</span>';
+  $('evoLeg').innerHTML=resumo; $('evoPer').textContent=diaCurto(de)+' a '+diaCurto(ate);
+  $('evo').onclick=function(e){ var c=e.target&&e.target.getAttribute&&e.target.getAttribute('data-i'); if(c==null){ $('evoLeg').innerHTML=resumo; return; } var x=ds[Number(c)];
+    $('evoLeg').innerHTML='<span>Dia <b>'+diaCurto(x.k)+'</b> · <b>'+x.n+'</b>'+(x.n===1?' venda':' vendas')+' · <b>'+brl(x.v)+'</b> recebido</span><span>Mês: '+tn.toLocaleString('pt-BR')+' vendas · '+brl(tv)+'</span>'; };
+  $('evoBl').hidden=false;
 }
 function aviso(tipo,html){ $('aviso').innerHTML=html?'<div class="aviso'+(tipo?' '+tipo:'')+'"><span style="font-size:20px">'+(tipo==='er'?'⚠️':'💡')+'</span><div>'+html+'</div></div>':''; }
 function fechado(m){

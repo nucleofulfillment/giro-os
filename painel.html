@@ -1005,7 +1005,7 @@ html.loja-p .cd-dest{display:none!important}
         <div class="kpis" id="db-kpis"></div>
         <div class="db-evo-wrap" id="db-evo-wrap">
         <div class="card" style="margin-bottom:20px;min-width:0">
-          <h3><span class="lft">Evolução de pedidos</span><span class="fc-filtros" id="db-grafico-filtros" style="margin-bottom:0"></span></h3>
+          <h3><span class="lft" id="db-grafico-tit">Evolução de pedidos</span><span class="fc-filtros" id="db-grafico-filtros" style="margin-bottom:0"></span></h3>
           <div id="db-grafico-svg"></div>
           <div style="text-align:right;font-size:12px;color:var(--muted);margin-top:8px" id="db-grafico-total"></div>
         </div>
@@ -5295,11 +5295,20 @@ function distribuicaoPorTransportadora(iso,total){
   return out;
 }
 function mostrarDiaTip(ev,iso,total){
+  if(EVO_SRV){   /* (546) a mesma conta do LiveBank: vendas e recebido do dia */
+    var vs=EVO_SRV[iso]||{n:0,v:0}, hs='<div class="gt-data">'+dataBR(iso)+'</div>'+
+      '<div class="gt-total"><span>Vendas</span><span>'+(vs.n||0)+'</span></div>'+
+      '<div class="gt-total" style="margin-top:4px;border-top:0;padding-top:0;color:#2e9e5b"><span>Recebido</span><span>'+moeda(Math.round(vs.v||0)/100)+'</span></div>';
+    return posicionarDiaTip(ev,hs);
+  }
   var dist=distribuicaoPorTransportadora(iso,total), h='<div class="gt-data">'+dataBR(iso)+'</div>',i;
   for(i=0;i<dist.length;i++) h+='<div class="gt-row"><span>'+esc(dist[i].t.n)+'</span><b>'+dist[i].qtd+'</b></div>';
   h+='<div class="gt-total"><span>Total</span><span>'+total+'</span></div>';
   if(REAL){ var vd=0,nv=0; for(i=0;i<PEDIDOS.length;i++){ var pv=PEDIDOS[i]; if(pv.dia!==iso||pv.st==='cancelado') continue; vd+=Number(pv.vl)||0; nv++; }   /* valor total das vendas do dia (sem cancelados) */
     h+='<div class="gt-total" style="margin-top:4px;border-top:0;padding-top:0;color:#2e9e5b"><span>Vendas</span><span>'+moeda(Math.round(vd*100)/100)+'</span></div>'; }
+  posicionarDiaTip(ev,h);
+}
+function posicionarDiaTip(ev,h){
   var tt=el('graf-tip'); tt.innerHTML=h;
   tt.classList.add('on');
   var w=tt.offsetWidth, hh=tt.offsetHeight, alvo=(ev&&ev.currentTarget&&ev.currentTarget.getBoundingClientRect)?ev.currentTarget.getBoundingClientRect():null;
@@ -5335,13 +5344,48 @@ function animarEvolucao(){
   EVO_OBS=new IntersectionObserver(function(es){ if(es[0].isIntersecting) window.requestAnimationFrame(function(){ window.requestAnimationFrame(rodar); }); },{threshold:0.3});
   EVO_OBS.observe(box);
 }
+/* (546) vendas por dia na mesma conta do LiveBank (/painel/livebank?resumo=dia): venda aprovada e não estornada, no dia em que foi recebida.
+   Loja sem LiveBank, perfil sem acesso, período maior que 31 dias ou servidor sem resposta: o gráfico segue com os pedidos do painel, nunca fica vazio. */
+var VD={chave:'',dias:null,t:0,buscando:''}, EVO_SRV=null;
+function vendasDiaDe(d){
+  if(!d||!d.ok||!d.pronto) return null;
+  if(d.dias) return d.dias;
+  if(!d.vendas) return null;
+  var m={};   /* Worker anterior ao 546: devolve a lista inteira, a conta é feita aqui do mesmo jeito */
+  d.vendas.forEach(function(v){
+    if(!(v.situacao==='aprovada' && !v.estorno)) return;
+    var t=Date.parse(v.quando); if(isNaN(t)) return;
+    var k=new Date(t-3*3600000).toISOString().slice(0,10), o=m[k]||(m[k]={n:0,v:0});
+    o.n++; o.v+=(Number(v.valor)||0)-(Number(v.devolvido)||0);
+  });
+  return m;
+}
+function carregarVendasDia(ini,fim){
+  var chave=ini+'|'+fim; if(VD.buscando===chave) return; VD.buscando=chave;
+  var ctl=('AbortController' in window)?new AbortController():null, tm=setTimeout(function(){ if(ctl) try{ ctl.abort(); }catch(e){} },9000);
+  fetch(DELTADIS_API+'/painel/livebank?resumo=dia&de='+ini+'&ate='+fim,{headers:{'Authorization':'Bearer '+DD_TOKEN},cache:'no-store',signal:ctl?ctl.signal:undefined})
+    .then(function(r){ return r.json().catch(function(){ return null; }); })
+    .then(function(d){ var m=vendasDiaDe(d); if(m||VD.chave!==chave) VD.dias=m; })   /* falha ao atualizar: fica com o que já estava na tela */
+    .catch(function(){ if(VD.chave!==chave) VD.dias=null; })
+    .then(function(){ clearTimeout(tm); VD.chave=chave; VD.t=Date.now(); if(VD.buscando===chave) VD.buscando=''; if(DASH_G_INI+'|'+DASH_G_FIM===chave) pintarGraficoEvolucao(); });
+}
 function pintarGraficoEvolucao(){
   var ini=DASH_G_INI, fim=DASH_G_FIM, dias=[];
+  EVO_SRV=null;
+  if(REAL && DD_TOKEN && ini && fim && ini<=fim && (Date.parse(fim+'T12:00:00Z')-Date.parse(ini+'T12:00:00Z'))<=30*86400000){
+    if(VD.chave!==ini+'|'+fim){   /* primeira vez deste período: espera as vendas chegarem, para o desenho não trocar de número na tela */
+      el('db-grafico-svg').innerHTML='<div class="empty">Carregando vendas…</div>'; el('db-grafico-total').textContent='';
+      carregarVendasDia(ini,fim); return;
+    }
+    EVO_SRV=VD.dias;
+    if(Date.now()-VD.t>(EVO_SRV?60000:600000)) carregarVendasDia(ini,fim);   /* atualiza por trás, sem apagar o gráfico */
+  }
+  el('db-grafico-tit').textContent=EVO_SRV?'Evolução de vendas':'Evolução de pedidos';
   if(ini && fim && ini<=fim){
     var d=new Date(ini+'T00:00:00'), dfim=new Date(fim+'T00:00:00');
     while(d<=dfim){
       var iso=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);
-      dias.push({iso:iso, v:pacotesDoDia(iso)});
+      dias.push({iso:iso, v:EVO_SRV?((EVO_SRV[iso]||{}).n||0):pacotesDoDia(iso)});
       d.setDate(d.getDate()+1);
     }
   }
@@ -5390,7 +5434,9 @@ function pintarGraficoEvolucao(){
 
   var total=0; for(i=0;i<dias.length;i++) total+=dias[i].v;
   if(!EVO_ANIM_FEITA && total>0) animarEvolucao();
-  el('db-grafico-total').textContent=total.toLocaleString('pt-BR')+' pacotes no período selecionado';
+  if(EVO_SRV){ var rec=0; for(i=0;i<dias.length;i++) rec+=((EVO_SRV[dias[i].iso]||{}).v||0);
+    el('db-grafico-total').textContent=total.toLocaleString('pt-BR')+(total===1?' venda':' vendas')+' · '+moeda(Math.round(rec)/100)+' recebido no período (igual ao LiveBank)'; }
+  else el('db-grafico-total').textContent=total.toLocaleString('pt-BR')+' pacotes no período selecionado';
 }
 
 var CP_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>';
