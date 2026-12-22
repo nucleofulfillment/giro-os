@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 20;  /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 21;  /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -1035,6 +1035,11 @@ function balServidor() {
       if (!origemOk(o) || meu.indexOf(String(req.headers.host || '').toLowerCase()) < 0) return fim({ ok: false, mensagem: 'origem não permitida' }, 403);
       if (req.method === 'OPTIONS') { res.writeHead(204, cab); return res.end(); }
       if (u.pathname === '/balcao/estado') return fim(estadoBalcao());
+      if (u.pathname === '/balcao/reiniciar' && req.method === 'POST' && /^application\/json/i.test(String(req.headers['content-type'] || ''))) {
+        if (!VIGIADO) return fim({ ok: false, mensagem: 'Feche esta janela e abra de novo pelo ícone LiveFood Caixa.' });
+        fim({ ok: true }); log('Reinício pedido no Caixa.');
+        return setTimeout(async () => { while (est.imprimindo) await dorme(300); process.exit(10); }, 300);
+      }
       if (u.pathname === '/balcao/imprimir' && req.method === 'POST' && /^application\/json/i.test(String(req.headers['content-type'] || ''))) return corpoJson(req, 100000).then(async b => {
         const cfg = lerCfg();
         if (!configurado(cfg)) return fim({ ok: false, mensagem: 'Falta escolher a impressora: toque em 🖨️ Impressoras no alto do Atendimento.' });
@@ -1100,6 +1105,50 @@ function saude(dest, ok, erro) {
   s.quando = Date.now(); if (ok) { s.ok = true; s.falhas = 0; s.erro = ''; } else { s.falhas++; s.erro = erro || ''; }
   return s;
 }
+/* ══ (v21) MOTIVO DA QUEDA ══
+   Quando o programa passa mais de 100 s sem conseguir consultar o sistema, ele descobre o porquê e conta ao servidor na consulta seguinte (&q=),
+   para aparecer no Admin > Dash:
+     net:<erro>  o programa estava ligado e não alcançou o sistema (internet)
+     recusa:<n>  o sistema respondeu com erro
+     sono        o computador ficou suspenso
+     pc          o computador foi desligado ou reiniciado
+     prog        o computador ficou ligado, mas o programa estava fechado
+     fechado     o programa não estava rodando e não deu para saber se o computador estava ligado
+   O pulso (pulso.json) guarda a última consulta que deu certo, para a conta valer também depois de o programa reiniciar. */
+const PULSO_FILE = path.join(__dirname, 'pulso.json');
+const pulsoAntes = lerJson(PULSO_FILE) || {};
+const vida = { subiu: Date.now(), tique: Date.now(), sono: 0, ultimaOk: Number(pulsoAntes.net) || 0, primeira: true, falhaDesde: 0, falhaErro: '', motivo: '' };
+/* o relógio pulou mais de 90 s entre dois tiques de 20 s: o computador estava suspenso */
+function olhaSono(ag) { if (ag - vida.tique > 90000) { vida.sono = ag; log('O computador ficou suspenso por ' + Math.round((ag - vida.tique) / 60000) + ' min.'); } vida.tique = ag; }
+function pulsar() {
+  const ag = Date.now(); olhaSono(ag);
+  try { gravarArquivo(PULSO_FILE, JSON.stringify({ t: ag, net: vida.ultimaOk })); } catch (e) {}
+}
+const MOTIVOS = { net: 'sem internet', recusa: 'o sistema respondeu com erro', sono: 'o computador ficou suspenso', pc: 'o computador foi desligado ou reiniciado', prog: 'o programa de impressão estava fechado', fechado: 'o programa de impressão não estava rodando' };
+function motivoTexto(m) { const p = String(m || '').split(':'); return (MOTIVOS[p[0]] || p[0]) + (p[1] ? ' (' + p[1] + ')' : ''); }
+function falhou(erro) { if (!vida.falhaDesde) vida.falhaDesde = Date.now(); vida.falhaErro = String(erro || '').toLowerCase().replace(/[^a-z0-9_:-]/g, '_').slice(0, 30); }
+/* o programa acabou de abrir depois de um tempo fora: o registro do Windows diz se o computador foi desligado (Kernel-Boot 27, Kernel-General 12) ou suspenso (Kernel-Power 42 e 107) */
+async function motivoDoInicio(desde) {
+  if (process.platform !== 'win32') return 'fechado';
+  const ms = Math.min(7 * 86400000, Date.now() - desde + 60000);
+  const ps = "$d=[DateTime]::Now.AddMilliseconds(-" + ms + "); Get-WinEvent -FilterHashtable @{LogName='System';Id=12,13,27,42,107;StartTime=$d} -ErrorAction SilentlyContinue | ForEach-Object { $_.ProviderName + '|' + $_.Id }";
+  const r = await powershell(ps, 90000);
+  if (/Kernel-Boot\|27|Kernel-General\|12/.test(r.out)) return 'pc';
+  if (/Kernel-Power\|(42|107)/.test(r.out)) return 'sono';
+  return r.ok ? 'prog' : 'fechado';
+}
+/* chamada a cada consulta que deu certo */
+function consultaDeuCerto() {
+  const ag = Date.now(), antes = vida.ultimaOk, primeira = vida.primeira; olhaSono(ag); vida.ultimaOk = ag; vida.primeira = false;
+  const erro = vida.falhaErro; vida.falhaDesde = 0; vida.falhaErro = '';
+  if (!antes || ag - antes < 100000 || vida.motivo) return;
+  const anota = m => { vida.motivo = m; log('Fiquei ' + Math.round((ag - antes) / 60000) + ' min sem falar com o sistema. Motivo: ' + motivoTexto(m) + '.'); };
+  if (vida.sono > antes) return anota('sono');
+  /* primeira consulta desta vez que o programa abriu, e ele já estava fora havia mais de 100 s antes de abrir: não estava rodando */
+  if (primeira && vida.subiu - antes > 100000) { motivoDoInicio(antes).then(anota, () => anota('fechado')); return; }
+  anota(/^recusa/.test(erro) ? erro : 'net' + (erro ? ':' + erro : ''));
+}
+
 /* uma impressora recebe um papel de cada vez, venha ele da internet ou do balcão deste computador */
 const vez = new Map();
 function naImpressora(dest, fn) { const p = (vez.get(dest) || Promise.resolve()).then(fn, fn); vez.set(dest, p.catch(() => {})); return p; }
@@ -1181,7 +1230,9 @@ async function umaPassadaLocal() {
 function enviosAAvisar() { const ag = Date.now(); return locais.envs.filter(x => ag - x.quando < 72 * 3600000 && (!x.avisado || ag - x.avisado < 120000)).slice(-40); }
 function estadoBalcao() {
   const cfg = lerCfg() || {};
-  return { ok: true, versao: VERSAO, loja: cfg.cli || '', souCaixa: souCaixa(cfg), pronto: configurado(cfg), semNet: !!est.semNet, pendentes: locais.fila.length, setores: setoresDaLoja(cfg).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, tem: !!d, falha: !!(h && !h.ok) }; }) };
+  return { ok: true, versao: VERSAO, loja: cfg.cli || '', souCaixa: souCaixa(cfg), pronto: configurado(cfg), semNet: !!est.semNet, pendentes: locais.fila.length, setores: setoresDaLoja(cfg).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, tem: !!d, falha: !!(h && !h.ok), tipo: d ? tipoDe(d) : '', propria: !!(cfg.impressoras || {})[s] }; }),
+    /* (v21) há quanto tempo e por que está sem falar com o sistema, e se o sistema recusou */
+    foraMs: vida.falhaDesde ? Date.now() - vida.falhaDesde : 0, foraErro: vida.falhaErro, recusa: est.recusa || '', ligadoMs: Date.now() - vida.subiu, vigiado: !!VIGIADO, imprimindo: est.imprimindo };
 }
 
 /* (v15) RECIBO com campo de assinatura: conta marcada no cliente, despesa paga pelo caixa e fechamento do caixa */
@@ -1219,13 +1270,15 @@ function montar(j, cfg) {
   return etiqueta(Object.assign({}, p, { setor: j.setor, lab: j.lab }), cfg);
 }
 async function umaRodada(cfg) {
-  const avisos = enviosAAvisar();
-  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=513' + (souCaixa(cfg) > 1 ? '&cx=' + souCaixa(cfg) : '') + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
+  const avisos = enviosAAvisar(), mandouQ = vida.motivo;
+  const r = await http(cfg.api + '/imp/fila?cli=' + encodeURIComponent(cfg.cli) + '&key=' + encodeURIComponent(cfg.chave) + '&v=513' + (souCaixa(cfg) > 1 ? '&cx=' + souCaixa(cfg) : '') + (avisos.length ? '&ja=' + avisos.map(x => x.env).join(',') : '') + (mandouQ ? '&q=' + encodeURIComponent(mandouQ) : ''));   /* (250) versão: o servidor manda grupo e copos em campos próprios · ja = já saíram pelo balcão sem internet */
   if (est.semNet) { log('Conexão voltou.'); est.semNet = false; }
   if (!r.ok) {
     const m = String(r.mensagem || r._h); if (m !== est.recusa) log('Fila recusou: ' + m);
-    est.recusa = r._h === 401 ? 'chave' : m; return;
+    est.recusa = r._h === 401 ? 'chave' : m; falhou('recusa:' + r._h); return;
   }
+  if (mandouQ && vida.motivo === mandouQ) vida.motivo = '';   /* o servidor já recebeu */
+  consultaDeuCerto();
   est.recusa = ''; est.consulta = Date.now();
   /* (v20) servidor antigo não manda o campo: fica como está */
   if (typeof r.compacta === 'boolean' && r.compacta !== compacta(cfg)) {
@@ -1266,7 +1319,7 @@ async function lacoImpressao() {
       imprimirLocais();
       if (soBalanca(cfg)) { est.consulta = Date.now(); est.recusa = ''; est.semNet = false; }
       else try { rodando = true; await umaRodada(cfg); }
-      catch (e) { if (!est.semNet) { log('Sem conexão com o sistema: ' + (e.cause && e.cause.code ? e.cause.code : e.message)); est.semNet = true; } }
+      catch (e) { const cod = e.cause && e.cause.code ? e.cause.code : (/timeout/i.test(e.message) ? 'timeout' : e.message); falhou(cod); if (!est.semNet) { log('Sem conexão com o sistema: ' + (e.cause && e.cause.code ? e.cause.code : e.message)); est.semNet = true; } }
       finally { rodando = false; }
     }
     await dorme(((cfg && cfg.intervaloSeg) || 3) * 1000);
@@ -1798,6 +1851,7 @@ async function rodar(vigiado) {
   setTimeout(() => { renovarIcones().catch(e => log('Ícone do balcão: ' + e.message)); }, Number(process.env.LF_ESPERA_ICONE) || 30000);
   setInterval(() => { conferirImpressoras().catch(() => {}); }, 20000); setTimeout(() => { conferirImpressoras().catch(() => {}); }, 3000);
   if (VIGIADO) { setTimeout(procurarAtualizacao, 60000); setInterval(procurarAtualizacao, Number(process.env.LF_INTERVALO) || 20 * 60000); if (process.env.LF_INTERVALO) setTimeout(procurarAtualizacao, 4000); }
+  pulsar(); setInterval(pulsar, 20000);
   lacoImpressao();
 }
 
