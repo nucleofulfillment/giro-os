@@ -5295,11 +5295,10 @@ function distribuicaoPorTransportadora(iso,total){
   return out;
 }
 function mostrarDiaTip(ev,iso,total){
-  var dist=distribuicaoPorTransportadora(iso,total), h='<div class="gt-data">'+dataBR(iso)+'</div>',i;
-  for(i=0;i<dist.length;i++) h+='<div class="gt-row"><span>'+esc(dist[i].t.n)+'</span><b>'+dist[i].qtd+'</b></div>';
-  h+='<div class="gt-total"><span>Total</span><span>'+total+'</span></div>';
-  if(REAL){ var vd=0,nv=0; for(i=0;i<PEDIDOS.length;i++){ var pv=PEDIDOS[i]; if(pv.dia!==iso||pv.st==='cancelado') continue; vd+=Number(pv.vl)||0; nv++; }   /* valor total das vendas do dia (sem cancelados) */
-    h+='<div class="gt-total" style="margin-top:4px;border-top:0;padding-top:0;color:#2e9e5b"><span>Vendas</span><span>'+moeda(Math.round(vd*100)/100)+'</span></div>'; }
+  /* mesma origem do gráfico (Livebank): quantidade de vendas e o valor recebido no dia */
+  var d=VENDAS_DIA&&VENDAS_DIA[iso], rec=d?d.v:0, h='<div class="gt-data">'+dataBR(iso)+'</div>';
+  h+='<div class="gt-total"><span>Vendas</span><span>'+total+'</span></div>';
+  h+='<div class="gt-total" style="margin-top:4px;border-top:0;padding-top:0;color:#2e9e5b"><span>Recebido</span><span>'+moeda(Math.round(rec*100)/100)+'</span></div>';
   var tt=el('graf-tip'); tt.innerHTML=h;
   tt.classList.add('on');
   var w=tt.offsetWidth, hh=tt.offsetHeight, alvo=(ev&&ev.currentTarget&&ev.currentTarget.getBoundingClientRect)?ev.currentTarget.getBoundingClientRect():null;
@@ -5336,9 +5335,11 @@ function animarEvolucao(){
   EVO_OBS.observe(box);
 }
 /* vendas efetuadas do gráfico: a mesma busca do Livebank (/painel/livebank); venda aprovada e não estornada conta */
-var VENDAS_DIA=null, VENDAS_DIA_CHAVE='', VENDAS_DIA_ERRO='';
+var VENDAS_DIA=null, VENDAS_DIA_CHAVE='', VENDAS_DIA_BUSCANDO='', VENDAS_DIA_ERRO='';
 function carregarVendasGrafico(ini,fim){
-  VENDAS_DIA_CHAVE=ini+'|'+fim;
+  var chave=ini+'|'+fim;
+  if(VENDAS_DIA_BUSCANDO===chave) return;
+  VENDAS_DIA_BUSCANDO=chave;
   return fetch(DELTADIS_API+'/painel/livebank?de='+ini+'&ate='+fim,{headers:{'Authorization':'Bearer '+DD_TOKEN},cache:'no-store'})
     .then(function(r){ return r.json().catch(function(){ return {ok:false}; }); })
     .then(function(d){
@@ -5357,11 +5358,14 @@ function carregarVendasGrafico(ini,fim){
       VENDAS_DIA=m;
     })
     .catch(function(){ VENDAS_DIA={}; VENDAS_DIA_ERRO='falha'; })
-    .then(function(){ pintarGraficoEvolucao(); });
+    .then(function(){ VENDAS_DIA_CHAVE=chave; VENDAS_DIA_BUSCANDO=''; pintarGraficoEvolucao(); });
 }
 function pintarGraficoEvolucao(){
   var ini=DASH_G_INI, fim=DASH_G_FIM, dias=[];
-  if(ini && fim && VENDAS_DIA_CHAVE!==ini+'|'+fim) carregarVendasGrafico(ini,fim);
+  if(ini && fim && VENDAS_DIA_CHAVE!==ini+'|'+fim){   /* só desenha quando as vendas do período chegaram: nada de zeros que trocam depois */
+    el('db-grafico-svg').innerHTML=''; el('db-grafico-total').textContent='Carregando vendas…';
+    carregarVendasGrafico(ini,fim); return;
+  }
   if(ini && fim && ini<=fim){
     var d=new Date(ini+'T00:00:00'), dfim=new Date(fim+'T00:00:00');
     while(d<=dfim){
