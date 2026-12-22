@@ -2307,6 +2307,8 @@ function rotaHash(){ irPara((location.hash||'#inicio').slice(1)); }
    Ligado = o programa consultou o servidor nos últimos 40 s. "Sem impressão" = desligado e a loja teve pedido na última hora (ou tem pedido esperando papel). ── */
 var IMP_T=null, IMP_D=null;
 function impHora(t){ if(!t) return '—'; var d=new Date(t), z=function(n){ return ('0'+n).slice(-2); }, h=z(d.getHours())+':'+z(d.getMinutes()); return d.toDateString()===new Date().toDateString()?h:z(d.getDate())+'/'+z(d.getMonth()+1)+' '+h; }
+/* (545) motivo da queda, dito pelo programa de impressão 21 (o 20 não informa) */
+function impMotivo(m){ if(!m) return ''; var p=String(m).split(':'), t={net:'sem internet',recusa:'o sistema respondeu com erro',sono:'computador suspenso',pc:'computador desligado ou reiniciado',prog:'programa de impressão fechado',fechado:'programa não estava rodando'}[p[0]]||p[0]; return ' · '+t+(p[1]?' ['+p.slice(1).join(':')+']':''); }
 function impHa(ms){ var s=Math.max(0,Math.round(ms/1000)); if(s<90) return s+' s'; var m=Math.round(s/60); if(m<90) return m+' min'; var h=Math.floor(m/60); if(h<48) return h+' h'+(m%60&&h<10?' '+(m%60)+' min':''); return Math.round(h/24)+' dias'; }
 function impEstado(x,ag){
   if(!x.visto) return {k:3,cls:'of',txt:'Nunca ligou'};
@@ -2343,7 +2345,7 @@ function impDetalhe(){
   prog.push(!x.visto?'o programa de impressão nunca foi ligado nesta loja':x.ligado?'programa ligado, consultou há '+impHa(ag-x.visto):'programa desligado desde '+impHora(x.visto)+' (há '+impHa(ag-x.visto)+')');
   prog.push(x.ult_ped?'último pedido '+impHora(x.ult_ped):'sem pedido nas últimas 24 h');
   if(x.caixas&&x.caixas.length) prog.push('Caixa '+x.caixas.join(', ')+' também ligado');
-  var q=(x.quedas||[]).slice().reverse().map(function(p){ return impHora(p[0])+' a '+impHora(p[1])+' ('+impHa(p[1]-p[0])+')'; });
+  var q=(x.quedas||[]).slice().reverse().map(function(p){ return impHora(p[0])+' a '+impHora(p[1])+' ('+impHa(p[1]-p[0])+')'+impMotivo(p[2]); });
   b.innerHTML='<div class="ds-bl" style="margin-top:12px"><h3>'+esc(x.nome)+' <span>'+prog.join(' · ')+'</span><span style="flex:1"></span><button class="hx-bt lin pq" onclick="impSel(\''+esc(x.cli)+'\')">Fechar ✕</button></h3>'
     +(x.esperando?'<div class="ds-al er"><span class="ic">🖨️</span><div><b>'+dsPl(x.esperando,'pedido esperando','pedidos esperando')+' papel.</b> Foram lançados com o programa desligado e saem quando ele voltar.</div></div>':'')
     +(st.length?st.map(function(s){ return '<div class="ip-st"><b>'+esc(s.nome)+'</b><span>'+s.txt+'</span><i class="ip-tg '+s.k+'">'+s.tag+'</i></div>'; }).join(''):'<div class="vazio">Nenhum papel desta loja nos últimos 7 dias.</div>')
@@ -2372,7 +2374,7 @@ function impDesenha(){
     det.push(x.ult_ped?'último pedido '+impHora(x.ult_ped):'sem pedido nas últimas 24 h');
     if(x.caixas&&x.caixas.length) det.push('Caixa '+x.caixas.join(', ')+' também ligado');
     var av=[]; if(x.esperando) av.push('<b style="color:var(--hx-er)">'+x.esperando+' pedido'+(x.esperando===1?'':'s')+' esperando papel</b>'); if(x.fila) av.push('<b style="color:var(--hx-av)">'+x.fila+' papel'+(x.fila===1?'':'éis')+' na fila</b>');
-    var q=(x.quedas||[]).slice().reverse().map(function(p){ return impHora(p[0])+' a '+impHora(p[1])+' ('+impHa(p[1]-p[0])+')'; });
+    var q=(x.quedas||[]).slice().reverse().map(function(p){ return impHora(p[0])+' a '+impHora(p[1])+' ('+impHa(p[1]-p[0])+')'+impMotivo(p[2]); });
     /* um card por loja, com a logo do painel (rota pública /food/foto/<loja>/_logop); sem logo, ficam as iniciais */
     var ini=String(x.nome||'?').split(/\s+/).filter(function(p){ return p.length>2; }).slice(0,2).map(function(p){ return p.charAt(0).toUpperCase(); }).join('')||'?';
     var tg=e.k===2?['ok','LIGADO']:e.k===3?['of','SEM PROGRAMA']:['er','DESLIGADO'];

@@ -14,7 +14,7 @@ function ligado(){ try{ return localStorage.getItem(MARCA)==='1'&&!window.LiveFo
 
 var PORTA=17865;
 try{ if(/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) PORTA=Number(localStorage.getItem('at_sn_porta'))||PORTA; }catch(e){}   /* só nos testes */
-var LOCAL='http://127.0.0.1:'+PORTA+'/balcao/';
+var LOCAL='http://127.0.0.1:'+PORTA+'/balcao/'; window.lfImpLocal=LOCAL;   /* (ATEND-171) o aviso de impressão parada usa o mesmo endereço */
 var SN={falhas:0,indo:0,prog:null,acabou:null,feito:false}, api0=null;
 
 window.semNetInicio=function(){
@@ -123,7 +123,7 @@ function ouve(r){ if(!r) return; if(r._h===0) SN.falhas++; else if(r._h>0) SN.fa
 
 /* ── impressão pelo programa deste computador ── */
 function progVe(){
-  return fetch(LOCAL+'estado').then(function(r){ return r.json(); }).then(function(d){ SN.prog=d&&d.ok?d:false; if(d&&d.ok){ window.lfCaixaPC=d.loja===CLI?Number(d.souCaixa)||0:0; try{ cxPinta(); }catch(e){} } pinta(); }).catch(function(){ SN.prog=false; pinta(); });
+  return fetch(LOCAL+'estado').then(function(r){ return r.json(); }).then(function(d){ SN.prog=d&&d.ok?d:false; window.lfImpProg=SN.prog; if(d&&d.ok){ window.lfCaixaPC=d.loja===CLI?Number(d.souCaixa)||0:0; try{ cxPinta(); }catch(e){} } pinta(); }).catch(function(){ SN.prog=false; window.lfImpProg=false; pinta(); });
 }
 function imprimeAqui(p,via){
   var l=fila(), it=l.filter(function(x){ return x.lab===p.num; })[0]; if(!it) return;
@@ -171,7 +171,7 @@ function pinta(){
   if(ruim){ t='⚠️ '+ruim+(ruim===1?' pedido guardado precisa':' pedidos guardados precisam')+' de atenção. Toque aqui.'; cor='#B91C1C'; }
   else if(fora){ t='📴 Sem internet · '+(l.length?l.length+(l.length===1?' pedido guardado':' pedidos guardados'):(D&&D.cfg&&D.cfg.semnet?'pode lançar pedidos: eles saem na impressora daqui':'aguardando a conexão')); cor='#9A3412'; }
   else if(l.length){ t='⬆️ Enviando '+l.length+(l.length===1?' pedido guardado':' pedidos guardados')+'…'; cor='#1D4ED8'; }
-  else if(semProg){ t='🖨️ '+(SN.prog&&SN.prog.loja!==CLI?'A impressão deste computador é de outra loja. Toque aqui.':SN.prog?'Falta escolher a impressora. Toque aqui.':'A impressão deste computador está desligada. Toque aqui.'); cor='#854D0E'; }
+  else if(semProg&&!(window.impAvisoAtivo&&impAvisoAtivo())){ t='🖨️ '+(SN.prog&&SN.prog.loja!==CLI?'A impressão deste computador é de outra loja. Toque aqui.':SN.prog?'Falta escolher a impressora. Toque aqui.':'A impressão deste computador está desligada. Toque aqui.'); cor='#854D0E'; }
   var p=$('btImpP'); if(p) p.style.display=semProg?'block':'none';
   if(!t){ if(b) b.remove(); return; }
   if(!b){ b=document.createElement('button'); b.id='snBar'; b.type='button'; b.onclick=function(){ if(b.getAttribute('data-vai')==='imp') impressoras(); else lista(); }; b.style.cssText='display:block;width:100%;border:0;color:#fff;font:inherit;font-weight:800;font-size:14.5px;padding:11px 14px;text-align:center;cursor:pointer'; var topo=$('top'); topo.parentNode.insertBefore(b,topo.nextSibling); }
