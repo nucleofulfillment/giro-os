@@ -256,7 +256,7 @@
     $('#pergunta').classList.toggle('fora', !C.bebida); $('#pergunta').classList.toggle('espera', f !== 'pergunta');
     if (f === 'espera') { E.cardEm = Date.now(); E.mexeu = Date.now(); E.modo = ''; E.beb = {}; E.fixo = 0; E.resp = null; E.env = ''; E.qtd = 1; E.imediato = false; E.tocou = false; $('#erro').hidden = true; }
     if (f !== 'espera' && f !== 'enviando' && E.modal) { E.modal = null; $('#modal-imp').hidden = true; }
-    if (f === 'pesando') { E.modo = E.sel; mostraPeso = 0; alvoPeso = 0; ultAvanco = performance.now(); E.falouKg = null; }   // cada pesagem começa do zero
+    if (f === 'pesando') { E.modo = E.sel; mostraPeso = 0; alvoPeso = 0; ultAvanco = performance.now(); E.falouKg = null; E.saiu = false; }   // cada pesagem começa do zero
     pinta();
     if (cena === 'c-peso') roda();
   }
@@ -539,6 +539,7 @@
     const agora = Date.now(), tem = E.online && E.kg >= NA_BALANCA;
     estaveis = E.online && E.estavel ? estaveis + 1 : 0;
     if (tem) E.semPrato = 0; else if (!E.semPrato) E.semPrato = agora;
+    if (!tem) E.saiu = true;   // o prato saiu da balança desde o início desta pesagem (ver "fim")
     // lojas com cartão ou bebida (ex.: Samar): liberam o prato mais cedo; as demais continuam como estavam
     const rapido = !!(C.cartao || C.bebida);
     const fora = E.semPrato && agora - E.semPrato > (rapido ? 800 : 1200);   // o prato saiu de verdade (não foi só uma leitura ruim)
@@ -581,7 +582,10 @@
           if (parado > 1200) { const falta = CONTAGEM - Math.floor((parado - 1200) / 1000); if (falta <= 0) { concluir(); return; } E.contagem = falta; } else E.contagem = 0;
         } else if (agora - E.mexeu > 90000) { if (C.cartao && !E.card) { if (fora) { cancelar(); return; } } else { concluir(); return; } }   // esqueceu a tela das bebidas aberta: fecha com o que escolheu
         break;
-      case 'fim': if (!E.imediato && fora && agora - E.desde > (rapido ? 800 : 1500)) { voltaInicio(); break; }   /* (485) tirou o prato da balança: já libera para o próximo */
+      case 'fim':
+        // troca de prato (lojas com cartão ou bebida): o anterior saiu e já veio outro. Antes, o novo ficava parado esperando a tela de fim fechar (5 s).
+        if (rapido && !E.imediato && E.saiu && tem) { E.travado = false; fase('espera'); break; }
+        if (!E.imediato && fora && agora - E.desde > (rapido ? 800 : 1500)) { voltaInicio(); break; }   /* (485) tirou o prato da balança: já libera para o próximo */
         if (agora - E.desde > (E.resp && E.resp.pix && E.resp.conta ? VOLTA_MS + 7000 : E.imediato ? 3000 : VOLTA_MS)) voltaInicio(); break;   /* (485) botão Imprimir (sem prato na balança): volta em 3 s */   // volta sozinha para a tela inicial (com o botão do Pix, espera um pouco mais)
       case 'pix': if (agora - E.desde > 5 * 60000) voltaInicio(); break;   // ninguém pagou: a comanda segue aberta para o caixa ou para o QR
       case 'pago': if (agora - E.desde > 6000) voltaInicio(); break;
