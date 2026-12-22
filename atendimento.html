@@ -1881,15 +1881,16 @@ function rapAbre(tp){
   var e=$(tp==='c'?'rapC':'rapM'), er=$('rapErr'), v=e.value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''), n=parseInt(v,10); er.textContent='';
   if(!v||(tp==='c'&&!n)){ er.textContent=tp==='c'?'Digite o número da comanda.':'Digite o número da mesa.'; e.focus(); return; }
   if(BALB) return; BALB=1; er.textContent='Procurando…';
-  comBusca().then(function(d){
+  comBuscaFirme().then(function(d){   /* (ATEND-172) a busca digitada do Caixa também tenta de novo e usa a resposta nova */
     BALB=0; er.textContent='';
     if(d&&d._h===401){ mostraLogin('Entre de novo.'); return; }
     if(!d||!d.ok){ er.textContent=(d&&d.mensagem)||'Sem conexão. Tente de novo.'; return; }
-    comPinta(d); var l;
+    comPintaBusca(d); var l;
     if(tp==='c'){ var c=balAcha(n)||!cmdGar()&&COMS.filter(function(x){ return !x.pago&&x.pedidos.some(function(p){ return Number(p.num)===n; }); })[0]; l=c?[c]:[]; }
     else l=COMS.filter(function(x){ return !x.pago&&(ehBalM(x.mesa)?comMesaEnt(x)===v:String(x.mesa).toUpperCase()===v); });
     if(!l.length&&tp==='c'&&cmdGar()){ e.value=''; e.blur(); return cmdLivre(n,0); }
-    if(!l.length){ er.textContent=tp==='c'?'A comanda '+n+' não está aberta. Confira o número (ela pode já ter sido paga).':'A mesa '+v+' não tem conta aberta.'; return; }
+    if(!l.length&&tp==='c'){ er.textContent='Procurando o que aconteceu com a comanda '+n+'…'; comOnde(n,function(t){ er.textContent=t||'A comanda '+n+' não está aberta. Confira o número (ela pode já ter sido paga).'; }); return; }   /* (ATEND-173) */
+    if(!l.length){ er.textContent='A mesa '+v+' não tem conta aberta.'; return; }
     e.value=''; e.blur();
     if(l.length===1) comDet(COMS.indexOf(l[0]));
     else mesaContas(v,l);
@@ -2523,7 +2524,7 @@ function comBipFecha(cod){
     if(d&&d._h===401){ mostraLogin('Entre de novo.'); return; }
     if(!d||!d.ok){ comSemResposta(n); return; }   /* (ATEND-172) */
     comPintaBusca(d);
-    var i=acha(); if(i<0){ bpSom(false); toast('Comanda '+n+' não está aberta (já foi paga ou fechada).'); return; }
+    var i=acha(); if(i<0){ bpSom(false); comOnde(n,function(t){ toast(t||'Comanda '+n+' não está aberta (já foi paga ou fechada).'); }); return; }   /* (ATEND-173) */
     bpSom(true); fechaForm(i);
   });
   return true;
@@ -2535,7 +2536,7 @@ function comCartaoFecha(n){
     if(!d||!d.ok){ comSemResposta(n); return; }   /* (ATEND-172) */
     comPintaBusca(d);
     var i=-1; for(var k=0;k<COMS.length;k++) if(!COMS[k].pago&&COMS[k].mesa==='BAL0'+n){ i=k; break; }
-    if(i<0){ bpSom(false); toast('A comanda '+n+' não tem nada em aberto.'); return; }
+    if(i<0){ bpSom(false); comOnde(n,function(t){ toast(t||'A comanda '+n+' não tem nada em aberto.'); }); return; }   /* (ATEND-173) */
     bpSom(true); fechaForm(i);
   });
 }
@@ -4036,6 +4037,45 @@ function comPintaBusca(d){
   if(!REM.pend&&!d.velho){ comPinta(d); return; }
   var p=REM.pend, v=d.velho; REM.pend=0; d.velho=0;
   try{ comPinta(d); }finally{ REM.pend=p; d.velho=v; }
+}
+/* (ATEND-173) ONDE ESTÁ A COMANDA (Worker 547). A procura não achou a comanda aberta: em vez de só dizer "não está aberta", pergunta ao servidor
+   o que aconteceu com ela hoje e mostra — paga (quando, quanto, como), marcada, estornada, excluída ou sem lançamento. Só informa, não muda nada.
+   Com Worker antigo ou sem resposta, vale o aviso de antes (falha). */
+function ondeHora(t){ var d=new Date(Number(t)||0); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
+function ondeForma(p){ var f=String(p.pagto||''); if(f==='cartao') return p.cartao_tipo==='credito'?'cartão de crédito':p.cartao_tipo==='debito'?'cartão de débito':'cartão'; return ({dinheiro:'dinheiro',pix:'Pix',maquina:'maquininha',misto:'mais de uma forma',marcar:'conta marcada',voucher:'voucher'})[f]||f||'—'; }
+function ondeDoc(d){ d=String(d||'').replace(/\D/g,''); if(d.length===14) return 'CNPJ '+d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/,'$1.$2.$3/$4-$5'); if(d.length===11) return 'CPF '+d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/,'$1.$2.$3-$4'); return ''; }
+function ondeMonta(n,d){
+  var ps=d.pedidos||[], tr=d.tirados||[], cart=ps.filter(function(p){ return p.mesa==='BAL0'+n; });
+  ps=cart.length?cart:ps.filter(function(p){ return p.mesa==='BAL'+n||Number(p.num)===n; });
+  var nums={}; ps.forEach(function(p){ nums[p.num]=1; });
+  tr=tr.filter(function(x){ return x.mesa==='BAL0'+n||(!cart.length&&(x.mesa==='BAL'+n||Number(x.num)===n))||nums[x.num]; });
+  var pagos=ps.filter(function(p){ return p.status==='pago'&&p.pago_em; }), marc=ps.filter(function(p){ return p.status==='marcado'; }), est=ps.filter(function(p){ return p.status==='estornado'; });
+  var linha=function(p){ return '<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-top:1px solid var(--line,#eee)"><span>'+ondeHora(p.criado)+' · '+esc((p.itens||[]).map(function(i){ return (i.qty!==1?i.qty+'x ':'')+i.nome; }).join(' + ')||'Lançamento')+(p.atend?' <span style="opacity:.6">('+esc(p.atend)+')</span>':'')+'</span><b style="white-space:nowrap">'+brl((Number(p.total)||0)+(Number(p.desc)||0))+'</b></div>'; };
+  var bloco=function(tit,sub,l){ return '<div style="margin:0 0 16px"><div style="font-size:18px;font-weight:800;line-height:1.25">'+tit+'</div>'+(sub?'<div style="margin:4px 0 8px;opacity:.75">'+sub+'</div>':'')+(l||[]).map(linha).join('')+'</div>'; };
+  var h='', tit='';
+  if(pagos.length){
+    var ult=0; pagos.forEach(function(p){ if(p.pago_em>ult) ult=p.pago_em; });
+    var g=pagos.filter(function(p){ return p.pago_em===ult; }), tot=0, dsc=0, doc='', depois=ps.filter(function(p){ return p.criado>ult&&p.status==='novo'; }).length;
+    g.forEach(function(p){ tot+=Number(p.total)||0; dsc+=Number(p.desc)||0; if(p.doc) doc=p.doc; });
+    tit='paga';
+    h+=bloco('✅ Comanda '+n+' já foi paga às '+ondeHora(ult), esc(brl(tot)+' em '+ondeForma(g[0])+(dsc>0.004?' · desconto '+brl(dsc):'')+(ondeDoc(doc)?' · '+ondeDoc(doc)+' informado':'')), g);
+    if(pagos.length>g.length) h+='<div style="margin:0 0 14px;opacity:.75">Este número também teve outro fechamento antes, hoje ('+(pagos.length-g.length)+' lançamento'+(pagos.length-g.length>1?'s':'')+').</div>';
+    if(!depois) h+='<div style="margin:0 0 14px;opacity:.75">Depois desse pagamento, a comanda não recebeu nenhum lançamento novo.</div>';
+  }
+  if(marc.length){ var tm=0; marc.forEach(function(p){ tm+=Number(p.total)||0; }); tit=tit||'marcada'; h+=bloco('📒 Comanda '+n+' foi para a conta marcada', esc(brl(tm)+' · marcada às '+ondeHora(marc[marc.length-1].atualizado||marc[marc.length-1].criado)), marc); }
+  if(est.length&&!pagos.length&&!marc.length){ tit='cancelada'; var e0=est[est.length-1].estorno||{}; h+=bloco('🚫 Comanda '+n+' foi cancelada às '+ondeHora(e0.t||est[est.length-1].atualizado), esc((e0.motivo?'Motivo: '+e0.motivo:'Sem motivo informado')+(e0.por?' · por '+e0.por:'')), est); }
+  if(tr.length){ h+='<div style="margin:0 0 16px"><div style="font-weight:800;margin-bottom:4px">Itens excluídos hoje</div>'+tr.map(function(x){ return '<div style="padding:5px 0;border-top:1px solid var(--line,#eee)">'+ondeHora(x.criado)+' · '+esc(x.nome)+' · '+brl(x.valor)+'<div style="opacity:.7;font-size:13px">'+esc(x.motivo||'Sem motivo')+(x.por?' · por '+esc(x.por):'')+'</div></div>'; }).join('')+'</div>'; tit=tit||'excluída'; }
+  if(!h) return null;
+  return {tit:'Comanda '+n+' · '+tit, corpo:'<div style="padding:4px 2px;font-size:15px">'+h+'</div>'};
+}
+function comOnde(n,falha){
+  api('/painel/atend-comanda-onde?n='+n).then(function(d){
+    if(!d||!d.ok||!d.pedidos){ falha(''); return; }
+    var m=ondeMonta(n,d);
+    if(!m){ falha('A comanda '+n+' não teve nenhum lançamento hoje. Confira o número.'); return; }
+    falha('A comanda '+n+' não está aberta: veja o que aconteceu com ela.');
+    folha(m.tit,m.corpo,'<button class="btn" type="button" onclick="fecha()" style="width:100%">Entendi</button>');
+  });
 }
 function comSemResposta(n){ bpSom(false); toast('O servidor não respondeu: não deu para procurar a comanda '+n+'. Tente de novo.'); }
 function carregaCom(){
