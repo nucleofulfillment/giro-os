@@ -961,10 +961,10 @@ function cmdPedeNumero(noEnvio){
 function cmdNumero(noEnvio){
   var e=$('cmdN'), n=e?parseInt(String(e.value||'').replace(/\D/g,''),10)||0:0; if(!n){ if(e) e.focus(); return; }
   e.blur(); $('cmdEr').textContent='Procurando a comanda…';
-  comBusca().then(function(d){
+  comBuscaFirme().then(function(d){
     if(d&&d._h===401){ mostraLogin('Entre de novo.'); return; }
     if(!d||!d.ok){ if($('cmdEr')) $('cmdEr').textContent=(d&&d.mensagem)||'Sem conexão. Tente de novo.'; return; }
-    comPinta(d); var c=balAcha(n);
+    comPintaBusca(d); var c=balAcha(n);
     if(c){ fecha(); cmdUsa(n,c,noEnvio); return; }
     cmdLivre(n,noEnvio);
   });
@@ -1217,11 +1217,11 @@ function balVincula(){
   var n=balNum(), er=$('idErr'), mesa=$('iMesa').value.trim().toUpperCase().replace(/[^A-Z0-9]/g,''); er.textContent='';
   if(mesa&&D.mesas&&D.mesas.length&&D.mesas.indexOf(mesa)<0){ er.textContent='⚠️ A mesa '+mesa+' não está cadastrada. Escolha no mapa de mesas.'; return; }
   if(BALB) return; BALB=1; er.textContent='Procurando a comanda…';
-  comBusca().then(function(d){
+  comBuscaFirme().then(function(d){
     BALB=0; er.textContent='';
     if(d&&d._h===401){ mostraLogin('Entre de novo.'); return; }
     if(!d||!d.ok){ er.textContent=(d&&d.mensagem)||'Sem conexão. Tente de novo.'; return; }
-    comPinta(d); var c=balAcha(n);
+    comPintaBusca(d); var c=balAcha(n);
     if(!c&&D&&D.cfg&&D.cfg.cmd_cartao&&n){ $('iBal').value=''; $('iBal').blur(); return cmdLivre(n,0); }   /* (526) loja com comanda de cartão: número livre abre a comanda também pelo Caixa/balcão, não só pelo garçom */
     if(!c){ if($('balBx').classList.contains('hide')) $('iBal').value=''; er.textContent='A comanda '+n+' não está aberta. Confira o número (ela pode já ter sido paga). Sem comanda, escolha só a mesa.'; return; }
     var nmB=identDigitado(); $('iBal').value=''; $('iBal').blur(); $('iMesa').value=''; ativaComanda(c,mesa); if(nmB){ COM.ident=nmB; mostraComanda(); }
@@ -1809,9 +1809,12 @@ function remMostra(k,de){
 }
 function remEnvia(rota,corpo,falhou,worker,depois){
   var vez=REM.cai; REM.pend++; REM.gen++;
-  REM.fila=REM.fila.then(function(){
+  REM.fila=REM.fila.catch(function(){}).then(function(){   /* (ATEND-172) um erro numa remoção não trava as seguintes */
     if(vez!==REM.cai) return;
+    /* (ATEND-172) pedido que não volta (rede ruim) deixava REM.pend preso: a lista de contas parava de atualizar e comanda nova não aparecia */
+    var tm=setTimeout(function(){ if(vez!==REM.cai) return; REM.cai++; REM.pend=0; REM.gen++; alert(falhou+' O servidor não respondeu. Confira a conta.'); remAtualiza(); },25000);
     return api(rota,corpo).then(function(r){
+      clearTimeout(tm);
       if(vez!==REM.cai) return;
       REM.gen++; REM.pend--;
       if(!r.ok){
@@ -2516,9 +2519,10 @@ function bpCodigo(cod){
 function comBipFecha(cod){
   var s=String(cod||'').trim(); if(!/^\d{1,8}$/.test(s)) return false; var n=parseInt(s,10); if(!n) return false;
   var acha=function(){ for(var i=0;i<COMS.length;i++){ if(!COMS[i].pago&&COMS[i].pedidos.some(function(p){ return Number(p.num)===n; })) return i; } return -1; };
-  comBusca().then(function(d){
+  comBuscaFirme().then(function(d){
     if(d&&d._h===401){ mostraLogin('Entre de novo.'); return; }
-    if(d&&d.ok) comPinta(d);
+    if(!d||!d.ok){ comSemResposta(n); return; }   /* (ATEND-172) */
+    comPintaBusca(d);
     var i=acha(); if(i<0){ bpSom(false); toast('Comanda '+n+' não está aberta (já foi paga ou fechada).'); return; }
     bpSom(true); fechaForm(i);
   });
@@ -2526,9 +2530,10 @@ function comBipFecha(cod){
 }
 /* (506) CAIXA: passou o cartão da comanda → abre direto o fechamento da conta dele */
 function comCartaoFecha(n){
-  comBusca().then(function(d){
+  comBuscaFirme().then(function(d){
     if(d&&d._h===401){ mostraLogin('Entre de novo.'); return; }
-    if(d&&d.ok) comPinta(d);
+    if(!d||!d.ok){ comSemResposta(n); return; }   /* (ATEND-172) */
+    comPintaBusca(d);
     var i=-1; for(var k=0;k<COMS.length;k++) if(!COMS[k].pago&&COMS[k].mesa==='BAL0'+n){ i=k; break; }
     if(i<0){ bpSom(false); toast('A comanda '+n+' não tem nada em aberto.'); return; }
     bpSom(true); fechaForm(i);
@@ -4021,6 +4026,18 @@ var COMS=[];
 var COMC=null, COMSIG='';
 function comGuardada(){ if(COMC) return COMC; try{ var cc=JSON.parse(localStorage.getItem('at_coms_'+CLI)||'null'); if(cc&&Date.now()-cc.t<6*3600000) COMC=cc.d; }catch(e){} return COMC; }
 function comBusca(){ var g=REM.gen; return api('/painel/atend-comandas?leve=1').then(function(d){ if(d&&d.ok&&g!==REM.gen) d.velho=1; if(d&&d.ok&&!d.velho){ COMC=d; try{ localStorage.setItem('at_coms_'+CLI,JSON.stringify({t:Date.now(),d:d})); }catch(e){} } return d; }); }
+/* (ATEND-172) PROCURA PEDIDA PELO OPERADOR (bipou ou digitou a comanda). Queixa da Samar (22/12): comanda lançada que o Caixa não acha.
+   A do dia 22 já estava paga, mas a procura tinha duas falhas reais, fechadas aqui: 1) o servidor não respondeu e a procura olhava a lista antiga,
+   dizendo "não está aberta" em vez de "sem resposta"; 2) uma remoção de item ainda pendente (REM.pend) impedia a lista de ser trocada.
+   Agora a procura tenta de novo uma vez, avisa quando não teve resposta, e a resposta nova do servidor sempre vale. */
+function comBuscaFirme(){ return comBusca().then(function(d){ if(d&&(d.ok||d._h===401)) return d; return new Promise(function(ok){ setTimeout(ok,1200); }).then(comBusca); }); }
+function comPintaBusca(d){
+  if(!d||!d.ok) return;
+  if(!REM.pend&&!d.velho){ comPinta(d); return; }
+  var p=REM.pend, v=d.velho; REM.pend=0; d.velho=0;
+  try{ comPinta(d); }finally{ REM.pend=p; d.velho=v; }
+}
+function comSemResposta(n){ bpSom(false); toast('O servidor não respondeu: não deu para procurar a comanda '+n+'. Tente de novo.'); }
 function carregaCom(){
   if(ABA==='com'&&!COMSIG&&comGuardada()) comPinta(COMC);
   comBusca().then(function(d){
