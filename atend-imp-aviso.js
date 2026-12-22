@@ -135,7 +135,7 @@ function oQueFazer(){
     h=passos(['<b>Feche esta janela</b> e abra de novo pelo ícone <b>LiveFood Caixa</b> na área de trabalho. Isso liga o programa de impressão de novo.',
       'Espere 1 minuto: este aviso some sozinho quando a impressão volta.',
       'Não voltou? <b>Reinicie o computador.</b>'])+nota(PERDIDOS);
-    bt=abre;
+    bt='';   /* o programa está desligado: a tela das impressoras não abriria */
   } else {
     h=passos(['Vá até o <b>computador '+(s.principal?'principal ':'')+'da impressora</b> e veja se ele está <b>ligado</b>.',
       'Veja se ele tem <b>internet</b> (abre outro site?). Sem internet: desligue o roteador por 30 segundos e ligue de novo.',
