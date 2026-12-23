@@ -1,5 +1,8 @@
-/* Tela do garçom da balança (garcom.html): bipa o cartão da comanda, pesa o prato na tela grande, responde "Quer bebida?"
-   (sim abre as bebidas; não lança na hora) e volta para o início.
+/* Tela do garçom da balança (garcom.html). Funciona nos dois jeitos:
+   - prato primeiro: coloca o prato, a tela pesa sozinha, escolhe a bebida (se a loja usa) e o cartão bipado lança;
+   - cartão primeiro: bipa, pesa, responde "Quer bebida?" e lança.
+   (BAL-23/12) TROCA DE PRATO: não espera mais a balança ficar vazia (com a tara gravada nela, a balança vazia se cala e o programa
+   repete o último peso por até 5 s). O prato já lançado é reconhecido pelo peso (E.ant); peso parado e diferente é prato novo.
    - Peso: programa do LiveFood neste computador (Windows), GET http://127.0.0.1:17865/balanca/peso. No app do Android não há
      balança: a tela lança só as bebidas.
    - Loja e preços: GET /live/balanca e /food/cardapio. Lançamento: POST /live/balanca-pedido com garcom:1 (Worker 507).
@@ -32,7 +35,9 @@
 
   let BALCFG = null, AGORA = { preco: 0 }, MODOS = [], CLI = '', NOME = '', BEBIDAS = [], BARRAS = {};
   const E = { tela: 'carga', card: 0, beb: {}, ja: null, env: '', modo: '', enviando: false, mexeu: 0,
-    kg: 0, semPeso: 0, qtd: 1, online: false, falhas: 0, msgBal: '', kgAnt: 0, fixo: 0, travado: false, simKg: null };
+    kg: 0, semPeso: 0, qtd: 1, online: false, falhas: 0, msgBal: '', kgAnt: 0, fixo: 0, fixoEm: 0, firme: false, ant: 0, semBeb: false, ultCard: 0, ultCardEm: 0, simKg: null };
+  const MESMO = 0.005;        // diferença até aqui é o mesmo peso
+  const ACERTO_MS = 2000;     // logo depois de registrar, o peso ainda se acerta; depois fica congelado (o próximo prato não troca o valor)
 
   function tela(t) {
     E.tela = t; E.mexeu = Date.now();
@@ -88,55 +93,66 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
   const valorDe = (liq) => r2((fixou(liq) ? modo().valor : liq * modo().preco) * (E.semPeso ? E.qtd : 1));   // valor fixo sem pesar: vezes a quantidade (1 a 9 pessoas)
   const totalBeb = () => Object.keys(E.beb).reduce((s, id) => { const p = BEBIDAS.find((b) => b.id === id); return s + (p ? p.preco * E.beb[id] : 0); }, 0);
   // tem comida na balança que ainda não entrou na conta (peso parado não saiu)
-  const pesando = () => !E.travado && !E.fixo && E.online && E.kg >= NA_BALANCA && liquido(E.kg) * 1000 >= (BALCFG.minG || 0);
+  const jaFoi = () => E.ant > 0 && E.online && E.kg >= NA_BALANCA && Math.abs(E.kg - E.ant) < MESMO;   // ainda é o prato que já foi lançado (ou cancelado)
+  const outroPeso = () => E.fixo > 0 && !E.semPeso && E.online && E.kg >= NA_BALANCA && Math.abs(E.kg - E.fixo) >= MESMO && Date.now() - E.fixoEm > ACERTO_MS;
+  const pesando = () => !jaFoi() && !E.fixo && E.online && E.kg >= NA_BALANCA && liquido(E.kg) * 1000 >= (BALCFG.minG || 0);
 
   // ----- desenho do pedido -----
-  let marcaPrato = '', marcaPeso = '';
+  let marcaPrato = '', marcaPeso = '', itensFeitos = '';
   // tela grande de pesagem, a primeira depois do cartão
   function pintaPeso() {
     const liq = E.fixo ? liquido(E.fixo) : 0, v = E.fixo ? valorDe(liq) : 0, temBeb = BEBIDAS.length > 0;
-    const marca = JSON.stringify([E.fixo, v, E.modo, E.qtd, pesando(), E.online, E.msgBal, E.kg >= NA_BALANCA, E.travado, E.enviando, temBeb]);
+    const marca = JSON.stringify([E.fixo, v, E.modo, E.qtd, pesando(), E.online, E.msgBal, E.kg >= NA_BALANCA, jaFoi(), outroPeso() && E.kg, E.card, E.semBeb, E.enviando, temBeb]);
     if (marca === marcaPeso) return;
     marcaPeso = marca;
     $('#ps-caixa').classList.toggle('tem', !!E.fixo);
     $('#ps-t').hidden = !!E.fixo; $('#ps-kg').hidden = $('#ps-v').hidden = !E.fixo;
     $('#ps-qtd').hidden = !E.semPeso; if (E.semPeso) { $('#q-n').textContent = E.qtd; $('#q-t').textContent = E.qtd > 1 ? 'pessoas' : 'pessoa'; }
  $('#ps-kg').textContent = E.semPeso ? modo().nome : kgTxt(liq) + ' kg'; $('#ps-v').textContent = real(v);
-    const antes = E.travado && E.kg >= NA_BALANCA;
-    $('#ps-t').textContent = !E.online ? 'Sem balança' : antes ? 'Retire o prato anterior' : E.kg >= NA_BALANCA ? 'Pesando…' : 'Coloque o prato na balança';
-    $('#ps-m').textContent = E.fixo ? (fixou(liq) ? modo().nome + ': valor fixo' : real(modo().preco) + ' o quilo')
-      : !E.online ? (E.msgBal || 'A balança não está respondendo.') : antes ? 'Depois coloque o prato desta comanda.' : 'O peso e o preço entram sozinhos.';
+    const antes = jaFoi(), outro = outroPeso();
+    $('#ps-n').textContent = E.card ? 'Comanda ' + E.card : 'Novo prato';
+    $('#ps-t').textContent = !E.online ? 'Sem balança' : antes ? 'Mesmo peso do prato anterior' : E.kg >= NA_BALANCA ? 'Pesando…' : 'Coloque o prato na balança';
+    $('#ps-m').textContent = E.fixo && outro ? 'Há outro peso na balança (' + kgTxt(liquido(E.kg)) + ' kg). Este não mudou.' : E.fixo ? (fixou(liq) ? modo().nome + ': valor fixo' : real(modo().preco) + ' o quilo')
+      : !E.online ? (E.msgBal || 'A balança não está respondendo.') : antes ? 'Troque o prato. Se já trocou, toque em "É outro prato".' : 'O peso e o preço entram sozinhos.';
     $('#ps-lado').hidden = !(MODOS.length > 1); $('#ps-lado').innerHTML = MODOS.length > 1 ? botoesModo() : '';
     $('#ps-perg').hidden = !E.fixo;
-    $('#ps-q').hidden = $('#ps-sim').hidden = !temBeb;
-    $('#ps-nao').textContent = E.enviando ? 'Lançando…' : temBeb ? 'Não, lançar' : 'Lançar na comanda ' + E.card;
+    $('#ps-q').hidden = $('#ps-sim').hidden = !temBeb || E.semBeb;
+    $('#ps-nao').textContent = E.enviando ? 'Lançando…' : !E.card ? (temBeb && !E.semBeb ? 'Sem bebida' : 'Bipe a comanda para lançar') : temBeb ? 'Não, lançar' : 'Lançar na comanda ' + E.card;
+    $('#ps-outro').hidden = !antes || !!E.fixo; $('#ps-denovo').hidden = !E.fixo || !!E.semPeso || !E.online || E.kg < NA_BALANCA;
     $('#ps-nao').disabled = $('#ps-sim').disabled = E.enviando;
     $('#ps-sobeb').hidden = !!E.fixo || !temBeb;
   }
   function bebidas() { tela('pedido'); marcaPrato = ''; $('#esq').scrollTop = 0; pinta(); }
   function pinta() {
     if (E.tela === 'peso') return pintaPeso();
-    if (E.tela === 'inicio') $('#ini-m').textContent = E.travado && E.kg >= NA_BALANCA ? 'Retire o prato anterior da balança e passe o próximo cartão.' : 'Passe o cartão no leitor para começar.';
+    if (E.tela === 'inicio') {
+      const pesa = !NO_ANDROID_APP && E.online;
+      $('#ini-t').textContent = pesa ? 'Coloque o prato ou bipe a comanda' : 'Bipe a comanda';
+      $('#ini-m').textContent = pesa && jaFoi() ? 'Este prato já foi. Coloque o próximo.' : pesa ? 'O peso entra sozinho.' : 'Passe o cartão no leitor para começar.';
+      $('#ini-outro').hidden = !(pesa && jaFoi());
+    }
     if (E.tela !== 'pedido') return;
     const liq = E.fixo ? liquido(E.fixo) : 0, v = E.fixo ? valorDe(liq) : 0, bloco = $('#prato');
-    const marca = JSON.stringify([E.fixo, v, E.modo, E.qtd, pesando(), E.online, E.kg >= NA_BALANCA, E.travado, NO_ANDROID_APP]);
+    const marca = JSON.stringify([E.fixo, v, E.modo, E.qtd, pesando(), E.online, E.kg >= NA_BALANCA, jaFoi(), outroPeso() && E.kg, NO_ANDROID_APP]);
     if (marca !== marcaPrato) {
       marcaPrato = marca;
       bloco.hidden = NO_ANDROID_APP; bloco.classList.toggle('tem', !!E.fixo);
       const chips = MODOS.length > 1 ? '<div id="modos">' + botoesModo() + '</div>' : '';
       bloco.innerHTML = (E.fixo
-        ? '<div class="l1"><b>' + (E.semPeso ? 'Fixo' + (E.qtd > 1 ? ' x' + E.qtd : '') : kgTxt(liq) + ' kg') + '</b><strong>' + real(v) + '</strong><button type="button" id="prato-x" aria-label="Tirar o prato da conta">✕</button></div><small>' + (fixou(liq) ? esc(modo().nome) + ': valor fixo' : real(modo().preco) + ' o quilo') + '</small>'
-        : E.travado && E.kg >= NA_BALANCA ? '<small>Este prato não entra na conta. Retire da balança para pesar de novo.</small>'
+        ? '<div class="l1"><b>' + (E.semPeso ? 'Fixo' + (E.qtd > 1 ? ' x' + E.qtd : '') : kgTxt(liq) + ' kg') + '</b><strong>' + real(v) + '</strong><button type="button" id="prato-x" aria-label="Tirar o prato da conta">✕</button></div><small>' + (fixou(liq) ? esc(modo().nome) + ': valor fixo' : real(modo().preco) + ' o quilo') + '</small>' + (outroPeso() ? '<small>O próximo prato já está na balança. O peso desta comanda não muda.</small>' : '')
+        : jaFoi() ? '<small>Este prato não entra na conta.</small>'
         : E.online && E.kg >= NA_BALANCA ? '<small>Pesando…</small>'
         : '<small>' + (E.online ? 'Coloque o prato na balança (ou lance só as bebidas).' : 'Sem balança: dá para lançar só as bebidas.') + '</small>') + chips;
     }
     const ids = Object.keys(E.beb);
-    $('#itens').innerHTML = ids.map((id) => { const p = BEBIDAS.find((b) => b.id === id); return '<div class="lin"><div class="n">' + esc(p.nome) + '<small>' + real(p.preco * E.beb[id]) + '</small></div><button type="button" class="menos" data-menos="' + esc(id) + '" aria-label="Tirar um">−</button><u>' + E.beb[id] + '</u><button type="button" class="mais" data-add="' + esc(id) + '" aria-label="Mais um">+</button></div>'; }).join('');
+    const lista = ids.map((id) => { const p = BEBIDAS.find((b) => b.id === id); return '<div class="lin"><div class="n">' + esc(p.nome) + '<small>' + real(p.preco * E.beb[id]) + '</small></div><button type="button" class="menos" data-menos="' + esc(id) + '" aria-label="Tirar um">−</button><u>' + E.beb[id] + '</u><button type="button" class="mais" data-add="' + esc(id) + '" aria-label="Mais um">+</button></div>'; }).join('');
+    if (lista !== itensFeitos) { itensFeitos = lista; $('#itens').innerHTML = lista; }   // só refaz quando muda: refazer a cada leitura engolia toques no + e no −
     document.querySelectorAll('.beb').forEach((b) => { const q = E.beb[b.dataset.add] || 0, em = b.querySelector('em'); b.classList.toggle('tem', q > 0); em.hidden = !q; em.textContent = q; });
     $('#tot-v').textContent = real(v + totalBeb());
     const bt = $('#lancar');
     bt.disabled = E.enviando || pesando() || (!E.fixo && !ids.length);
-    bt.textContent = E.enviando ? 'Lançando…' : pesando() ? 'Aguarde o peso…' : 'Lançar na comanda ' + E.card;
+    bt.textContent = E.enviando ? 'Lançando…' : pesando() ? 'Aguarde o peso…' : E.card ? 'Lançar na comanda ' + E.card : 'Bipe a comanda para lançar';
+    $('#com-n').textContent = E.card ? 'Comanda ' + E.card : 'Novo prato';
   }
 
   // ----- ações -----
@@ -148,18 +164,33 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
       if (d && d.ok && E.card === n) escreve(tem > 0 ? 'Já tem na comanda: ' + real(tem) : 'Comanda vazia');
     } catch (e) { /* sem a informação, segue */ }
   }
-  function zera() { E.beb = {}; E.fixo = 0; E.semPeso = 0; E.qtd = 1; E.env = ''; E.modo = ''; E.card = 0; marcaPrato = ''; marcaPeso = ''; }
+  function zera() { E.beb = {}; E.fixo = 0; E.semPeso = 0; E.qtd = 1; E.env = ''; E.modo = ''; E.card = 0; E.semBeb = false; marcaPrato = ''; marcaPeso = ''; }
   function cartao(n) {
     if (!n || !BALCFG || E.enviando) return;
+    if (n === E.ultCard && Date.now() - E.ultCardEm < 2500) return;   // o leitor leu duas vezes o cartão que acabou de lançar
     if (E.tela === 'pedido' || E.tela === 'peso') {
       if (n === E.card) return;
+      if (!E.card) {   // prato primeiro: o cartão chegou depois
+        const pronto = E.tela === 'pedido' || E.semBeb || !BEBIDAS.length, tem = E.fixo || Object.keys(E.beb).length;
+        E.card = n; E.mexeu = Date.now();
+        if (pronto && tem && !pesando()) { lanca(); return; }
+        bip(880); mostraJa(n); pinta(); return;   // falta responder a bebida (ou o peso parar)
+      }
       if (Object.keys(E.beb).length || E.fixo) { bip(220); aviso('Lance ou cancele a comanda ' + E.card + ' antes de passar outro cartão.'); return; }
     }
     bip(880); zera(); E.card = n; tela(NO_ANDROID_APP ? 'pedido' : 'peso');   // no Android não há balança: direto nas bebidas
-    $('#com-n').textContent = 'Comanda ' + n; $('#ps-n').textContent = 'Comanda ' + n; $('#esq').scrollTop = 0;
+    $('#esq').scrollTop = 0;
     mostraJa(n); pinta();
   }
-  function cancela() { if (E.enviando) return; if (E.fixo) E.travado = true; zera(); tela('inicio'); pinta(); }
+  // o prato que saiu da conta: enquanto a balança mostrar este mesmo peso, ele não entra de novo
+  const encerra = (kg) => { if (kg >= NA_BALANCA) E.ant = kg; };
+  function pesaDeNovo() { E.fixo = 0; E.ant = 0; E.semBeb = false; E.env = ''; pinta(); }
+  function abreTeclado() { dig = ''; $('#tc-visor').textContent = ''; $('#teclado').hidden = false; }
+  function pratoNovo() {   // prato na balança sem cartão: abre a pesagem sozinha
+    if (E.tela === 'fim') aviso($('#fim-t').textContent + ': ' + $('#fim-m').textContent);   // a confirmação anterior continua à vista
+    zera(); document.querySelectorAll('.ja').forEach((el) => { el.textContent = ''; }); tela('peso');
+  }
+  function cancela() { if (E.enviando) return; if (E.fixo) encerra(E.semPeso ? E.kg : E.fixo); zera(); tela('inicio'); pinta(); }
   function soma(id, n) {
     if (E.enviando || E.tela !== 'pedido' || !BEBIDAS.some((b) => b.id === id)) return false;
     const q = Math.max(0, Math.min(20, (E.beb[id] || 0) + n));
@@ -203,7 +234,7 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
     if (FILA.some((y) => !y.erro)) filaT = setTimeout(envia, 3000);
   }
   function lanca() {
-    if ((E.tela !== 'pedido' && E.tela !== 'peso') || pesando()) return;
+    if ((E.tela !== 'pedido' && E.tela !== 'peso') || !E.card || pesando()) return;
     const bebidas = Object.keys(E.beb).map((id) => ({ p: id, qty: E.beb[id] }));
     if (!E.fixo && !bebidas.length) return;
     const n = E.card, comPrato = !!E.fixo, valor = r2((comPrato ? valorDe(liquido(E.fixo)) : 0) + totalBeb());
@@ -211,9 +242,11 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
     const resumo = [comPrato ? (E.semPeso ? modo().nome + (E.qtd > 1 ? ' x' + E.qtd : '') : kgTxt(liquido(E.fixo)) + ' kg') : ''].concat(Object.keys(E.beb).map((id) => { const p = BEBIDAS.find((b) => b.id === id); return E.beb[id] + 'x ' + (p ? p.nome : 'bebida'); })).filter(Boolean).join(', ');
     FILA.push({ n, valor, resumo, desde: Date.now(), corpo: { loja: LIGA.loja, k: LIGA.k, garcom: 1, cartao: n, kg: comPrato ? E.fixo : 0, imediato: E.semPeso ? 1 : undefined, qtd: E.semPeso && E.qtd > 1 ? E.qtd : undefined, soBebida: comPrato ? undefined : 1, modo: comPrato && MODOS.length ? modo().id : undefined, bebidas, env } });
     guardaFila();
-    if (comPrato) E.travado = true;
+    if (comPrato) encerra(E.semPeso ? E.kg : E.fixo);
+    E.ultCard = n; E.ultCardEm = Date.now();
     $('#fim-t').textContent = 'Lançado na comanda ' + n;
     $('#fim-m').textContent = real(valor);
+    $('#toast').hidden = true;   // o aviso do lançamento anterior não pode ficar por cima deste
     zera(); tela('fim'); bip(1175);
     envia();
   }
@@ -231,12 +264,13 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
 
   // ----- balança -----
   async function lePeso() {
-    if (E.simKg !== null) { E.online = true; E.kg = E.simKg; E.kgAnt = E.kg; return true; }
+    if (E.simKg !== null) { E.online = true; E.kg = E.simKg; E.kgAnt = E.kg; E.firme = true; return true; }
+    E.firme = false;
     if (NO_ANDROID_APP) return false;
     try {
       const d = await buscar(BAL + '/balanca/peso', null, 1500);
       E.falhas = 0; E.online = !!d.ok; const kg = d.ok ? Number(d.kg) || 0 : 0;
-      const parado = !!d.estavel || (d.ok && kg === E.kgAnt); E.kgAnt = kg; E.kg = kg;
+      const parado = !!d.estavel || (d.ok && kg === E.kgAnt); E.kgAnt = kg; E.kg = kg; E.firme = !!d.estavel;   // firme: 3 leituras iguais da própria balança
       E.msgBal = d.ok ? '' : (d.mensagem || 'A balança não respondeu.');
       // balança que voltou sem preço, com a tara gravada nela: não dá para confiar no peso
       if (d.ok && d.preco === 0 && kg >= NA_BALANCA && BALCFG && modo().g === 0) { E.online = false; E.msgBal = 'Digite o preço do quilo na balança e aperte F e 7.'; return false; }
@@ -249,9 +283,17 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
   async function ciclo() {
     const parado = await lePeso();
     if (BALCFG) {
-      if (E.online && E.kg < NA_BALANCA) E.travado = false;
+      if (E.online && E.kg < NA_BALANCA) E.ant = 0;
+      // sem ter visto a balança vazia, ou sem cartão, só vale peso firme: prato sendo levantado não pode virar prato novo
+      const vale = E.online && (E.ant || !E.card ? E.firme : parado) && !jaFoi() && E.kg >= NA_BALANCA && liquido(E.kg) * 1000 >= (BALCFG.minG || 0);
+      if (vale && (E.tela === 'inicio' || E.tela === 'fim') && $('#teclado').hidden) pratoNovo();
       const atendendo = E.tela === 'pedido' || E.tela === 'peso';
-      if (atendendo && !E.enviando && !E.travado && E.online && parado && E.kg >= NA_BALANCA && liquido(E.kg) * 1000 >= (BALCFG.minG || 0) && (!E.fixo || Math.abs(E.kg - E.fixo) >= 0.005)) { E.fixo = E.kg; E.env = ''; E.mexeu = Date.now(); bip(660); }
+      if (atendendo && !E.enviando && vale && !E.semPeso) {
+        if (!E.fixo) { E.fixo = E.kg; E.fixoEm = Date.now(); E.ant = 0; E.env = ''; E.mexeu = Date.now(); bip(660); }
+        else if (E.tela === 'peso' && !E.semBeb && Date.now() - E.fixoEm <= ACERTO_MS && Math.abs(E.kg - E.fixo) >= MESMO) { E.fixo = E.kg; E.env = ''; bip(660); }
+      }
+      // pesou, ninguém passou o cartão e o prato foi embora: volta para o início
+      if (atendendo && !E.card && E.fixo && !Object.keys(E.beb).length && E.online && E.kg < NA_BALANCA && Date.now() - E.mexeu > 90000) cancela();
       // comanda aberta e esquecida, sem nada escolhido: volta para o início
       if (atendendo && !E.enviando && !E.fixo && !Object.keys(E.beb).length && E.kg < NA_BALANCA && Date.now() - E.mexeu > 60000) cancela();
       if (E.tela === 'fim' && Date.now() - E.mexeu > 1500) tela('inicio');
@@ -275,13 +317,17 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
  pinta();
  }
     else if (b.dataset.qtd !== undefined) { if (E.semPeso) { E.qtd = Math.max(1, Math.min(9, E.qtd + Number(b.dataset.qtd))); E.env = ''; pinta(); } }
- else if (b.id === 'prato-x') { E.fixo = 0; E.semPeso = 0; E.qtd = 1; E.travado = true; E.env = ''; pinta(); }
+ else if (b.id === 'prato-x') { E.fixo = 0; E.semPeso = 0; E.qtd = 1; encerra(E.kg); E.env = ''; pinta(); }
+    else if (b.id === 'ps-denovo') pesaDeNovo();
+    else if (b.id === 'ps-outro' || b.id === 'ini-outro') { E.ant = 0; pinta(); }
+    else if (!E.card && (b.id === 'lancar' || (b.id === 'ps-nao' && (E.semBeb || !BEBIDAS.length)))) abreTeclado();   // falta o cartão: bipa ou digita
+    else if (!E.card && b.id === 'ps-nao') { E.semBeb = true; E.mexeu = Date.now(); pinta(); }
     else if (b.id === 'lancar' || b.id === 'ps-nao') lanca();
     else if (b.id === 'falha-ok') { FILA = FILA.filter((x) => x !== falhou()); guardaFila(); pintaFila(); }
     else if (b.id === 'falha-de') { const f = falhou(); if (f) { delete f.erro; delete f.tentou; f.desde = Date.now(); guardaFila(); pintaFila(); envia(); } }
     else if (b.id === 'ps-sim' || b.id === 'ps-sobeb') bebidas();
     else if (b.id === 'cancelar' || b.id === 'ps-cancelar') cancela();
-    else if (b.id === 'digitar') { dig = ''; $('#tc-visor').textContent = ''; $('#teclado').hidden = false; }
+    else if (b.id === 'digitar') abreTeclado();
     else if (b.dataset.t) tecla(b.dataset.t);
     else if (b.id === 'ligar-ok') { const lk = doLink($('#ligar-link').value); if (lk) liga(lk); else aviso('Esse link não serve. Copie de novo no painel.'); }
     if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur();   // o Enter do leitor não pode "apertar" o último botão
@@ -310,6 +356,8 @@ const liquido = (kg) => Math.max(0, r3(kg - modo().g / 1000));
   });
 
   (async function comeca() {
+    // página antiga guardada no navegador com este código novo: busca a página de novo e recarrega
+    if (!$('#ps-denovo')) { try { await fetch(location.href, { cache: 'reload' }); } catch (e) { /* sem internet */ } setTimeout(() => location.reload(), 3000); return; }
     if (!LIGA) { tela('ligar'); return; }
     try { await carrega(); } catch (e) {
       if (e && e.link) { tela('ligar'); aviso(e.message); return; }
