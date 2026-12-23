@@ -2327,12 +2327,28 @@ function ipLogo(im){
    Papel parado há mais de 3 min = impressora daquele setor desligada ou sem papel (ou o programa desligado). */
 var IMP_SEL='';
 function impSetorNome(s){ var m=/^caixa(\d)$/.exec(s); return m?'Caixa '+m[1]:s==='cozinha'?'Cozinha':s==='bar'?'Bar':s==='caixa'?'Caixa':s?s.charAt(0).toUpperCase()+s.slice(1):'Sem setor'; }
+/* (Worker 548, programa 22) o que a própria impressora informa: x.est = { t: quando, e: 'cozinha:p,bar:k' }. Só vale com o programa ligado e dito há menos de 12 min.
+   p sem papel · t tampa aberta · x não responde · f com erro · a papel acabando · k tudo certo · n não informa */
+function impEst(x,ag){
+  var m={}; if(!x.est||!x.ligado||!(ag-x.est.t<720000)) return m;
+  String(x.est.e||'').split(',').forEach(function(p){ var i=p.indexOf(':'); if(i>0) m[p.slice(0,i)]=p.slice(i+1); });
+  return m;
+}
+function impEstTxt(c){
+  var t=[]; if(c.indexOf('x')>=0) return ['NÃO RESPONDE','não responde','A impressora não responde: desligada ou com o cabo solto.'];
+  if(c.indexOf('p')>=0) t.push('sem papel'); if(c.indexOf('t')>=0) t.push('tampa aberta'); if(!t.length&&c.indexOf('f')>=0) t.push('com erro');
+  if(!t.length) return null;
+  var j=t.join(' e '); return [j.toUpperCase(),j,'A impressora informa: '+j+'.'];
+}
 function impSetores(x,ag){
-  return (x.setores||[]).map(function(s){
-    var parado=s.pend>0&&s.desde&&ag-s.desde>180000, r={s:s.s,nome:impSetorNome(s.s),pend:s.pend,perd:s.perd};
-    if(parado){ r.k='er'; r.tag='PAPEL PARADO'; r.txt=dsPl(s.pend,'papel','papéis')+' na fila desde '+impHora(s.desde)+' (há '+impHa(ag-s.desde)+'). '+(x.ligado?'A impressora deste setor pode estar desligada ou sem papel.':'Esperando o programa voltar.'); }
+  var em=impEst(x,ag), tem={};
+  return (x.setores||[]).map(function(s){ tem[s.s]=1; return s; }).concat(Object.keys(em).filter(function(k){ return !tem[k]; }).map(function(k){ return {s:k,pend:0,perd:0,n24:0,ult:0,desde:0}; })).map(function(s){
+    var parado=s.pend>0&&s.desde&&ag-s.desde>180000, r={s:s.s,nome:impSetorNome(s.s),pend:s.pend,perd:s.perd}, c=em[s.s]||'', et=impEstTxt(c);
+    if(et){ r.k='er'; r.tag=et[0]; r.curto=et[1]; r.txt=et[2]+(s.pend?' '+dsPl(s.pend,'papel','papéis')+' na fila'+(s.desde?' desde '+impHora(s.desde):'')+'.':''); }
+    else if(parado){ r.k='er'; r.tag='PAPEL PARADO'; r.txt=dsPl(s.pend,'papel','papéis')+' na fila desde '+impHora(s.desde)+' (há '+impHa(ag-s.desde)+'). '+(x.ligado?'A impressora deste setor pode estar desligada ou sem papel.':'Esperando o programa voltar.'); }
     else if(s.ult&&ag-s.ult<24*3600000){ r.k='ok'; r.tag='OK'; r.txt='último papel '+impHora(s.ult)+' · '+dsPl(s.n24,'papel','papéis')+' nas últimas 24 h'+(s.pend?' · '+s.pend+' saindo agora':''); }
     else { r.k='of'; r.tag='SEM USO'; r.txt=s.ult?'último papel '+impHora(s.ult)+' · nada nas últimas 24 h':'nenhum papel saiu nos últimos 7 dias'; }
+    if(!et&&c.indexOf('a')>=0) r.txt+=' · <b style="color:var(--hx-av)">papel acabando</b>';
     if(s.perd) r.txt+=' · '+dsPl(s.perd,'papel não saiu','papéis não saíram')+' em 7 dias';
     return r;
   }).sort(function(a,b){ return (a.k==='er'?0:a.k==='ok'?1:2)-(b.k==='er'?0:b.k==='ok'?1:2)||a.nome.localeCompare(b.nome); });
@@ -2350,7 +2366,7 @@ function impDetalhe(){
     +(x.esperando?'<div class="ds-al er"><span class="ic">🖨️</span><div><b>'+dsPl(x.esperando,'pedido esperando','pedidos esperando')+' papel.</b> Foram lançados com o programa desligado e saem quando ele voltar.</div></div>':'')
     +(st.length?st.map(function(s){ return '<div class="ip-st"><b>'+esc(s.nome)+'</b><span>'+s.txt+'</span><i class="ip-tg '+s.k+'">'+s.tag+'</i></div>'; }).join(''):'<div class="vazio">Nenhum papel desta loja nos últimos 7 dias.</div>')
     +(q.length?'<p class="sub" style="margin:12px 0 0"><b>Programa ficou fora:</b> '+q.join('; ')+'</p>':'')
-    +'<p class="sub" style="margin:10px 0 0">O programa ainda não informa se cada impressora está ligada. Aqui aparece o que cada setor imprimiu: papel parado na fila é o sinal de impressora desligada ou sem papel.</p></div>';
+    +'<p class="sub" style="margin:10px 0 0">'+(x.est?'Sem papel, tampa aberta e papel acabando aparecem quando a impressora é de rede e informa o próprio estado. Impressora no cabo USB só mostra quando não responde.':'O programa desta loja ainda não informa o estado de cada impressora (precisa do programa 22). Aqui aparece o que cada setor imprimiu: papel parado na fila é o sinal de impressora desligada ou sem papel.')+'</p></div>';
 }
 function impCarregar(avisa){
   clearTimeout(IMP_T); if(!TOKEN) return;
@@ -2379,7 +2395,7 @@ function impDesenha(){
     var ini=String(x.nome||'?').split(/\s+/).filter(function(p){ return p.length>2; }).slice(0,2).map(function(p){ return p.charAt(0).toUpperCase(); }).join('')||'?';
     var tg=e.k===2?['ok','LIGADO']:e.k===3?['of','SEM PROGRAMA']:['er','DESLIGADO'];
     var par=impSetores(x,ag).filter(function(s){ return s.k==='er'; });
-    var lin=par.length&&!x.esperando?'<b style="color:var(--hx-er)">'+esc(par.map(function(s){ return s.nome; }).join(', ').toLowerCase())+': papel parado</b>':x.esperando?'<b style="color:var(--hx-er)">'+x.esperando+' esperando papel</b>':x.fila?'<b style="color:var(--hx-av)">'+x.fila+' na fila</b>':!x.visto?'nunca foi ligado':x.ligado?'visto há '+impHa(ag-x.visto):'desde '+impHora(x.visto);
+    var lin=par.length&&!x.esperando?'<b style="color:var(--hx-er)">'+esc(par.map(function(s){ return s.nome.toLowerCase()+': '+(s.curto||'papel parado'); }).join(', '))+'</b>':x.esperando?'<b style="color:var(--hx-er)">'+x.esperando+' esperando papel</b>':x.fila?'<b style="color:var(--hx-av)">'+x.fila+' na fila</b>':!x.visto?'nunca foi ligado':x.ligado?'visto há '+impHa(ag-x.visto):'desde '+impHora(x.visto);
     return '<div class="ip-card'+(e.k===0||par.length?' al':'')+(IMP_SEL===x.cli?' on':'')+'" role="button" tabindex="0" onclick="impSel(\''+esc(x.cli)+'\')" onkeydown="if(event.key===\'Enter\')impSel(\''+esc(x.cli)+'\')" title="'+esc(det.join(' · ')+(q.length?' · Ficou fora: '+q.join('; '):''))+'"><span class="ip-lg"><b>'+esc(ini)+'</b><img src="'+API+'/food/foto/'+encodeURIComponent(x.cli)+'/_logop" alt="" crossorigin="anonymous" onload="ipLogo(this)" onerror="this.remove()"></span><span class="ip-nm">'+esc(x.nome)+'</span><span class="ip-tg '+tg[0]+'">'+tg[1]+'</span><small>'+lin+'</small></div>';
   }).join(''):'<div class="vazio">Nenhuma loja.</div>';
   impDetalhe();
