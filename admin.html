@@ -2340,9 +2340,11 @@ function impEstTxt(c){
   if(!t.length) return null;
   var j=t.join(' e '); return [j.toUpperCase(),j,'A impressora informa: '+j+'.'];
 }
+/* marca e modelo de cada impressora, ditos pelo programa 22: x.marca = 'cozinha=Bematech MP-4200 TH;bar=...' */
+function impMarcas(x){ var m={}; String(x.marca||'').split(';').forEach(function(p){ var i=p.indexOf('='); if(i>0&&p.slice(i+1).trim()) m[p.slice(0,i).trim()]=p.slice(i+1).trim(); }); return m; }
 function impSetores(x,ag){
-  var em=impEst(x,ag), tem={};
-  return (x.setores||[]).map(function(s){ tem[s.s]=1; return s; }).concat(Object.keys(em).filter(function(k){ return !tem[k]; }).map(function(k){ return {s:k,pend:0,perd:0,n24:0,ult:0,desde:0}; })).map(function(s){
+  var em=impEst(x,ag), mm=impMarcas(x), tem={};
+  return (x.setores||[]).map(function(s){ tem[s.s]=1; return s; }).concat(Object.keys(em).concat(Object.keys(mm)).filter(function(k){ if(tem[k]) return false; tem[k]=1; return true; }).map(function(k){ return {s:k,pend:0,perd:0,n24:0,ult:0,desde:0}; })).map(function(s){
     var parado=s.pend>0&&s.desde&&ag-s.desde>180000, r={s:s.s,nome:impSetorNome(s.s),pend:s.pend,perd:s.perd}, c=em[s.s]||'', et=impEstTxt(c);
     if(et){ r.k='er'; r.tag=et[0]; r.curto=et[1]; r.txt=et[2]+(s.pend?' '+dsPl(s.pend,'papel','papéis')+' na fila'+(s.desde?' desde '+impHora(s.desde):'')+'.':''); }
     else if(parado){ r.k='er'; r.tag='PAPEL PARADO'; r.txt=dsPl(s.pend,'papel','papéis')+' na fila desde '+impHora(s.desde)+' (há '+impHa(ag-s.desde)+'). '+(x.ligado?'A impressora deste setor pode estar desligada ou sem papel.':'Esperando o programa voltar.'); }
@@ -2350,6 +2352,7 @@ function impSetores(x,ag){
     else { r.k='of'; r.tag='SEM USO'; r.txt=s.ult?'último papel '+impHora(s.ult)+' · nada nas últimas 24 h':'nenhum papel saiu nos últimos 7 dias'; }
     if(!et&&c.indexOf('a')>=0) r.txt+=' · <b style="color:var(--hx-av)">papel acabando</b>';
     if(s.perd) r.txt+=' · '+dsPl(s.perd,'papel não saiu','papéis não saíram')+' em 7 dias';
+    if(mm[s.s]){ r.marca=mm[s.s]; r.txt='<b>'+esc(mm[s.s])+'</b> · '+r.txt; }
     return r;
   }).sort(function(a,b){ return (a.k==='er'?0:a.k==='ok'?1:2)-(b.k==='er'?0:b.k==='ok'?1:2)||a.nome.localeCompare(b.nome); });
 }
