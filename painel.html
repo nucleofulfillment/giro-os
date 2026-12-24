@@ -12101,7 +12101,8 @@ function nfSelConta(){ var n=0, t=0; NF_LISTA.forEach(function(p){ if(NF_SEL[p.i
 /* emite as marcadas uma por vez, mostrando o andamento; dá para parar no meio */
 function nfLoteEmitir(){
   var fila=NF_LISTA.filter(function(p){ return NF_SEL[p.id]&&nfVisivel(p)&&nfPodeEmitir(p); }), tot=0; fila.forEach(function(p){ tot+=p.total; }); if(!fila.length||NF_LOTE) return;
-  if(!window.confirm('Emitir '+fila.length+(fila.length===1?' nota':' notas')+', no total de '+moeda(tot)+'?\n\n'+(NF_PROD?'São notas de verdade, enviadas à SEFAZ.':'Ambiente de teste: as notas saem sem valor fiscal.'))) return;
+  var semDoc=fila.filter(function(p){ return !p.doc; }).length;   /* em lote não dá para perguntar uma a uma: avisa quantas saem sem documento */
+  if(!window.confirm('Emitir '+fila.length+(fila.length===1?' nota':' notas')+', no total de '+moeda(tot)+'?\n\n'+(semDoc?(semDoc===fila.length?(semDoc===1?'Ela sai':'Todas saem'):semDoc+(semDoc===1?' delas sai':' delas saem'))+' SEM CPF/CNPJ. Se algum cliente quer documento, cancele e ponha o CPF/CNPJ antes: depois de emitida a nota não aceita mais.\n\n':'')+(NF_PROD?'São notas de verdade, enviadas à SEFAZ.':'Ambiente de teste: as notas saem sem valor fiscal.'))) return;
   NF_LOTE={i:0,n:fila.length,ok:0,erros:[],parar:false}; NF_MSG=''; nfNotasPinta();
   var prox=function(){
     var L=NF_LOTE, m=el('nf-lote-m'); if(!L) return;
@@ -12242,8 +12243,23 @@ function nfPrevia(i){
     nfLinha(i,t,d.pronta);
   }).catch(function(e){ nfLinha(i,esc(e.message||'Não consegui conferir.')); });
 }
-function nfEmitir(i){
-  var p=NF_LISTA[i]; if(!window.confirm('Emitir a nota do pedido '+p.num+', de '+moeda(p.total)+'?')) return; nfLinha(i,'Enviando…',1);
+/* NOTA SEM DOCUMENTO: antes de emitir, pergunta se o cliente quer CPF/CNPJ (nota emitida não aceita mais o documento sem cancelar). Devolve null (desistiu), '' (sem documento) ou só os números */
+function nfDocPergunta(rot){
+  var aviso='';
+  for(;;){
+    var v=window.prompt(aviso+'A nota '+rot+' vai sair SEM CPF/CNPJ.\n\nO cliente quer documento na nota? Digite o CPF ou o CNPJ (só os números).\nPara emitir sem documento, deixe em branco e toque em OK.',''); if(v==null) return null;
+    var d=String(v).replace(/\D/g,''); if(!d||d.length===11||d.length===14) return d;
+    aviso='O CPF tem 11 números e o CNPJ tem 14. Confira.\n\n';
+  }
+}
+function nfEmitir(i,direto){
+  var p=NF_LISTA[i];
+  if(!direto&&!p.doc){
+    var dq=nfDocPergunta('do pedido '+p.num); if(dq==null) return;
+    if(dq){ nfLinha(i,'Gravando o documento…',1); nfChama('/painel/nfce/documento',{pedido:p.id,doc:dq}).then(function(x){ if(!x||!x.ok){ nfLinha(i,esc((x&&x.mensagem)||'Não gravou o documento.')+' A nota não foi emitida.'); return; } p.doc=x.doc||dq; nfNotasPinta(); nfEmitir(i); }).catch(function(e){ nfLinha(i,esc(e.message||'Não gravou o documento.')+' A nota não foi emitida.'); }); return; }
+    direto=1;   /* em branco: já confirmou que sai sem documento */
+  }
+  if(!direto&&!window.confirm('Emitir a nota do pedido '+p.num+', de '+moeda(p.total)+(p.doc?', com o documento '+nfDocFmt(p.doc)+(p.doc.length===14?' (NF-e)':''):'')+'?')) return; nfLinha(i,'Enviando…',1);
   fetch(DELTADIS_API+'/painel/nfce/emitir',{method:'POST',headers:cdHdr(),body:JSON.stringify({pedido:p.id})}).then(function(r){return r.json();}).then(function(d){
     if(d&&d.nf) p.nf=d.nf; if(d&&d.erro==='falta_destinatario'){ nfNotasPinta(); nfLinha(i,esc(d.mensagem)); nfDest(i,d.doc); return; } if(!d||!d.ok){ nfNotasPinta(); nfLinha(i,esc((d&&d.erros&&d.erros.length?d.erros.join(' '):(d&&d.mensagem))||'Não emitiu')); return; }
     nfNotasPinta(); setTimeout(function(){ nfStatus(i,1); },4000);
