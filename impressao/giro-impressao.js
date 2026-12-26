@@ -20,7 +20,7 @@
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 23;  /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 24;  /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -817,10 +817,19 @@ const filaDestino = new Map();
 function enviar(dest, buf) {
   const antes = filaDestino.get(dest) || Promise.resolve();
   if (usaImagem(dest)) { try { buf = paraImagem(buf); } catch (e) { log('Modo imagem falhou, imprimindo no modo normal: ' + e.message); } }
+  if (usaBema(dest)) buf = Buffer.concat([BEMA_POS, Buffer.from(buf)]);   /* v24 */
   const agora = antes.catch(() => {}).then(() => ehUsb(dest) ? enviarUsb(dest, buf) : ehCom(dest) ? enviarCom(dest, buf) : enviarRede(dest, buf));
   filaDestino.set(dest, agora.catch(() => {}));
   return agora;
 }
+/* v24: BEMATECH (MP-4200 TH e parecidas) tem dois modos de comando, ESC/Bema e ESC/POS. Em ESC/Bema o papel sai com "!" e "VB" soltos e sem corte,
+   porque ela nao entende os comandos GS. Antes de cada papel vai o comando "GS F9h SP n" do manual dela (escolher o modo so por agora, sem gravar
+   na memoria da impressora), com n = 1 (ESC/POS). So vai para a impressora que a loja marcou na tela ("Corrigir simbolos e corte"),
+   guardada em config.json -> "bema": { "192.168.0.50": true }. A opcao so aparece na impressora que se identificou como Bematech.
+   As demais nao recebem nada a mais e saem exatamente como antes. */
+const BEMA_POS = Buffer.from([0x1D, 0xF9, 0x20, 0x01]);
+function usaBema(dest) { const c = lerCfg(); return !!(c && c.bema && c.bema[dest]); }
+function ehBematech(dest) { try { const x = marcas[dest]; return !!(x && /bematech/i.test(String(x.m || ''))); } catch (e) { return false; } }
 
 /* aceita o endereço como a pessoa digita: vírgula no lugar do ponto, espaços, ":9100", "com 4" */
 function normalizar(txt) {
@@ -1467,7 +1476,7 @@ function estadoTela() {
   return {
     ok: true, versao: VERSAO, loja: cfg.cli || '', empresa: est.empresa || '', situacao: situacao(),
     balanca: telaBal(cfg),
-    souCaixa: soBalanca(cfg) ? 0 : souCaixa(cfg), caixas: soBalanca(cfg) || souCaixa(cfg) > 1 ? 0 : qtdCaixas(cfg), setores: (soBalanca(cfg) ? ['cozinha'] : setoresDaLoja(cfg)).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, nome: soBalanca(cfg) ? 'Impressora da balança' : souCaixa(cfg) > 1 ? 'Impressora do Caixa ' + souCaixa(cfg) : NOMES[s], destino: d, tipo: d ? tipoDe(d) : '', propria: !!imp[s], imagem: !!(d && cfg.imagem && cfg.imagem[d]), segue: imp[s] ? '' : ((s === 'fiscal' || ehCaixaN(s)) && imp.caixa ? 'Caixa' : 'Cozinha'), saude: !d || !h ? '' : (h.ok ? 'ok' : 'falha') }; }),
+    souCaixa: soBalanca(cfg) ? 0 : souCaixa(cfg), caixas: soBalanca(cfg) || souCaixa(cfg) > 1 ? 0 : qtdCaixas(cfg), setores: (soBalanca(cfg) ? ['cozinha'] : setoresDaLoja(cfg)).map(s => { const d = destinoDe(cfg, s), h = est.saude[d]; return { id: s, nome: soBalanca(cfg) ? 'Impressora da balança' : souCaixa(cfg) > 1 ? 'Impressora do Caixa ' + souCaixa(cfg) : NOMES[s], destino: d, tipo: d ? tipoDe(d) : '', propria: !!imp[s], imagem: !!(d && cfg.imagem && cfg.imagem[d]), bema: !!(d && cfg.bema && cfg.bema[d]), bemaPode: !!(d && (ehBematech(d) || (cfg.bema && cfg.bema[d]))), segue: imp[s] ? '' : ((s === 'fiscal' || ehCaixaN(s)) && imp.caixa ? 'Caixa' : 'Cozinha'), saude: !d || !h ? '' : (h.ok ? 'ok' : 'falha') }; }),
     ultimo: est.ultimo, busca, atendimento: atendCfgPc(cfg), esperando: locais.fila.length, linhas: ultimasLinhas(8)
   };
 }
@@ -1610,6 +1619,10 @@ async function rotaTela(req, res, u) {
     const d = destinoDe(cfg, setor); if (!d) return fim({ ok: false, mensagem: 'Escolha a impressora primeiro.' });
     cfg.imagem = cfg.imagem || {}; if (b.ligar) cfg.imagem[d] = true; else delete cfg.imagem[d]; gravarCfg(cfg); log('Modo imagem ' + (b.ligar ? 'ligado' : 'desligado') + ' em ' + d); return fim({ ok: true });
   }
+  if (u.pathname === '/app/bema') {   /* v24 */
+    const d = destinoDe(cfg, setor); if (!d) return fim({ ok: false, mensagem: 'Escolha a impressora primeiro.' });
+    cfg.bema = cfg.bema || {}; if (b.ligar) cfg.bema[d] = true; else delete cfg.bema[d]; gravarCfg(cfg); log('Correcao Bematech (modo ESC/POS) ' + (b.ligar ? 'ligada' : 'desligada') + ' em ' + d); return fim({ ok: true });
+  }
   if (u.pathname === '/app/teste') {
     const d = b.destino ? normalizar(b.destino) : destinoDe(cfg, setor); if (!d) return fim({ ok: false, mensagem: 'Escolha a impressora primeiro.' });
     try { await enviar(d, etiquetaTeste(setor, cfg)); saude(d, true); log('Teste de ' + NOMES[setor] + ' enviado para ' + d); return fim({ ok: true }); }
@@ -1735,7 +1748,7 @@ function pintar(){
       else if(x.destino&&x.tipo==='rede') d='Impressora de rede '+x.destino;
       if(x.saude==='falha') d+=' · não responde';
       return '<div class="setor"><div class="n"><h2><i class="ponto '+x.saude+'"></i>'+esc(x.nome)+'</h2><div class="d '+x.saude+'">'+esc(d)+'</div></div>'
-        +(x.destino?'<label class="img" style="font-size:13px;color:#666;display:flex;gap:6px;align-items:center;margin-right:8px" title="Use se a letra sai muito pequena ou com simbolos soltos"><input type="checkbox" '+(x.imagem?'checked ':'')+'onchange="modoImagem(\''+x.id+'\',this.checked)">Imprimir como imagem</label>':'')+'<button '+(x.destino?'':'disabled')+' onclick="testar(\''+x.id+'\',this)">Imprimir teste</button><button class="pri" onclick="trocar(\''+x.id+'\')">'+(x.destino?'Trocar':'Escolher')+'</button></div>';
+        +(x.destino?'<label class="img" style="font-size:13px;color:#666;display:flex;gap:6px;align-items:center;margin-right:8px" title="Use se a letra sai muito pequena ou com simbolos soltos"><input type="checkbox" '+(x.imagem?'checked ':'')+'onchange="modoImagem(\''+x.id+'\',this.checked)">Imprimir como imagem</label>':'')+(x.destino&&x.bemaPode?'<label class="img" style="font-size:13px;color:#666;display:flex;gap:6px;align-items:center;margin-right:8px" title="Use na Bematech que imprime ! soltos e nao corta o papel"><input type="checkbox" '+(x.bema?'checked ':'')+'onchange="modoBema(\''+x.id+'\',this.checked)">Corrigir simbolos e corte</label>':'')+'<button '+(x.destino?'':'disabled')+' onclick="testar(\''+x.id+'\',this)">Imprimir teste</button><button class="pri" onclick="trocar(\''+x.id+'\')">'+(x.destino?'Trocar':'Escolher')+'</button></div>';
     }).join('');
     $('qualPc').innerHTML=E.souCaixa?qualPc():'';
   $('maisCx').innerHTML=E.caixas?'<div style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 14px">'+(E.caixas<6?'<button onclick="caixas(0)">+ Adicionar caixa</button>':'')+(E.caixas>1?'<button onclick="caixas(1)">Remover o Caixa '+E.caixas+'</button>':'')+'</div>':'';
@@ -1814,6 +1827,7 @@ function qualPc(){ var o='',i; for(i=1;i<=6;i++) o+='<option value="'+i+'"'+(E.s
 function souEu(n){ api('sou-caixa',{n:n}).then(function(){ ultimaTela=''; }); }
 function caixas(tirar){ if(tirar&&!confirm('Remover o último caixa? A impressora dele deixa de ser usada.')) return; api('caixas',{tirar:tirar}).then(function(){ ultimaTela=''; }); }
 function modoImagem(s,on){ api('imagem',{setor:s,ligar:on}).then(function(){ ultimaTela=''; }); }
+function modoBema(s,on){ api('bema',{setor:s,ligar:on}).then(function(){ ultimaTela=''; }); }
 function testar(s,bt){
   mandarTeste(s,null,bt).then(function(d){
     bt.textContent=d.ok?'Enviado ✓':'Não imprimiu';
