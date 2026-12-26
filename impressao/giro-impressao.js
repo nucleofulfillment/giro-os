@@ -13,14 +13,14 @@
       (com "atendimento" no fim, instala também o ícone LiveFood Caixa, o do balcão)
      node giro-impressao.js --servico              -> fica rodando e imprimindo (quem chama é o vigia.js)
      node giro-impressao.js --abrir                -> abre a tela
-     node giro-impressao.js --teste cozinha        (ou bar / caixa / fiscal) -> imprime uma etiqueta de teste
+     node giro-impressao.js --teste cozinha        (ou bar / delivery / caixa / fiscal) -> imprime uma etiqueta de teste
      node giro-impressao.js --balanca [COM5]       -> só a balança do buffet: acha a porta e mostra o peso na tela
 */
 'use strict';
 const fs = require('fs'), net = require('net'), os = require('os'), path = require('path'), readline = require('readline');
 const crypto = require('crypto'), cp = require('child_process');
 
-const VERSAO = 22;  /* aumente a cada versão nova (o liberar.ps1 lê este número) */
+const VERSAO = 23;  /* aumente a cada versão nova (o liberar.ps1 lê este número) */
 const CFG_FILE = path.join(__dirname, 'config.json'), LOG_FILE = path.join(__dirname, 'impressao.log');
 const API_PADRAO = 'https://giro-os-api.nucleofull.workers.dev';
 const SITE_ATEND = process.env.LF_ATEND || 'https://livefood.tec.br/atendimento.html?pc=1';
@@ -225,7 +225,7 @@ const QR_PEDIDO = false;
 /* (v20) comanda compactada: a opção vem do servidor a cada consulta da fila e fica guardada no config.json (vale também sem internet e no teste) */
 const compacta = cfg => !(cfg && cfg.compacta === false);
 function etiqueta(p, cfg) {
-  const b = new Buf(cfg), tr = '-'.repeat(COLS), setor = p.setor === 'bar' ? 'BAR' : (p.setor === 'caixa' ? 'CAIXA' : (ehCaixaN(p.setor) ? 'CAIXA ' + p.setor.slice(5) : 'COZINHA'));
+  const b = new Buf(cfg), tr = '-'.repeat(COLS), setor = p.setor === 'bar' ? 'BAR' : p.setor === 'delivery' ? 'DELIVERY' : (p.setor === 'caixa' ? 'CAIXA' : (ehCaixaN(p.setor) ? 'CAIXA ' + p.setor.slice(5) : 'COZINHA'));
   b.raw(0x1B, 0x40, 0x1B, 0x74, cfg.codepage == null ? 3 : cfg.codepage);   /* inicia + tabela de caracteres */
   b.align(1).bold(true).size(1, 2);
   /* (v7) no fechamento a faixa vem junto do nome da loja: cada linha é tratada sozinha, para o nome não sair quebrado ao meio */
@@ -891,8 +891,9 @@ function procurar() {
 /* v13: mais de um caixa. "caixa2" a "caixa6" só aparecem depois que a loja toca em "+ Adicionar caixa"; sem impressora própria, saem na do Caixa */
 const CAIXAS_MAX = 6;
 const ehCaixaN = s => /^caixa[2-6]$/.test(String(s || ''));
-const SETORES = ['cozinha', 'bar', 'caixa', 'caixa2', 'caixa3', 'caixa4', 'caixa5', 'caixa6', 'fiscal'];
-const NOMES = { cozinha: 'Cozinha', bar: 'Bar', caixa: 'Caixa', caixa2: 'Caixa 2', caixa3: 'Caixa 3', caixa4: 'Caixa 4', caixa5: 'Caixa 5', caixa6: 'Caixa 6', fiscal: 'Nota fiscal' };
+/* v23: setor Delivery, o terceiro destino de categoria do cardápio (Painel > Cardápio > Categorias). Sem impressora própria, sai na da Cozinha */
+const SETORES = ['cozinha', 'bar', 'delivery', 'caixa', 'caixa2', 'caixa3', 'caixa4', 'caixa5', 'caixa6', 'fiscal'];
+const NOMES = { cozinha: 'Cozinha', bar: 'Bar', delivery: 'Delivery', caixa: 'Caixa', caixa2: 'Caixa 2', caixa3: 'Caixa 3', caixa4: 'Caixa 4', caixa5: 'Caixa 5', caixa6: 'Caixa 6', fiscal: 'Nota fiscal' };
 const qtdCaixas = cfg => Math.max(1, Math.min(CAIXAS_MAX, parseInt(cfg && cfg.caixas, 10) || 1));
 /* v17: SEGUNDO COMPUTADOR. Marcado como "Caixa N", este computador imprime só o que é daquele caixa, na impressora dele */
 const souCaixa = cfg => { const n = parseInt(cfg && cfg.souCaixa, 10); return n >= 2 && n <= CAIXAS_MAX && !soBalanca(cfg) ? n : 1; };
@@ -1166,7 +1167,7 @@ function receberLocal(b, cfg) {
   const t = (v, n) => String(v == null ? '' : v).slice(0, n), p = b.pedido || {}, fila = Array.isArray(b.fila) ? b.fila.slice(0, 4) : [];
   const novos = [];
   fila.forEach((x, i) => {
-    x = x || {}; const setor = x.setor === 'bar' ? 'bar' : (x.setor === 'caixa' || ehCaixaN(x.setor) ? x.setor : 'cozinha');
+    x = x || {}; const setor = x.setor === 'bar' ? 'bar' : x.setor === 'delivery' ? 'delivery' : (x.setor === 'caixa' || ehCaixaN(x.setor) ? x.setor : 'cozinha');
     const l = (Array.isArray(x.l) ? x.l : []).slice(0, 40).map(y => { y = y || {}; return { nome: t(y.nome, 80), qty: Math.max(1, Math.min(99, parseInt(y.qty, 10) || 1)), tam: t(y.tam, 40), sab: (Array.isArray(y.sab) ? y.sab : []).slice(0, 6).map(s => t(s, 60)), borda: t(y.borda, 60), adds: (Array.isArray(y.adds) ? y.adds : []).slice(0, 12).map(s => t(s, 60)), obs: t(y.obs, 200) }; });
     if (!l.length) return;
     const py = { lab, mesa: t(p.mesa, 6), modo: t(p.modo, 12), joia: t(p.joia, 12), nome: t(p.nome, 90), atend: t(p.atend, 40), criado: Number(p.criado) || Date.now(), obs: t(p.obs, 600), empresa: t(p.empresa, 60), l };
@@ -1443,7 +1444,7 @@ function estadoParaMandar(cfg) {
   return e && (e !== est.eMandado || Date.now() - est.eQuando > 300000) ? e : '';
 }
 
-const DE_QUEM = { cozinha: 'da Cozinha', bar: 'do Bar', caixa: 'do Caixa', caixa2: 'do Caixa 2', caixa3: 'do Caixa 3', caixa4: 'do Caixa 4', caixa5: 'do Caixa 5', caixa6: 'do Caixa 6', fiscal: 'da Nota fiscal' };
+const DE_QUEM = { cozinha: 'da Cozinha', bar: 'do Bar', delivery: 'do Delivery', caixa: 'do Caixa', caixa2: 'do Caixa 2', caixa3: 'do Caixa 3', caixa4: 'do Caixa 4', caixa5: 'do Caixa 5', caixa6: 'do Caixa 6', fiscal: 'da Nota fiscal' };
 function situacao() {
   const cfg = lerCfg();
   if (!cfg || !cfg.chave) return { cor: 'vermelho', titulo: 'Instalação incompleta', texto: 'Falta ligar este programa à sua loja.', passos: ['Abra o painel do LiveFood neste computador.', 'Vá em Configurações > Aplicativos, escolha Impressora e toque em Baixar.', 'Abra o arquivo baixado.'] };
@@ -1601,7 +1602,7 @@ async function rotaTela(req, res, u) {
     const d = normalizar(b.destino); if (!d) return fim({ ok: false, mensagem: 'Não entendi esse endereço. Exemplo: 192.168.1.198 (ou COM4).' });
     if (!b.forcar && tipoDe(d) === 'rede' && !(await portaAberta(d, 6000))) return fim({ ok: false, semResposta: true, destino: d, mensagem: 'A impressora ' + d + ' não respondeu.' });
     /* os setores que usavam a mesma impressora da cozinha acompanham a troca */
-    if (setor === 'cozinha') { const era = cfg.impressoras.cozinha; ['bar', 'caixa', 'caixa2', 'caixa3', 'caixa4', 'caixa5', 'caixa6', 'fiscal'].forEach(s => { if (era && cfg.impressoras[s] === era) delete cfg.impressoras[s]; }); }
+    if (setor === 'cozinha') { const era = cfg.impressoras.cozinha; ['bar', 'delivery', 'caixa', 'caixa2', 'caixa3', 'caixa4', 'caixa5', 'caixa6', 'fiscal'].forEach(s => { if (era && cfg.impressoras[s] === era) delete cfg.impressoras[s]; }); }
     cfg.impressoras[setor] = d; gravarCfg(cfg); delete est.saude[d]; log('Impressora de ' + NOMES[setor] + ': ' + d);
     return fim({ ok: true, destino: d });
   }
@@ -1775,7 +1776,7 @@ function parado(){
 function atualizar(){ return api('estado').then(function(d){ E=d; pintar(); }).catch(parado); }
 function laco(){ atualizar().then(function(){ setTimeout(laco,setor?900:2500); }); }
 function recado(tipo,html){ $('t-recado').innerHTML=html?'<div class="aviso '+tipo+'">'+html+'</div>':''; if(html) $('m-trocar').scrollTop=0; }
-function nomeSetor(){ if(E&&E.balanca&&E.balanca.so) return 'da Balança'; var n={cozinha:'da Cozinha',bar:'do Bar',caixa:'do Caixa',fiscal:'da Nota fiscal'}; return n[setor]; }
+function nomeSetor(){ if(E&&E.balanca&&E.balanca.so) return 'da Balança'; var n={cozinha:'da Cozinha',bar:'do Bar',delivery:'do Delivery',caixa:'do Caixa',fiscal:'da Nota fiscal'}; return n[setor]; }
 function trocar(s,procurar){
   setor=s; ultimaLista=''; recado('','');
   $('t-titulo').textContent='Qual é a impressora '+nomeSetor()+'?';
