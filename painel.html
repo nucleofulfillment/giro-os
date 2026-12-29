@@ -9882,10 +9882,10 @@ function clExportar(){
   clApi('/painel/atend-socios').then(function(d){
     if(!d||!d.ok) throw new Error((d&&d.mensagem)||'Não carregou');
     var l=d.socios||[]; if(!l.length){ aviso('Não há clientes para exportar.'); return; }
-    var cab=['Número','Nome','Celular','Observação','Rua','Nº da casa','Complemento','Bairro','Cidade','Referência','CPF/CNPJ'], a=[cab], o=[['Número','Rua','Nº da casa','Complemento','Bairro','Cidade','Referência']];
-    l.forEach(function(s){ var en=s.ends||[], e=en[0]||{}; a.push([s.joia,s.nome||'',s.fone||'',s.obs||'',e.rua||'',e.numero||'',e.compl||'',e.bairro||'','',e.ref||'',s.doc||'']);
+    var cab=['Número','Nome','Valor devido','Celular','Observação','Rua','Nº da casa','Complemento','Bairro','Cidade','Referência','CPF/CNPJ'], a=[cab], o=[['Número','Rua','Nº da casa','Complemento','Bairro','Cidade','Referência']];
+    l.forEach(function(s){ var en=s.ends||[], e=en[0]||{}; a.push([s.joia,s.nome||'',Math.round((Number(s.devendo)||0)*100)/100,s.fone||'',s.obs||'',e.rua||'',e.numero||'',e.compl||'',e.bairro||'','',e.ref||'',s.doc||'']);
       en.slice(1).forEach(function(x){ o.push([s.joia,x.rua||'',x.numero||'',x.compl||'',x.bairro||'','',x.ref||'']); }); });
-    var ws=XLSX.utils.aoa_to_sheet(a), wo=XLSX.utils.aoa_to_sheet(o); ws['!cols']=[{wch:12},{wch:32},{wch:20},{wch:30},{wch:30},{wch:12},{wch:18},{wch:18},{wch:14},{wch:24},{wch:20}]; wo['!cols']=[{wch:12},{wch:30},{wch:12},{wch:18},{wch:18},{wch:14},{wch:24}];
+    var ws=XLSX.utils.aoa_to_sheet(a), wo=XLSX.utils.aoa_to_sheet(o); for(var rv=1;rv<a.length;rv++){ var cv=ws[XLSX.utils.encode_cell({r:rv,c:2})]; if(cv) cv.z='#,##0.00'; } /* valor devido com duas casas */ ws['!cols']=[{wch:12},{wch:32},{wch:14},{wch:20},{wch:30},{wch:30},{wch:12},{wch:18},{wch:18},{wch:14},{wch:24},{wch:20}]; wo['!cols']=[{wch:12},{wch:30},{wch:12},{wch:18},{wch:18},{wch:14},{wch:24}];
     var wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,'Clientes'); XLSX.utils.book_append_sheet(wb,wo,'Outros endereços'); XLSX.writeFile(wb,'clientes-'+hojeISO()+'.xlsx');
     aviso('Planilha com '+l.length+' cliente'+(l.length>1?'s':'')+' baixada.');
   }).catch(function(e){ aviso(e.message||'Não consegui exportar'); });
